@@ -20,9 +20,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const roleLabel = (() => {
     if (user?.role === 'ADMIN' && isAuditor) return 'Admin • Auditor';
     if (user?.role === 'ADMIN') return 'Administrador';
-    if (user?.role === 'AUDITOR') return 'Auditor';
-    if (isAuditor) return 'Participante • Auditor';
-    return 'Participante';
+    if (isAuditor) return 'Auditor';
+    return null;
   })();
 
   const isActive = (path: string) =>
@@ -113,9 +112,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
                 {getUserDisplayName(user)}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {roleLabel}
-              </p>
+              {roleLabel && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {roleLabel}
+                </p>
+              )}
             </Link>
             <ThemeToggle />
             <button

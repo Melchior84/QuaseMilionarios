@@ -22,6 +22,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { createMulterOptions } from '../common/multer.config';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
+import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
 import { PoolsService } from './pools.service';
 
@@ -61,6 +62,18 @@ export class PoolsController {
     return this.poolsService.sendClosingEmails(id);
   }
 
+  @Patch(':id/result')
+  @Roles(UserRole.ADMIN)
+  recordResult(@Param('id') id: string, @Body() dto: RecordResultDto) {
+    return this.poolsService.recordResult(id, dto);
+  }
+
+  @Post(':id/send-result-emails')
+  @Roles(UserRole.ADMIN)
+  sendResultEmails(@Param('id') id: string) {
+    return this.poolsService.sendResultEmails(id);
+  }
+
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@Param('id') id: string) {
@@ -71,6 +84,16 @@ export class PoolsController {
   @Roles(UserRole.ADMIN)
   addGame(@Param('id') id: string, @Body() dto: CreatePoolGameDto) {
     return this.poolsService.addGame(id, dto);
+  }
+
+  @Patch(':id/games/:gameId')
+  @Roles(UserRole.ADMIN)
+  updateGame(
+    @Param('id') id: string,
+    @Param('gameId') gameId: string,
+    @Body() dto: CreatePoolGameDto,
+  ) {
+    return this.poolsService.updateGame(id, gameId, dto);
   }
 
   @Delete(':id/games/:gameId')

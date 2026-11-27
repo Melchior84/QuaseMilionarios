@@ -27,11 +27,29 @@ export interface TrustedDomain {
   createdAt: string;
 }
 
+export interface LotteryGameType {
+  id: string;
+  name: string;
+  betPrice: number;
+  minNumbers: number;
+  maxNumbers: number;
+  numberRangeMin: number;
+  numberRangeMax: number;
+  description?: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface PoolGame {
   id: string;
   poolId: string;
   label: string;
   numbers: string;
+  numbersList?: string[];
+  matchedNumbers?: string[];
+  hitsCount?: number;
+  combinationsCount?: number;
+  gameCost?: number | null;
   createdAt: string;
 }
 
@@ -114,6 +132,21 @@ export interface PoolSummary {
 }
 
 export interface PoolDetail extends PoolSummary {
+  lotteryTypeConfig?: {
+    id: string;
+    name: string;
+    betPrice: number;
+    minNumbers: number;
+    maxNumbers: number;
+    numberRangeMin: number;
+    numberRangeMax: number;
+  } | null;
+  drawnNumbers?: string | null;
+  drawnNumbersList?: string[];
+  resultNotes?: string | null;
+  resultRecordedAt?: string | null;
+  bestHitsCount?: number | null;
+  totalGamesCost?: number | null;
   games: PoolGame[];
   tickets: PoolTicket[];
   confirmedParticipants: PoolParticipation[];

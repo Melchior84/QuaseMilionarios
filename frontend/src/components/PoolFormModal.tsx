@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api';
-import { PoolStatus, PoolSummary } from '../types';
-import { LOTTERY_OPTIONS, toDatetimeLocalValue } from '../utils/format';
+import { LotteryGameType, PoolStatus, PoolSummary } from '../types';
+import {
+  formatCurrency,
+  LOTTERY_OPTIONS,
+  toDatetimeLocalValue,
+} from '../utils/format';
 import { PixQrCard } from './PixQrCard';
 
 interface PoolFormModalProps {
@@ -38,8 +42,32 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   );
   const [description, setDescription] = useState(pool?.description || '');
   const [status, setStatus] = useState<PoolStatus>(pool?.status || 'OPEN');
+  const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    api
+      .get<LotteryGameType[]>('/lottery-types')
+      .then(({ data }) => {
+        setLotteryTypes(data);
+        if (!pool && data.length > 0) {
+          setLotteryType(data[0].name);
+        }
+      })
+      .catch(() => undefined);
+  }, [pool]);
+
+  const availableOptions =
+    lotteryTypes.length > 0
+      ? Array.from(
+          new Set([
+            ...lotteryTypes.map((t) => t.name),
+            ...(pool?.lotteryType ? [pool.lotteryType] : []),
+          ]),
+        )
+      : LOTTERY_OPTIONS;
+  const selectedTypeMeta = lotteryTypes.find((t) => t.name === lotteryType);
 
   const inputClass =
     'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500';
@@ -124,12 +152,20 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 onChange={(e) => setLotteryType(e.target.value)}
                 className={inputClass}
               >
-                {LOTTERY_OPTIONS.map((opt) => (
+                {availableOptions.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
                 ))}
               </select>
+              {selectedTypeMeta && (
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Aposta ref.: {formatCurrency(selectedTypeMeta.betPrice)} •{' '}
+                  {selectedTypeMeta.minNumbers === selectedTypeMeta.maxNumbers
+                    ? `${selectedTypeMeta.minNumbers} dezenas`
+                    : `${selectedTypeMeta.minNumbers} a ${selectedTypeMeta.maxNumbers} dezenas`}
+                </p>
+              )}
             </div>
 
             <div>

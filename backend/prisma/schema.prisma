@@ -84,6 +84,9 @@ model Pool {
   pixPayload          String     @map("pix_payload") @db.Text
   pixReceiverName     String?    @map("pix_receiver_name")
   description         String?    @db.Text
+  drawnNumbers        String?    @map("drawn_numbers") @db.VarChar(255)
+  resultNotes         String?    @map("result_notes") @db.Text
+  resultRecordedAt    DateTime?  @map("result_recorded_at")
   status              PoolStatus @default(OPEN)
   createdById         String     @map("created_by_id")
   createdAt           DateTime   @default(now()) @map("created_at")
@@ -146,4 +149,20 @@ model PoolTicket {
 
   @@index([poolId])
   @@map("pool_tickets")
+}
+
+model LotteryGameType {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  betPrice       Decimal  @map("bet_price") @db.Decimal(10, 2)
+  minNumbers     Int      @map("min_numbers")
+  maxNumbers     Int      @map("max_numbers")
+  numberRangeMin Int      @default(1) @map("number_range_min")
+  numberRangeMax Int      @default(60) @map("number_range_max")
+  description    String?  @db.VarChar(255)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("lottery_game_types")
 }

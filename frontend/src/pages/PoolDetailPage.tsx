@@ -28,9 +28,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { api, extractErrorMessage, getAssetUrl } from '../services/api';
 import { PoolDetail } from '../types';
 import {
+  calculateCombinations,
   formatCurrency,
   formatDateTime,
   getUserDisplayName,
+  parseNumbersInput,
   PAYMENT_STATUS_META,
   POOL_STATUS_META,
 } from '../utils/format';
@@ -51,6 +53,7 @@ export function PoolDetailPage() {
   const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState('');
 
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
   const [gameLabel, setGameLabel] = useState('');
   const [gameNumbers, setGameNumbers] = useState('');
   const [savingGame, setSavingGame] = useState(false);
@@ -62,11 +65,21 @@ export function PoolDetailPage() {
   const [emailActionLoading, setEmailActionLoading] = useState(false);
   const [emailActionFeedback, setEmailActionFeedback] = useState('');
 
+  // Resultado do Sorteio (Admin)
+  const [drawnNumbersInput, setDrawnNumbersInput] = useState('');
+  const [resultNotesInput, setResultNotesInput] = useState('');
+  const [markAsFinished, setMarkAsFinished] = useState(true);
+  const [savingResult, setSavingResult] = useState(false);
+  const [sendingResultEmail, setSendingResultEmail] = useState(false);
+  const [resultFeedback, setResultFeedback] = useState('');
+
   const loadPool = useCallback(async () => {
     if (!id) return;
     try {
       const { data } = await api.get<PoolDetail>(`/pools/${id}`);
       setPool(data);
+      setDrawnNumbersInput(data.drawnNumbers || '');
+      setResultNotesInput(data.resultNotes || '');
       setError('');
     } catch (err) {
       setError(extractErrorMessage(err, 'Não foi possível carregar o bolão.'));
@@ -127,22 +140,53 @@ export function PoolDetailPage() {
     }
   };
 
+  const handleStartEditGame = (game: {
+    id: string;
+    label: string;
+    numbers: string;
+  }) => {
+    setEditingGameId(game.id);
+    setGameLabel(game.label);
+    setGameNumbers(game.numbers);
+    setError('');
+  };
+
+  const handleCancelEditGame = () => {
+    setEditingGameId(null);
+    setGameLabel('');
+    setGameNumbers('');
+  };
+
   const handleAddGame = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pool) return;
     setSavingGame(true);
+    setError('');
     try {
-      await api.post(`/pools/${pool.id}/games`, {
+      const payload = {
         label:
-          gameLabel ||
+          gameLabel.trim() ||
           `Jogo ${String(pool.games.length + 1).padStart(2, '0')}`,
         numbers: gameNumbers,
-      });
+      };
+      if (editingGameId) {
+        await api.patch(`/pools/${pool.id}/games/${editingGameId}`, payload);
+      } else {
+        await api.post(`/pools/${pool.id}/games`, payload);
+      }
+      setEditingGameId(null);
       setGameLabel('');
       setGameNumbers('');
       await loadPool();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Erro ao adicionar jogo.'));
+      setError(
+        extractErrorMessage(
+          err,
+          editingGameId
+            ? 'Erro ao atualizar jogo.'
+            : 'Erro ao adicionar jogo.',
+        ),
+      );
     } finally {
       setSavingGame(false);
     }
@@ -150,8 +194,10 @@ export function PoolDetailPage() {
 
   const handleRemoveGame = async (gameId: string) => {
     if (!pool) return;
+    if (!window.confirm('Tem certeza que deseja excluir este jogo?')) return;
     try {
       await api.delete(`/pools/${pool.id}/games/${gameId}`);
+      if (editingGameId === gameId) handleCancelEditGame();
       await loadPool();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao remover jogo.'));
@@ -246,6 +292,57 @@ export function PoolDetailPage() {
     }
   };
 
+  const handleSaveResult = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool) return;
+    setSavingResult(true);
+    setResultFeedback('');
+    setError('');
+    try {
+      await api.patch(`/pools/${pool.id}/result`, {
+        drawnNumbers: drawnNumbersInput,
+        resultNotes: resultNotesInput || undefined,
+        markAsFinished,
+      });
+      setResultFeedback(
+        'Resultado registrado! Os acertos de cada jogo foram conferidos automaticamente.',
+      );
+      await loadPool();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao registrar resultado.'));
+    } finally {
+      setSavingResult(false);
+    }
+  };
+
+  const handleSendResultEmails = async () => {
+    if (!pool) return;
+    if (
+      !window.confirm(
+        'Deseja enviar o e-mail com o resultado e a conferência de acertos para todos os participantes confirmados e organizadores?',
+      )
+    ) {
+      return;
+    }
+    setSendingResultEmail(true);
+    setResultFeedback('');
+    setError('');
+    try {
+      const { data } = await api.post<{ sent: number; failed: number }>(
+        `/pools/${pool.id}/send-result-emails`,
+      );
+      setResultFeedback(
+        `E-mail de resultado enviado para ${data.sent} destinatário(s)${data.failed > 0 ? ` (${data.failed} falha(s))` : ''}.`,
+      );
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao enviar e-mails de resultado.'),
+      );
+    } finally {
+      setSendingResultEmail(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -289,6 +386,38 @@ export function PoolDetailPage() {
         { sensitivity: 'base' },
       ),
   );
+
+  // Cálculo ao vivo das dezenas digitadas no formulário de adicionar jogo
+  const parsedGameInput = parseNumbersInput(gameNumbers);
+  const ltConfig = pool.lotteryTypeConfig;
+  const gameCount = parsedGameInput.unique.length;
+  const isGameCountBelowMin = Boolean(
+    ltConfig && gameCount > 0 && gameCount < ltConfig.minNumbers,
+  );
+  const isGameCountAboveMax = Boolean(
+    ltConfig && gameCount > ltConfig.maxNumbers,
+  );
+  const invalidRangeNumbers = ltConfig
+    ? parsedGameInput.unique.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return val < ltConfig.numberRangeMin || val > ltConfig.numberRangeMax;
+      })
+    : [];
+  const isGameInputValid =
+    gameCount > 0 &&
+    !parsedGameInput.hasDuplicates &&
+    !isGameCountBelowMin &&
+    !isGameCountAboveMax &&
+    invalidRangeNumbers.length === 0;
+  const liveCombinations =
+    ltConfig && isGameInputValid
+      ? calculateCombinations(gameCount, ltConfig.minNumbers)
+      : 0;
+  const liveGameCost =
+    ltConfig && liveCombinations > 0
+      ? liveCombinations * ltConfig.betPrice
+      : null;
 
   return (
     <div className="space-y-8">
@@ -433,8 +562,129 @@ export function PoolDetailPage() {
       </section>
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Coluna Esquerda: Lista Oficial + Jogos + Bilhetes */}
+        {/* Coluna Esquerda: Resultado + Lista Oficial + Jogos + Bilhetes */}
         <div className="space-y-8 lg:col-span-7">
+          {/* Resultado do Sorteio e Conferência */}
+          {((pool.drawnNumbersList && pool.drawnNumbersList.length > 0) ||
+            isAdmin) && (
+            <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/30 dark:bg-slate-900/80 dark:shadow-none">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-5 w-5 text-amber-500 dark:text-gold-400" />
+                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    Resultado do Sorteio
+                  </h2>
+                </div>
+                {pool.drawnNumbersList && pool.drawnNumbersList.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
+                    Maior pontuação: {pool.bestHitsCount ?? 0}{' '}
+                    {(pool.bestHitsCount ?? 0) === 1 ? 'acerto' : 'acertos'}
+                  </span>
+                )}
+              </div>
+
+              {resultFeedback && (
+                <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                  {resultFeedback}
+                </div>
+              )}
+
+              {pool.drawnNumbersList && pool.drawnNumbersList.length > 0 ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    {pool.drawnNumbersList.map((num, idx) => (
+                      <span
+                        key={`drawn-${idx}`}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-amber-600 font-display text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/25 ring-2 ring-amber-300/60"
+                      >
+                        {num}
+                      </span>
+                    ))}
+                  </div>
+                  {pool.resultNotes && (
+                    <p className="rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-2.5 text-xs text-brand-900 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-200">
+                      <strong>Observações:</strong> {pool.resultNotes}
+                    </p>
+                  )}
+                  {pool.resultRecordedAt && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Registrado em {formatDateTime(pool.resultRecordedAt)}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Nenhum resultado registrado ainda. Preencha as dezenas
+                  sorteadas abaixo para conferir automaticamente os acertos de
+                  cada jogo.
+                </p>
+              )}
+
+              {isAdmin && (
+                <form
+                  onSubmit={handleSaveResult}
+                  className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
+                >
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    {pool.drawnNumbers
+                      ? 'Atualizar Resultado do Sorteio'
+                      : 'Registrar Resultado do Sorteio'}
+                  </p>
+                  <input
+                    type="text"
+                    required
+                    value={drawnNumbersInput}
+                    onChange={(e) => setDrawnNumbersInput(e.target.value)}
+                    placeholder="Dezenas sorteadas (ex: 04 12 23 38 45 59)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                  />
+                  <input
+                    type="text"
+                    value={resultNotesInput}
+                    onChange={(e) => setResultNotesInput(e.target.value)}
+                    placeholder="Observações / Premiação (opcional, ex: Acertamos 1 quadra!)"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={markAsFinished}
+                        onChange={(e) => setMarkAsFinished(e.target.checked)}
+                        className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                      />
+                      <span>Marcar bolão como Sorteado</span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingResult}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+                      >
+                        <Trophy className="h-3.5 w-3.5" />
+                        {savingResult ? 'Salvando...' : 'Salvar Resultado'}
+                      </button>
+
+                      {pool.drawnNumbers && (
+                        <button
+                          type="button"
+                          onClick={handleSendResultEmails}
+                          disabled={sendingResultEmail}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          {sendingResultEmail
+                            ? 'Enviando...'
+                            : 'Enviar E-mail com Resultado'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
           {/* Lista Oficial de Participantes (apenas CONFIRMED) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
             <div className="mb-4 flex items-center justify-between">
@@ -491,16 +741,25 @@ export function PoolDetailPage() {
 
           {/* Jogos / Dezenas Apostadas */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-brand-600 dark:text-brand-400" />
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Jogos / Dezenas Apostadas
                 </h2>
               </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {pool.games.length} jogo(s)
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {pool.games.length} jogo(s)
+                </span>
+                {pool.totalGamesCost !== null &&
+                  pool.totalGamesCost !== undefined &&
+                  pool.games.length > 0 && (
+                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                      Custo total: {formatCurrency(pool.totalGamesCost)}
+                    </span>
+                  )}
+              </div>
             </div>
 
             {pool.games.length === 0 ? (
@@ -510,37 +769,88 @@ export function PoolDetailPage() {
             ) : (
               <div className="space-y-3">
                 {pool.games.map((game) => {
-                  const balls = game.numbers
-                    .split(/[\s,;|-]+/)
-                    .filter(Boolean);
+                  const hasResult = Boolean(
+                    pool.drawnNumbersList && pool.drawnNumbersList.length > 0,
+                  );
+                  const balls =
+                    game.numbersList && game.numbersList.length > 0
+                      ? game.numbersList
+                      : game.numbers.split(/[\s,;|-]+/).filter(Boolean);
+                  const matchedSet = new Set(game.matchedNumbers || []);
+                  const hits = game.hitsCount ?? 0;
+
                   return (
                     <div
                       key={game.id}
                       className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70 sm:flex-row sm:items-center"
                     >
                       <div>
-                        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          {game.label}
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {balls.map((num, i) => (
+                        <div className="mb-2 flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            {game.label}
+                          </p>
+                          <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {balls.length} dezenas
+                          </span>
+                          {game.gameCost !== null &&
+                            game.gameCost !== undefined && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                                {game.combinationsCount &&
+                                game.combinationsCount > 1
+                                  ? `${game.combinationsCount.toLocaleString('pt-BR')} jogos × ${formatCurrency(ltConfig?.betPrice || 0)} = `
+                                  : ''}
+                                {formatCurrency(game.gameCost)}
+                              </span>
+                            )}
+                          {hasResult && (
                             <span
-                              key={`${game.id}-${i}`}
-                              className="lottery-ball"
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                hits > 0
+                                  ? 'bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300'
+                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                              }`}
                             >
-                              {num}
+                              {hits} {hits === 1 ? 'acerto' : 'acertos'}
                             </span>
-                          ))}
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {balls.map((num, i) => {
+                            const isHit = hasResult && matchedSet.has(num);
+                            return (
+                              <span
+                                key={`${game.id}-${i}`}
+                                className={
+                                  !hasResult
+                                    ? 'lottery-ball'
+                                    : isHit
+                                      ? 'inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-display text-sm font-extrabold text-white shadow-md shadow-brand-500/40 ring-2 ring-amber-400 dark:from-brand-400 dark:to-brand-600 dark:text-slate-950'
+                                      : 'inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-slate-200/70 font-display text-sm font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500'
+                                }
+                              >
+                                {num}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                       {isAdmin && (
-                        <button
-                          onClick={() => handleRemoveGame(game.id)}
-                          title="Remover jogo"
-                          className="self-end rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 sm:self-center"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center gap-1 self-end sm:self-center">
+                          <button
+                            onClick={() => handleStartEditGame(game)}
+                            title="Editar jogo"
+                            className="rounded-lg p-2 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleRemoveGame(game.id)}
+                            title="Remover jogo"
+                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -551,31 +861,126 @@ export function PoolDetailPage() {
             {isAdmin && (
               <form
                 onSubmit={handleAddGame}
-                className="mt-5 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80 sm:grid-cols-12"
+                className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
               >
-                <input
-                  type="text"
-                  value={gameLabel}
-                  onChange={(e) => setGameLabel(e.target.value)}
-                  placeholder={`Ex: Jogo ${String(pool.games.length + 1).padStart(2, '0')}`}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-4"
-                />
-                <input
-                  type="text"
-                  required
-                  value={gameNumbers}
-                  onChange={(e) => setGameNumbers(e.target.value)}
-                  placeholder="Dezenas: 04 12 23 38 45 59"
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-5"
-                />
-                <button
-                  type="submit"
-                  disabled={savingGame}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400 sm:col-span-3"
-                >
-                  <Plus className="h-4 w-4" />
-                  Adicionar
-                </button>
+                {editingGameId && (
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-amber-700 dark:text-gold-300">
+                      Editando jogo selecionado
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCancelEditGame}
+                      className="font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      Cancelar edição
+                    </button>
+                  </div>
+                )}
+
+                {ltConfig && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                    <span>
+                      Regra de <strong>{ltConfig.name}</strong>:{' '}
+                      {ltConfig.minNumbers === ltConfig.maxNumbers
+                        ? `exatamente ${ltConfig.minNumbers} dezenas`
+                        : `${ltConfig.minNumbers} a ${ltConfig.maxNumbers} dezenas`}{' '}
+                      (do{' '}
+                      <strong>
+                        {String(ltConfig.numberRangeMin).padStart(2, '0')}
+                      </strong>{' '}
+                      ao{' '}
+                      <strong>
+                        {String(ltConfig.numberRangeMax).padStart(2, '0')}
+                      </strong>
+                      ) • Aposta simples:{' '}
+                      <strong>{formatCurrency(ltConfig.betPrice)}</strong>
+                    </span>
+                    {gameCount > 0 && (
+                      <span
+                        className={`font-bold ${
+                          isGameInputValid
+                            ? 'text-brand-700 dark:text-brand-300'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {gameCount} dezena(s) digitada(s)
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    value={gameLabel}
+                    onChange={(e) => setGameLabel(e.target.value)}
+                    placeholder={`Ex: Jogo ${String(pool.games.length + 1).padStart(2, '0')}`}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-4"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={gameNumbers}
+                    onChange={(e) => setGameNumbers(e.target.value)}
+                    placeholder="Dezenas: 04 12 23 38 45 59"
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-5"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingGame || (gameCount > 0 && !isGameInputValid)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400 sm:col-span-3"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {editingGameId ? 'Salvar Jogo' : 'Adicionar'}
+                  </button>
+                </div>
+
+                {invalidRangeNumbers.length > 0 && ltConfig && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    Dezena(s) fora do volante de {ltConfig.name}:{' '}
+                    <strong>{invalidRangeNumbers.join(', ')}</strong>. Permitido
+                    apenas do {String(ltConfig.numberRangeMin).padStart(2, '0')}{' '}
+                    ao {String(ltConfig.numberRangeMax).padStart(2, '0')}.
+                  </p>
+                )}
+
+                {parsedGameInput.hasDuplicates && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    Atenção: há dezenas repetidas neste jogo. Remova as
+                    duplicadas.
+                  </p>
+                )}
+
+                {ltConfig && isGameCountBelowMin && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    Informe pelo menos {ltConfig.minNumbers} dezenas distintas
+                    para {ltConfig.name} (faltam{' '}
+                    {ltConfig.minNumbers - gameCount}).
+                  </p>
+                )}
+
+                {ltConfig && isGameCountAboveMax && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    O máximo permitido para {ltConfig.name} são{' '}
+                    {ltConfig.maxNumbers} dezenas (você informou {gameCount}).
+                  </p>
+                )}
+
+                {ltConfig && liveGameCost !== null && (
+                  <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-200">
+                    <strong>{gameCount} dezenas</strong> em {ltConfig.name}{' '}
+                    equivalem a{' '}
+                    <strong>
+                      {liveCombinations.toLocaleString('pt-BR')}{' '}
+                      {liveCombinations === 1 ? 'jogo simples' : 'jogos simples'}
+                    </strong>{' '}
+                    × {formatCurrency(ltConfig.betPrice)} ={' '}
+                    <strong className="text-brand-700 dark:text-gold-300">
+                      {formatCurrency(liveGameCost)}
+                    </strong>
+                  </div>
+                )}
               </form>
             )}
           </section>

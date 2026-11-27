@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
+import { LotteryTypesModule } from './lottery-types/lottery-types.module';
 import { MailModule } from './mail/mail.module';
 import { ParticipationsModule } from './participations/participations.module';
 import { PoolsModule } from './pools/pools.module';
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     UsersModule,
     TrustedDomainsModule,
+    LotteryTypesModule,
     PoolsModule,
     ParticipationsModule,
   ],

@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
+  Dices,
   ExternalLink,
   Globe,
+  Pencil,
   Plus,
   Receipt,
   Shield,
@@ -14,8 +16,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { api, extractErrorMessage, getAssetUrl } from '../services/api';
-import { AppUser, PoolParticipation, TrustedDomain } from '../types';
 import {
+  AppUser,
+  LotteryGameType,
+  PoolParticipation,
+  TrustedDomain,
+} from '../types';
+import {
+  calculateCombinations,
   formatCurrency,
   formatDateTime,
   getUserDisplayName,
@@ -23,13 +31,16 @@ import {
 
 export function AdminPage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<'payments' | 'users' | 'domains'>('payments');
+  const [tab, setTab] = useState<
+    'payments' | 'users' | 'domains' | 'lottery-types'
+  >('payments');
 
   const [pendingPayments, setPendingPayments] = useState<PoolParticipation[]>(
     [],
   );
   const [users, setUsers] = useState<AppUser[]>([]);
   const [domains, setDomains] = useState<TrustedDomain[]>([]);
+  const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -37,18 +48,32 @@ export function AdminPage() {
   const [newDomainDesc, setNewDomainDesc] = useState('');
   const [savingDomain, setSavingDomain] = useState(false);
 
+  // Form de Tipos de Jogos
+  const [editingTypeId, setEditingTypeId] = useState<string | null>(null);
+  const [ltName, setLtName] = useState('');
+  const [ltBetPrice, setLtBetPrice] = useState('');
+  const [ltMinNumbers, setLtMinNumbers] = useState('6');
+  const [ltMaxNumbers, setLtMaxNumbers] = useState('15');
+  const [ltRangeMin, setLtRangeMin] = useState('1');
+  const [ltRangeMax, setLtRangeMax] = useState('60');
+  const [ltDescription, setLtDescription] = useState('');
+  const [savingLotteryType, setSavingLotteryType] = useState(false);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [paymentsRes, usersRes, domainsRes] = await Promise.all([
-        api.get<PoolParticipation[]>('/participations/pending'),
-        api.get<AppUser[]>('/users'),
-        api.get<TrustedDomain[]>('/trusted-domains'),
-      ]);
+      const [paymentsRes, usersRes, domainsRes, lotteryTypesRes] =
+        await Promise.all([
+          api.get<PoolParticipation[]>('/participations/pending'),
+          api.get<AppUser[]>('/users'),
+          api.get<TrustedDomain[]>('/trusted-domains'),
+          api.get<LotteryGameType[]>('/lottery-types/all'),
+        ]);
       setPendingPayments(paymentsRes.data);
       setUsers(usersRes.data);
       setDomains(domainsRes.data);
+      setLotteryTypes(lotteryTypesRes.data);
     } catch (err) {
       setError(
         extractErrorMessage(err, 'Erro ao carregar dados administrativos.'),
@@ -133,6 +158,79 @@ export function AdminPage() {
     }
   };
 
+  const resetLotteryTypeForm = () => {
+    setEditingTypeId(null);
+    setLtName('');
+    setLtBetPrice('');
+    setLtMinNumbers('6');
+    setLtMaxNumbers('15');
+    setLtRangeMin('1');
+    setLtRangeMax('60');
+    setLtDescription('');
+  };
+
+  const handleEditLotteryType = (lt: LotteryGameType) => {
+    setEditingTypeId(lt.id);
+    setLtName(lt.name);
+    setLtBetPrice(String(lt.betPrice));
+    setLtMinNumbers(String(lt.minNumbers));
+    setLtMaxNumbers(String(lt.maxNumbers));
+    setLtRangeMin(String(lt.numberRangeMin));
+    setLtRangeMax(String(lt.numberRangeMax));
+    setLtDescription(lt.description || '');
+  };
+
+  const handleSaveLotteryType = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLotteryType(true);
+    setError('');
+    try {
+      const payload = {
+        name: ltName,
+        betPrice: Number(ltBetPrice),
+        minNumbers: Number(ltMinNumbers),
+        maxNumbers: Number(ltMaxNumbers),
+        numberRangeMin: Number(ltRangeMin),
+        numberRangeMax: Number(ltRangeMax),
+        description: ltDescription || undefined,
+      };
+      if (editingTypeId) {
+        await api.patch(`/lottery-types/${editingTypeId}`, payload);
+      } else {
+        await api.post('/lottery-types', payload);
+      }
+      resetLotteryTypeForm();
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao salvar tipo de jogo.'));
+    } finally {
+      setSavingLotteryType(false);
+    }
+  };
+
+  const handleToggleLotteryType = async (id: string) => {
+    try {
+      await api.patch(`/lottery-types/${id}/toggle`);
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao alterar status do tipo de jogo.'),
+      );
+    }
+  };
+
+  const handleRemoveLotteryType = async (id: string) => {
+    if (!window.confirm('Tem certeza que deseja excluir este tipo de jogo?'))
+      return;
+    try {
+      await api.delete(`/lottery-types/${id}`);
+      if (editingTypeId === id) resetLotteryTypeForm();
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao remover tipo de jogo.'));
+    }
+  };
+
   const pendingUsersCount = users.filter(
     (u) => u.approvalStatus === 'PENDING',
   ).length;
@@ -194,7 +292,19 @@ export function AdminPage() {
             }`}
           >
             <Globe className="h-4 w-4" />
-            <span>Domínios de Confiança</span>
+            <span>Domínios</span>
+          </button>
+
+          <button
+            onClick={() => setTab('lottery-types')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'lottery-types'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Dices className="h-4 w-4" />
+            <span>Tipos de Jogos</span>
           </button>
         </div>
       </div>
@@ -386,7 +496,7 @@ export function AdminPage() {
             ))}
           </div>
         </section>
-      ) : (
+      ) : tab === 'domains' ? (
         <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -480,6 +590,214 @@ export function AdminPage() {
               ))}
             </div>
           )}
+        </section>
+      ) : (
+        <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Cadastro de Tipos de Jogos ({lotteryTypes.length})
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Gerencie os tipos de jogos disponíveis na abertura de bolões (ex.:
+              Mega da Virada, Quina Friday, Loteca Especial, além das loterias
+              consagradas), definindo valor do jogo e quantidade mínima/máxima
+              de dezenas.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleSaveLotteryType}
+            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                {editingTypeId ? 'Editar Tipo de Jogo' : 'Novo Tipo de Jogo'}
+              </p>
+              {editingTypeId && (
+                <button
+                  type="button"
+                  onClick={resetLotteryTypeForm}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  Cancelar edição
+                </button>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-12">
+              <input
+                type="text"
+                required
+                value={ltName}
+                onChange={(e) => setLtName(e.target.value)}
+                placeholder="Nome (ex: Quina Friday, Loteca Especial)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-4"
+              />
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={ltBetPrice}
+                onChange={(e) => setLtBetPrice(e.target.value)}
+                placeholder="Aposta simples (R$)"
+                title="Valor da aposta mínima (quantidade mínima de dezenas)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-2"
+              />
+              <input
+                type="number"
+                min="1"
+                max="100"
+                required
+                value={ltMinNumbers}
+                onChange={(e) => setLtMinNumbers(e.target.value)}
+                placeholder="Mín. dez."
+                title="Quantidade mínima de dezenas por jogo"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-2"
+              />
+              <input
+                type="number"
+                min="1"
+                max="100"
+                required
+                value={ltMaxNumbers}
+                onChange={(e) => setLtMaxNumbers(e.target.value)}
+                placeholder="Máx. dez."
+                title="Quantidade máxima de dezenas por jogo"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-2"
+              />
+              <button
+                type="submit"
+                disabled={savingLotteryType}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400 sm:col-span-2"
+              >
+                <Plus className="h-4 w-4" />
+                {editingTypeId ? 'Salvar' : 'Cadastrar'}
+              </button>
+              <input
+                type="number"
+                min="0"
+                max="999"
+                required
+                value={ltRangeMin}
+                onChange={(e) => setLtRangeMin(e.target.value)}
+                placeholder="Nº inicial (ex: 1)"
+                title="Menor número permitido no volante (ex: 01 na Mega-Sena, 00 na Lotomania)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-3"
+              />
+              <input
+                type="number"
+                min="1"
+                max="999"
+                required
+                value={ltRangeMax}
+                onChange={(e) => setLtRangeMax(e.target.value)}
+                placeholder="Nº final (ex: 60)"
+                title="Maior número permitido no volante (ex: 60 na Mega-Sena)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-3"
+              />
+              <input
+                type="text"
+                value={ltDescription}
+                onChange={(e) => setLtDescription(e.target.value)}
+                placeholder="Descrição / observação (opcional)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-6"
+              />
+            </div>
+
+            {Number(ltBetPrice) > 0 &&
+              Number(ltMinNumbers) >= 1 &&
+              Number(ltMaxNumbers) >= Number(ltMinNumbers) && (
+                <div className="rounded-lg border border-brand-200/80 bg-brand-50/60 px-3 py-2 text-[11px] text-brand-900 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-200">
+                  <span className="font-bold">Tabela automática de combinações: </span>
+                  {Array.from(
+                    {
+                      length: Math.min(
+                        Number(ltMaxNumbers) - Number(ltMinNumbers) + 1,
+                        8,
+                      ),
+                    },
+                    (_, i) => Number(ltMinNumbers) + i,
+                  )
+                    .map((n) => {
+                      const combs = calculateCombinations(
+                        n,
+                        Number(ltMinNumbers),
+                      );
+                      return `${n} dez: ${formatCurrency(combs * Number(ltBetPrice))} (${combs}x)`;
+                    })
+                    .join(' • ')}
+                  {Number(ltMaxNumbers) - Number(ltMinNumbers) + 1 > 8
+                    ? ` • ... • ${ltMaxNumbers} dez: ${formatCurrency(calculateCombinations(Number(ltMaxNumbers), Number(ltMinNumbers)) * Number(ltBetPrice))}`
+                    : ''}
+                </div>
+              )}
+          </form>
+
+          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/60">
+            {lotteryTypes.map((lt) => (
+              <div
+                key={lt.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      {lt.name}
+                    </span>
+                    <span className="rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                      {formatCurrency(lt.betPrice)}
+                    </span>
+                    <span className="rounded-lg bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {lt.minNumbers === lt.maxNumbers
+                        ? `${lt.minNumbers} dezenas`
+                        : `${lt.minNumbers} a ${lt.maxNumbers} dezenas`}
+                    </span>
+                    <span className="rounded-lg bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      Volante: {String(lt.numberRangeMin).padStart(2, '0')} a{' '}
+                      {String(lt.numberRangeMax).padStart(2, '0')}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        lt.active
+                          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {lt.active ? 'Ativo' : 'Pausado'}
+                    </span>
+                  </div>
+                  {lt.description && (
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {lt.description}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleEditLotteryType(lt)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar
+                  </button>
+                  <button
+                    onClick={() => handleToggleLotteryType(lt.id)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {lt.active ? 'Pausar' : 'Ativar'}
+                  </button>
+                  <button
+                    onClick={() => handleRemoveLotteryType(lt.id)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       )}
     </div>

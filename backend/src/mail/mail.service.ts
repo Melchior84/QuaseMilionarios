@@ -72,6 +72,30 @@ export interface EmailFechamentoOrganizadorParams extends BolaoEmailResumoBase {
   participacoesPendentes: BolaoEmailPendente[];
 }
 
+export interface JogoResultadoEmail {
+  label: string;
+  numbersList: string[];
+  matchedNumbers: string[];
+  hitsCount: number;
+}
+
+export interface EmailResultadoBolaoParams {
+  para: string;
+  nomeDestinatario: string;
+  poolId: string;
+  poolName: string;
+  lotteryType: string;
+  drawReference: string;
+  drawAt: Date;
+  drawnNumbersList: string[];
+  resultNotes?: string | null;
+  bestHitsCount: number;
+  totalParticipants: number;
+  totalQuotas: number;
+  totalRaised: number;
+  games: JogoResultadoEmail[];
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -447,6 +471,90 @@ export class MailService {
 
         <p style="margin-top:20px">
           <a href="${linkBolao}" style="display:inline-block;padding:10px 18px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px">Abrir painel do bolão</a>
+        </p>
+      `,
+    });
+  }
+
+  async enviarResultadoBolao(p: EmailResultadoBolaoParams): Promise<void> {
+    const linkBolao = `${this.frontendUrl}/boloes/${p.poolId}`;
+    const drawnSet = new Set(p.drawnNumbersList);
+
+    const drawnBallsHtml = p.drawnNumbersList
+      .map(
+        (n) =>
+          `<span style="display:inline-block;min-width:30px;height:30px;line-height:30px;text-align:center;border-radius:999px;background:#d97706;color:#ffffff;font-weight:bold;font-size:13px;margin:2px 4px 2px 0;padding:0 5px">${escapeHtml(n)}</span>`,
+      )
+      .join('');
+
+    const gamesHtml = p.games.length
+      ? p.games
+          .map((g) => {
+            const balls = g.numbersList
+              .map((n) => {
+                const hit = drawnSet.has(n);
+                const bg = hit ? '#059669' : '#e2e8f0';
+                const color = hit ? '#ffffff' : '#475569';
+                const border = hit ? '2px solid #fbbf24' : '1px solid #cbd5e1';
+                return `<span style="display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:999px;background:${bg};color:${color};border:${border};font-weight:bold;font-size:12px;margin:2px 3px 2px 0;padding:0 4px">${escapeHtml(n)}</span>`;
+              })
+              .join('');
+
+            const hitBadgeBg = g.hitsCount > 0 ? '#ecfdf5' : '#f1f5f9';
+            const hitBadgeColor = g.hitsCount > 0 ? '#047857' : '#64748b';
+            return `<div style="margin-bottom:10px;padding:10px 12px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px">
+              <div style="margin-bottom:6px">
+                <strong style="font-size:13px;color:#1e293b">${escapeHtml(g.label)}</strong>
+                <span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:${hitBadgeBg};color:${hitBadgeColor};font-size:11px;font-weight:bold">${g.hitsCount} ${g.hitsCount === 1 ? 'acerto' : 'acertos'}</span>
+              </div>
+              <div>${balls}</div>
+            </div>`;
+          })
+          .join('')
+      : '<p style="font-size:13px;color:#64748b"><em>Nenhum jogo cadastrado neste bolão.</em></p>';
+
+    const gamesTxt = p.games.length
+      ? p.games
+          .map(
+            (g) =>
+              `- ${g.label}: ${g.numbersList.join(' - ')} | ${g.hitsCount} ${g.hitsCount === 1 ? 'acerto' : 'acertos'}${g.matchedNumbers.length ? ` (${g.matchedNumbers.join(', ')})` : ''}`,
+          )
+          .join('\n')
+      : '- Nenhum jogo cadastrado.';
+
+    await this.enviar({
+      para: p.para,
+      assunto: `🏆 Resultado do bolão: ${p.poolName} (${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'} máx.) — Quase Milionários`,
+      linkDestaque: linkBolao,
+      texto:
+        `Olá ${p.nomeDestinatario}!\n\n` +
+        `O resultado do bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi registrado!\n\n` +
+        `DEZENAS SORTEADAS:\n${p.drawnNumbersList.join(' - ')}\n\n` +
+        `MAIOR PONTUAÇÃO DO BOLÃO: ${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'}\n` +
+        (p.resultNotes ? `OBSERVAÇÕES DO ORGANIZADOR: ${p.resultNotes}\n` : '') +
+        `\nCONFERÊNCIA DOS JOGOS:\n${gamesTxt}\n\n` +
+        `Participantes confirmados: ${p.totalParticipants} (${p.totalQuotas} cotas | ${brl(p.totalRaised)})\n` +
+        `Veja os detalhes completos no site: ${linkBolao}`,
+      html: `
+        <p>Olá, <strong>${escapeHtml(p.nomeDestinatario)}</strong>!</p>
+        <p>O resultado do bolão <strong>${escapeHtml(p.poolName)}</strong> (${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}) foi registrado:</p>
+
+        <div style="margin:14px 0;padding:14px 16px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px">
+          <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#b45309;margin-bottom:8px">Dezenas Sorteadas • ${fmtDate(p.drawAt)}</div>
+          <div>${drawnBallsHtml}</div>
+          <p style="margin:10px 0 0 0;font-size:14px;color:#78350f">
+            Maior pontuação do bolão: <strong>${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'}</strong>
+          </p>
+        </div>
+
+        ${p.resultNotes ? `<div style="margin:12px 0;padding:10px 12px;border-left:4px solid #059669;background:#ecfdf5;font-size:13px;color:#065f46"><strong>Observações do organizador:</strong> ${escapeHtml(p.resultNotes)}</div>` : ''}
+
+        <h3 style="margin:20px 0 8px 0;color:#065f46">Conferência dos Jogos (${p.games.length})</h3>
+        <p style="margin:0 0 10px 0;font-size:12px;color:#64748b">Dezenas em <strong>verde com borda dourada</strong> foram acertadas no sorteio.</p>
+        ${gamesHtml}
+
+        <p style="margin-top:20px">
+          <a href="${linkBolao}" style="display:inline-block;padding:10px 18px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px">Ver conferência completa no site</a>
         </p>
       `,
     });

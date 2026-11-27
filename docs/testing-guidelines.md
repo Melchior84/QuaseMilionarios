@@ -57,6 +57,10 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] A lista oficial de participantes confirmados é exibida em ordem alfabética (A→Z) usando `displayName || name`.
 - [ ] Página `/perfil` valida CPF e Celular/WhatsApp, salva `displayName` preservando o campo `name` original, e reflete o novo nome de exibição na barra superior e na lista de participantes.
 - [ ] Ao fechar um bolão (`OPEN` → `CLOSED`), cada participante confirmado recebe o e-mail com suas cotas, valor arrecadado, lista oficial em ordem alfabética (usando `displayName || name`) e jogos cadastrados; o organizador recebe o relatório detalhado com contatos/CPF, pendências e totais.
+- [ ] Somente administradores acessam o CRUD de **Tipos de Jogos** (`POST/PATCH/DELETE /api/lottery-types`), validando `minNumbers <= maxNumbers` e `betPrice > 0`; tipos ativos aparecem no modal de abertura de bolão.
+- [ ] Ao registrar o resultado do sorteio (`PATCH /api/pools/:id/result`), cada jogo exibe as dezenas acertadas destacadas e a quantidade exata de acertos (`hitsCount`), e `POST /api/pools/:id/send-result-emails` dispara o e-mail de conferência aos participantes confirmados e organizadores.
+- [ ] Ao cadastrar um jogo (`POST /api/pools/:id/games`), dezenas duplicadas ou fora do range `[minNumbers, maxNumbers]` da modalidade retornam `400 Bad Request`, e o valor é calculado via `C(n, minNumbers) × betPrice` (ex.: Mega-Sena com 12 dezenas a R$ 6,00 = 924 combinações = R$ 5.544,00).
+- [ ] Dezenas fora do volante permitido (`[numberRangeMin, numberRangeMax]`, ex.: `61` na Mega-Sena 01–60) são bloqueadas na UI e no backend (`400 Bad Request`), tanto na criação quanto na edição (`PATCH /api/pools/:id/games/:gameId`).
 
 ---
 

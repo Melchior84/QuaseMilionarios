@@ -114,3 +114,32 @@ export function maskPhone(raw: string): string {
     return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7, 11)}`;
 }
+
+export function calculateCombinations(n: number, k: number): number {
+  if (k < 0 || n < k) return 0;
+  if (k === 0 || k === n) return 1;
+  const r = Math.min(k, n - k);
+  let result = 1;
+  for (let i = 1; i <= r; i++) {
+    result = (result * (n - r + i)) / i;
+  }
+  return Math.round(result);
+}
+
+export function parseNumbersInput(raw: string): {
+  tokens: string[];
+  unique: string[];
+  hasDuplicates: boolean;
+} {
+  const tokens = raw
+    .split(/[\s,;|-]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => (t.length === 1 && /^\d$/.test(t) ? `0${t}` : t));
+  const unique = Array.from(new Set(tokens));
+  return {
+    tokens,
+    unique,
+    hasDuplicates: tokens.length !== unique.length,
+  };
+}

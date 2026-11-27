@@ -5,16 +5,34 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
+import { calculateCombinations } from '../lottery-types/lottery-types.service';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
+import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
 
 export const PAYMENT_CONFIRMATION_GRACE_MS = 60 * 60 * 1000; // 1 hora após o fechamento
 
 export function getPaymentConfirmationDeadline(joinDeadlineAt: Date): Date {
   return new Date(joinDeadlineAt.getTime() + PAYMENT_CONFIRMATION_GRACE_MS);
+}
+
+export function parseNormalizedNumbers(raw?: string | null): string[] {
+  if (!raw?.trim()) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const token of raw.split(/[\s,;|-]+/)) {
+    const t = token.trim();
+    if (!t) continue;
+    const normalized = t.length === 1 && /^\d$/.test(t) ? `0${t}` : t;
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      result.push(normalized);
+    }
+  }
+  return result;
 }
 
 @Injectable()
@@ -208,16 +226,71 @@ export class PoolsService {
       pool.status === PoolStatus.OPEN && now <= pool.joinDeadlineAt;
     const isPaymentConfirmationOpen = now <= paymentConfirmationDeadlineAt;
 
-    const { participations: _raw, ...poolData } = pool;
+    const lotteryTypeRecord = await this.prisma.lotteryGameType.findUnique({
+      where: { name: pool.lotteryType },
+    });
+    const lotteryTypeConfig = lotteryTypeRecord
+      ? {
+          id: lotteryTypeRecord.id,
+          name: lotteryTypeRecord.name,
+          betPrice: Number(lotteryTypeRecord.betPrice),
+          minNumbers: lotteryTypeRecord.minNumbers,
+          maxNumbers: lotteryTypeRecord.maxNumbers,
+          numberRangeMin: lotteryTypeRecord.numberRangeMin,
+          numberRangeMax: lotteryTypeRecord.numberRangeMax,
+        }
+      : null;
+
+    const drawnNumbersList = parseNormalizedNumbers(pool.drawnNumbers);
+    const drawnSet = new Set(drawnNumbersList);
+    const enrichedGames = pool.games.map((g) => {
+      const numbersList = parseNormalizedNumbers(g.numbers);
+      const matchedNumbers = drawnNumbersList.length
+        ? numbersList.filter((n) => drawnSet.has(n))
+        : [];
+      const combinationsCount = lotteryTypeConfig
+        ? calculateCombinations(numbersList.length, lotteryTypeConfig.minNumbers)
+        : 1;
+      const gameCost = lotteryTypeConfig
+        ? Number((combinationsCount * lotteryTypeConfig.betPrice).toFixed(2))
+        : null;
+
+      return {
+        ...g,
+        numbersList,
+        matchedNumbers,
+        hitsCount: matchedNumbers.length,
+        combinationsCount,
+        gameCost,
+      };
+    });
+    const bestHitsCount = enrichedGames.reduce(
+      (max, g) => Math.max(max, g.hitsCount),
+      0,
+    );
+    const totalGamesCost = lotteryTypeConfig
+      ? Number(
+          enrichedGames
+            .reduce((sum, g) => sum + (g.gameCost || 0), 0)
+            .toFixed(2),
+        )
+      : null;
+
+    const { participations: _raw, games: _rawGames, ...poolData } = pool;
 
     return {
       ...poolData,
       prizeAmount: Number(pool.prizeAmount),
       quotaPrice: Number(pool.quotaPrice),
+      lotteryTypeConfig,
+      drawnNumbersList,
+      bestHitsCount: drawnNumbersList.length ? bestHitsCount : null,
+      totalGamesCost,
       paymentConfirmationDeadlineAt:
         paymentConfirmationDeadlineAt.toISOString(),
       isJoinOpen,
       isPaymentConfirmationOpen,
+      games: enrichedGames,
       stats: {
         confirmedParticipantsCount: confirmedUserIds.size,
         confirmedEntriesCount: confirmedParticipants.length,
@@ -525,6 +598,65 @@ export class PoolsService {
     return { deleted: true };
   }
 
+  private async validateAndNormalizeGameNumbers(
+    lotteryType: string,
+    rawNumbers: string,
+  ): Promise<string> {
+    const rawTokens = rawNumbers
+      .split(/[\s,;|-]+/)
+      .map((n) => n.trim())
+      .filter(Boolean);
+    const normalizedList = parseNormalizedNumbers(rawNumbers);
+
+    if (normalizedList.length === 0) {
+      throw new BadRequestException('Informe as dezenas apostadas.');
+    }
+
+    if (rawTokens.length !== normalizedList.length) {
+      throw new BadRequestException(
+        'Existem dezenas repetidas neste jogo. Informe apenas dezenas distintas.',
+      );
+    }
+
+    const lotteryTypeConfig = await this.prisma.lotteryGameType.findUnique({
+      where: { name: lotteryType },
+    });
+
+    if (lotteryTypeConfig) {
+      if (
+        normalizedList.length < lotteryTypeConfig.minNumbers ||
+        normalizedList.length > lotteryTypeConfig.maxNumbers
+      ) {
+        const rangeLabel =
+          lotteryTypeConfig.minNumbers === lotteryTypeConfig.maxNumbers
+            ? `exatamente ${lotteryTypeConfig.minNumbers} dezenas`
+            : `entre ${lotteryTypeConfig.minNumbers} e ${lotteryTypeConfig.maxNumbers} dezenas`;
+        throw new BadRequestException(
+          `Para ${lotteryTypeConfig.name}, o jogo deve conter ${rangeLabel} distintas (você informou ${normalizedList.length}).`,
+        );
+      }
+
+      const invalidNumbers = normalizedList.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return (
+          val < lotteryTypeConfig.numberRangeMin ||
+          val > lotteryTypeConfig.numberRangeMax
+        );
+      });
+
+      if (invalidNumbers.length > 0) {
+        const minStr = String(lotteryTypeConfig.numberRangeMin).padStart(2, '0');
+        const maxStr = String(lotteryTypeConfig.numberRangeMax).padStart(2, '0');
+        throw new BadRequestException(
+          `Dezena(s) inválida(s) para ${lotteryTypeConfig.name}: ${invalidNumbers.join(', ')}. Permitido apenas do ${minStr} ao ${maxStr}.`,
+        );
+      }
+    }
+
+    return normalizedList.join(' - ');
+  }
+
   async addGame(poolId: string, dto: CreatePoolGameDto) {
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
@@ -533,18 +665,42 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
-    const normalizedNumbers = dto.numbers
-      .split(/[\s,;|-]+/)
-      .map((n) => n.trim())
-      .filter(Boolean)
-      .map((n) => (n.length === 1 && /^\d$/.test(n) ? `0${n}` : n))
-      .join(' - ');
+    const normalizedNumbers = await this.validateAndNormalizeGameNumbers(
+      existing.lotteryType,
+      dto.numbers,
+    );
 
     return this.prisma.poolGame.create({
       data: {
         poolId,
         label: dto.label.trim(),
-        numbers: normalizedNumbers || dto.numbers.trim(),
+        numbers: normalizedNumbers,
+      },
+    });
+  }
+
+  async updateGame(poolId: string, gameId: string, dto: CreatePoolGameDto) {
+    const [pool, game] = await Promise.all([
+      this.prisma.pool.findUnique({ where: { id: poolId } }),
+      this.prisma.poolGame.findFirst({ where: { id: gameId, poolId } }),
+    ]);
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (!game) {
+      throw new NotFoundException('Jogo não encontrado neste bolão.');
+    }
+
+    const normalizedNumbers = await this.validateAndNormalizeGameNumbers(
+      pool.lotteryType,
+      dto.numbers,
+    );
+
+    return this.prisma.poolGame.update({
+      where: { id: gameId },
+      data: {
+        label: dto.label.trim(),
+        numbers: normalizedNumbers,
       },
     });
   }
@@ -591,5 +747,148 @@ export class PoolsService {
     }
     await this.prisma.poolTicket.delete({ where: { id: ticketId } });
     return { deleted: true };
+  }
+
+  async recordResult(poolId: string, dto: RecordResultDto) {
+    const existing = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    const drawnList = parseNormalizedNumbers(dto.drawnNumbers);
+    if (drawnList.length === 0) {
+      throw new BadRequestException(
+        'Informe pelo menos uma dezena sorteada válida.',
+      );
+    }
+
+    const markAsFinished = dto.markAsFinished ?? true;
+
+    return this.prisma.pool.update({
+      where: { id: poolId },
+      data: {
+        drawnNumbers: drawnList.join(' - '),
+        resultNotes: dto.resultNotes?.trim() || null,
+        resultRecordedAt: new Date(),
+        ...(markAsFinished ? { status: PoolStatus.FINISHED } : {}),
+      },
+    });
+  }
+
+  async sendResultEmails(poolId: string) {
+    await this.expireOverduePendingParticipations(poolId);
+
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: {
+        createdBy: {
+          select: { id: true, name: true, displayName: true, email: true },
+        },
+        games: { orderBy: { createdAt: 'asc' } },
+        participations: {
+          where: { paymentStatus: PaymentStatus.CONFIRMED },
+          include: {
+            user: {
+              select: { id: true, name: true, displayName: true, email: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    const drawnNumbersList = parseNormalizedNumbers(pool.drawnNumbers);
+    if (drawnNumbersList.length === 0) {
+      throw new BadRequestException(
+        'Registre o resultado do sorteio antes de enviar o e-mail de resultado.',
+      );
+    }
+
+    const drawnSet = new Set(drawnNumbersList);
+    const gamesWithHits = pool.games.map((g) => {
+      const numbersList = parseNormalizedNumbers(g.numbers);
+      const matchedNumbers = numbersList.filter((n) => drawnSet.has(n));
+      return {
+        label: g.label,
+        numbersList,
+        matchedNumbers,
+        hitsCount: matchedNumbers.length,
+      };
+    });
+    const bestHitsCount = gamesWithHits.reduce(
+      (max, g) => Math.max(max, g.hitsCount),
+      0,
+    );
+
+    const confirmedUserIds = new Set(pool.participations.map((p) => p.userId));
+    const totalQuotas = pool.participations.reduce(
+      (sum, p) => sum + p.quotas,
+      0,
+    );
+    const totalRaised = pool.participations.reduce(
+      (sum, p) => sum + Number(p.totalAmount),
+      0,
+    );
+
+    // Destinatários: todos os participantes confirmados + organizador/admins (sem duplicar e-mail)
+    const recipients = new Map<string, string>();
+    for (const p of pool.participations) {
+      if (!p.user?.email) continue;
+      recipients.set(
+        p.user.email.toLowerCase(),
+        p.user.displayName?.trim() || p.user.name,
+      );
+    }
+    if (pool.createdBy?.email) {
+      const key = pool.createdBy.email.toLowerCase();
+      if (!recipients.has(key)) {
+        recipients.set(
+          key,
+          pool.createdBy.displayName?.trim() || pool.createdBy.name,
+        );
+      }
+    }
+
+    const admins = await this.prisma.appUser.findMany({
+      where: { role: UserRole.ADMIN },
+      select: { email: true, name: true, displayName: true },
+    });
+    for (const adm of admins) {
+      const key = adm.email.toLowerCase();
+      if (!recipients.has(key)) {
+        recipients.set(key, adm.displayName?.trim() || adm.name);
+      }
+    }
+
+    const results = await Promise.allSettled(
+      Array.from(recipients.entries()).map(([email, nomeDestinatario]) =>
+        this.mailService.enviarResultadoBolao({
+          para: email,
+          nomeDestinatario,
+          poolId: pool.id,
+          poolName: pool.name,
+          lotteryType: pool.lotteryType,
+          drawReference: pool.drawReference,
+          drawAt: pool.drawAt,
+          drawnNumbersList,
+          resultNotes: pool.resultNotes,
+          bestHitsCount,
+          totalParticipants: confirmedUserIds.size,
+          totalQuotas,
+          totalRaised,
+          games: gamesWithHits,
+        }),
+      ),
+    );
+
+    const sent = results.filter((r) => r.status === 'fulfilled').length;
+    const failed = results.filter((r) => r.status === 'rejected').length;
+
+    return { sent, failed };
   }
 }

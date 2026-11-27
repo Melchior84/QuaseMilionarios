@@ -54,6 +54,8 @@ Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela 
   - **Regra crítica**: somente participações com `paymentStatus = CONFIRMED` aparecem na lista pública oficial de participantes do bolão. Pagamentos `PENDING` não confirmados até **1 hora após `joinDeadlineAt`** são automaticamente marcados como `EXPIRED`.
 - **`PoolGame` (`pool_games`)**: jogos/dezenas apostadas no bolão (`id`, `poolId`, `label`, `numbers`).
 - **`PoolTicket` (`pool_tickets`)**: anexos de bilhetes do bolão (`id`, `poolId`, `title`, `fileUrl`, `mimeType`).
+- **`LotteryGameType` (`lottery_game_types`)**: catálogo administrável de tipos de jogos (`id`, `name`, `betPrice`, `minNumbers`, `maxNumbers`, `description`, `active`), pré-populado com loterias consagradas e extensível para especiais (ex.: Mega da Virada, Quina Friday, Loteca Especial).
+- **Resultado do Bolão (`Pool.drawnNumbers`, `resultNotes`, `resultRecordedAt`)**: permite ao administrador registrar as dezenas sorteadas, conferir automaticamente os acertos de cada jogo e disparar e-mail de resultado.
 
 ---
 
@@ -86,3 +88,6 @@ Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela 
 | 2026-11-27 | 1.3 | Criada página de Perfil (`/perfil`) com CPF, Celular/WhatsApp e nome de exibição (mantendo o nome de cadastro), ordenação alfabética da lista oficial de participantes e exibição condicional de Bilhetes Registrados. |
 | 2026-11-27 | 1.4 | Adicionada configuração de deploy no Railway (`backend/railway.json`, `frontend/railway.json`, endpoint `/api/health`, suporte a `UPLOADS_DIR` e guia `docs/railway-deploy.md`). |
 | 2026-11-27 | 1.5 | Adicionado módulo de e-mails (`MailModule` — Brevo API + SMTP/Nodemailer) com envio automático ao fechar o bolão para participantes confirmados e organizadores + botão de reenvio manual. |
+| 2026-11-27 | 1.6 | Adicionado painel exclusivo de admin para cadastro de Tipos de Jogos (`lottery_game_types`), registro de resultado do sorteio com conferência automática de acertos por jogo e disparo de e-mail de resultado. |
+| 2026-11-27 | 1.7 | Adicionada validação de intervalo mín/máx de dezenas por tipo de loteria e cálculo automático de combinações `C(n, k) × valor_aposta_simples` (ex.: 12 dezenas na Mega-Sena = 924 × R$ 6,00 = R$ 5.544,00) ao cadastrar jogos. |
+| 2026-11-27 | 1.8 | Adicionado intervalo de números do volante (`number_range_min`, `number_range_max`, ex.: 01 a 60 na Mega-Sena) em `lottery_game_types` e edição de jogos cadastrados (`PATCH /api/pools/:id/games/:gameId`). |

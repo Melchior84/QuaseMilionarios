@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Clover, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
@@ -6,6 +7,7 @@ import { extractErrorMessage } from '../services/api';
 
 export function AuthPage() {
   const { login, register } = useAuth();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -24,6 +26,7 @@ export function AuthPage() {
       } else {
         await register(name, email, password);
       }
+      navigate('/', { replace: true });
     } catch (err) {
       setError(
         extractErrorMessage(

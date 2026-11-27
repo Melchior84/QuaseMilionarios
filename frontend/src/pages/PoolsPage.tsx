@@ -1,0 +1,265 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Calendar,
+  ChevronRight,
+  Clock,
+  FileText,
+  Plus,
+  Sparkles,
+  Ticket,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import { PoolFormModal } from '../components/PoolFormModal';
+import { useAuth } from '../contexts/AuthContext';
+import { api, extractErrorMessage } from '../services/api';
+import { PoolStatus, PoolSummary } from '../types';
+import {
+  formatCurrency,
+  formatDateTime,
+  POOL_STATUS_META,
+} from '../utils/format';
+
+export function PoolsPage() {
+  const { user } = useAuth();
+  const [pools, setPools] = useState<PoolSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const loadPools = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get<PoolSummary[]>('/pools');
+      setPools(data);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao carregar os bolões.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPools();
+  }, [loadPools]);
+
+  const filteredPools = pools.filter((pool) => {
+    if (filter === 'ACTIVE') {
+      return pool.status === 'OPEN' || pool.status === 'CLOSED';
+    }
+    if (filter === 'FINISHED') {
+      return pool.status === 'FINISHED' || pool.status === 'CANCELLED';
+    }
+    return true;
+  });
+
+  const openCount = pools.filter((p) => p.status === 'OPEN').length;
+
+  return (
+    <div className="space-y-8">
+      <section className="relative overflow-hidden rounded-3xl border border-brand-500/20 bg-gradient-to-br from-slate-900 via-slate-900 to-brand-950/60 p-6 sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-brand-500/15 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+          <div>
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {openCount}{' '}
+                {openCount === 1 ? 'bolão aberto agora' : 'bolões abertos agora'}
+              </span>
+            </div>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Bolões em andamento
+            </h1>
+            <p className="mt-1.5 max-w-xl text-sm text-slate-400">
+              Escolha um bolão ativo, faça o pagamento via PIX e aguarde a
+              confirmação do organizador para aparecer na lista oficial de
+              participantes.
+            </p>
+          </div>
+
+          {user?.role === 'ADMIN' && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-brand-500/20 transition hover:bg-brand-400"
+            >
+              <Plus className="h-5 w-5" />
+              <span>Novo Bolão</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
+          {(
+            [
+              { id: 'ACTIVE', label: 'Ativos' },
+              { id: 'ALL', label: 'Todos' },
+              { id: 'FINISHED', label: 'Encerrados' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+                filter === tab.id
+                  ? 'bg-brand-500 text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <p className="text-xs text-slate-400">
+          Exibindo <span className="font-semibold text-white">{filteredPools.length}</span>{' '}
+          {filteredPools.length === 1 ? 'bolão' : 'bolões'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="grid gap-5 md:grid-cols-2">
+          {[1, 2].map((n) => (
+            <div
+              key={n}
+              className="h-64 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60"
+            />
+          ))}
+        </div>
+      ) : filteredPools.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-800 bg-slate-900/40 px-6 py-16 text-center">
+          <Ticket className="mx-auto mb-3 h-10 w-10 text-slate-600" />
+          <h2 className="font-display text-lg font-bold text-slate-200">
+            Nenhum bolão encontrado nesta categoria
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">
+            {user?.role === 'ADMIN'
+              ? 'Clique em "Novo Bolão" para abrir o próximo sorteio com a galera.'
+              : 'Assim que um administrador abrir um bolão, ele aparecerá aqui.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2">
+          {filteredPools.map((pool) => {
+            const statusMeta = POOL_STATUS_META[pool.status as PoolStatus];
+            const myConfirmedQuotas = pool.myParticipations
+              .filter((p) => p.paymentStatus === 'CONFIRMED')
+              .reduce((sum, p) => sum + p.quotas, 0);
+            const myPendingCount = pool.myParticipations.filter(
+              (p) => p.paymentStatus === 'PENDING',
+            ).length;
+
+            return (
+              <Link
+                key={pool.id}
+                to={`/boloes/${pool.id}`}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/75 p-6 transition-all hover:border-brand-500/40 hover:bg-slate-900"
+              >
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-brand-300">
+                      {pool.lotteryType} • {pool.drawReference}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                    >
+                      {statusMeta.label}
+                    </span>
+                  </div>
+
+                  <h2 className="font-display text-xl font-bold text-white transition-colors group-hover:text-brand-300">
+                    {pool.name}
+                  </h2>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                    <div>
+                      <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                        <Trophy className="h-3.5 w-3.5 text-gold-400" />
+                        Prêmio estimado
+                      </p>
+                      <p className="mt-1 font-display text-lg font-extrabold text-gold-300">
+                        {formatCurrency(pool.prizeAmount)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                        Valor da cota
+                      </p>
+                      <p className="mt-1 font-display text-lg font-extrabold text-white">
+                        {formatCurrency(pool.quotaPrice)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                      Sorteio: {formatDateTime(pool.drawAt)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-slate-500" />
+                      {pool.stats.confirmedParticipantsCount} confirmado(s) •{' '}
+                      {pool.stats.confirmedQuotas} cota(s)
+                    </span>
+                    {(pool.stats.gamesCount || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 text-slate-500" />
+                        {pool.stats.gamesCount} jogo(s)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {myConfirmedQuotas > 0 && (
+                      <span className="rounded-full bg-brand-500/15 px-2.5 py-1 text-[11px] font-semibold text-brand-300">
+                        Você tem {myConfirmedQuotas} cota(s) confirmada(s)
+                      </span>
+                    )}
+                    {myPendingCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                        <Clock className="h-3 w-3" />
+                        Pagamento em análise
+                      </span>
+                    )}
+                    {user?.role === 'ADMIN' &&
+                      (pool.stats.pendingPaymentsCount || 0) > 0 && (
+                        <span className="rounded-full bg-gold-500/15 px-2.5 py-1 text-[11px] font-bold text-gold-300">
+                          {pool.stats.pendingPaymentsCount} pendente(s) p/
+                          confirmar
+                        </span>
+                      )}
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-400 transition-transform group-hover:translate-x-0.5">
+                    Ver detalhes
+                    <ChevronRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {showCreateModal && (
+        <PoolFormModal
+          onClose={() => setShowCreateModal(false)}
+          onSaved={loadPools}
+        />
+      )}
+    </div>
+  );
+}

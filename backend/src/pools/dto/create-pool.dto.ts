@@ -1,0 +1,48 @@
+import { Type } from 'class-transformer';
+import {
+  IsDateString,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+
+export class CreatePoolDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Informe o nome do bolão.' })
+  name: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Informe a loteria/sorteio.' })
+  lotteryType: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Informe a referência do sorteio (ex: Concurso 2810).' })
+  drawReference: string;
+
+  @IsDateString({}, { message: 'Informe uma data e hora válida para o sorteio.' })
+  drawAt: string;
+
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Informe o valor estimado do prêmio.' })
+  @Min(0)
+  prizeAmount: number;
+
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Informe o valor da cota por participante.' })
+  @Min(0.01, { message: 'O valor da cota deve ser maior que zero.' })
+  quotaPrice: number;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Informe o código PIX Copia e Cola.' })
+  pixPayload: string;
+
+  @IsOptional()
+  @IsString()
+  pixReceiverName?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+}

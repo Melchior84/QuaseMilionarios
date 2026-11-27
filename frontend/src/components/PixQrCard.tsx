@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Check, Copy, QrCode } from 'lucide-react';
+import { formatCurrency } from '../utils/format';
+
+interface PixQrCardProps {
+  pixPayload: string;
+  receiverName?: string | null;
+  amount?: number;
+  compact?: boolean;
+}
+
+export function PixQrCard({
+  pixPayload,
+  receiverName,
+  amount,
+  compact = false,
+}: PixQrCardProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(pixPayload);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Fallback para navegadores sem clipboard API
+      const textarea = document.createElement('textarea');
+      textarea.value = pixPayload;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  if (!pixPayload?.trim()) {
+    return null;
+  }
+
+  return (
+    <div className="rounded-2xl border border-brand-500/25 bg-slate-900/80 p-5">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-brand-300">
+          <QrCode className="h-5 w-5" />
+          <span className="text-sm font-bold uppercase tracking-wide">
+            Pagamento via PIX
+          </span>
+        </div>
+        {amount !== undefined && (
+          <span className="rounded-full bg-brand-500/15 px-3 py-1 text-sm font-bold text-brand-300">
+            {formatCurrency(amount)}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-col items-center gap-4">
+        <div className="rounded-2xl bg-white p-3.5 shadow-xl shadow-black/40">
+          <QRCodeSVG
+            value={pixPayload}
+            size={compact ? 156 : 204}
+            level="M"
+            includeMargin={false}
+          />
+        </div>
+
+        {receiverName && (
+          <p className="text-xs text-slate-400">
+            Favorecido:{' '}
+            <span className="font-semibold text-slate-200">{receiverName}</span>
+          </p>
+        )}
+
+        <div className="w-full space-y-2">
+          <div className="max-h-20 overflow-y-auto break-all rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-2 font-mono text-[11px] text-slate-400">
+            {pixPayload}
+          </div>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-brand-400"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4" />
+                <span>Código PIX copiado!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                <span>Copiar PIX Copia e Cola</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

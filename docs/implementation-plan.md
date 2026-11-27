@@ -1,0 +1,84 @@
+# Plano de Implementação — Quase Milionários
+
+Site para organização de bolões de loteria entre amigos, desenvolvido com **NestJS + Prisma + MySQL + React + Tailwind CSS**, integrado ao **Studios Melk Auth** (`AUTH_DATABASE_URL`) e com créditos **Studios Melk**.
+
+---
+
+## 1. Estrutura do Projeto
+
+```text
+QuaseMilionarios/
+├── docs/                     # Repositório de documentação, planos e diretrizes
+│   ├── README.md
+│   ├── implementation-plan.md
+│   ├── project-guidelines.md
+│   └── testing-guidelines.md
+├── backend/                  # API NestJS + Prisma (MySQL)
+│   ├── prisma/
+│   │   ├── schema.prisma     # Banco principal do app (DATABASE_URL)
+│   │   └── auth.prisma       # Banco Studios Melk Auth (AUTH_DATABASE_URL)
+│   ├── src/
+│   │   ├── auth/             # Login, cadastro no Studios Melk Auth, JWT e verificação de aprovação
+│   │   ├── common/           # Guards, decorators e configuração de uploads (Multer)
+│   │   ├── prisma/           # PrismaService (app) e AuthPrismaService (auth)
+│   │   ├── users/            # Perfil local, aprovação/recusa de cadastros, promoção a admin
+│   │   ├── trusted-domains/  # CRUD de domínios de confiança (autoaprovação)
+│   │   ├── pools/            # CRUD de bolões, jogos/dezenas e anexos de bilhetes
+│   │   └── participations/   # Solicitação de cotas, upload de comprovante e confirmação manual
+│   └── .env.example
+└── frontend/                 # SPA React + Vite + TypeScript + Tailwind CSS
+    └── src/
+        ├── pages/            # AuthPage, PendingApprovalPage, PoolsPage, PoolDetailPage, AdminPage
+        ├── components/       # Layout (créditos Studios Melk), PixQrCard, PoolFormModal
+        ├── contexts/         # AuthContext
+        ├── services/         # Cliente HTTP (Axios)
+        ├── types/            # Contratos TypeScript da API
+        └── utils/            # Formatadores e metadados de status
+```
+
+---
+
+## 2. Modelagem de Dados (Prisma + MySQL)
+
+### 2.1 Banco Studios Melk Auth (`backend/prisma/auth.prisma` → `AUTH_DATABASE_URL`)
+Cliente Prisma dedicado (`generated/auth-client`) para autenticar usuários existentes ou criar novos cadastros no banco compartilhado da Studios Melk (`users`).
+- Caso o banco já existente use nomes diferentes de tabela ou colunas, basta ajustar `@@map` / `@map` em `backend/prisma/auth.prisma` e regenerar com `npm run prisma:generate`.
+
+### 2.2 Banco do App (`backend/prisma/schema.prisma` → `DATABASE_URL`)
+- **`AppUser` (`app_users`)**: vínculo local do usuário (`authUserId`, `name`, `email`, `role: ADMIN | USER`, `approvalStatus: APPROVED | PENDING | REJECTED`, `approvedById`, `approvedAt`).
+- **`TrustedDomain` (`trusted_domains`)**: domínios de e-mail confiáveis (`id`, `domain` único, `description`, `active`). Se o domínio do e-mail estiver ativo aqui, o cadastro é aprovado automaticamente; caso contrário, entra como `PENDING` para aprovação manual de um admin.
+- **`Pool` (`pools`)**:
+  - `id`, `name`, `lotteryType`, `drawReference`, `drawAt`, `prizeAmount` (`Decimal(14,2)`), `quotaPrice` (`Decimal(10,2)`), `pixPayload` (código PIX Copia e Cola), `pixReceiverName`, `description`, `status` (`OPEN | CLOSED | FINISHED | CANCELLED`), `createdById`.
+  - Múltiplos bolões podem ficar `OPEN` simultaneamente.
+- **`PoolParticipation` (`pool_participations`)**:
+  - `id`, `poolId`, `userId`, `quotas` (≥ 1), `totalAmount` (`Decimal(10,2)`), `receiptUrl` (opcional), `notes`, `paymentStatus` (`PENDING | CONFIRMED | REJECTED`), `confirmedById`, `confirmedAt`.
+  - **Regra crítica**: somente participações com `paymentStatus = CONFIRMED` aparecem na lista pública oficial de participantes do bolão.
+- **`PoolGame` (`pool_games`)**: jogos/dezenas apostadas no bolão (`id`, `poolId`, `label`, `numbers`).
+- **`PoolTicket` (`pool_tickets`)**: anexos de bilhetes do bolão (`id`, `poolId`, `title`, `fileUrl`, `mimeType`).
+
+---
+
+## 3. Fluxos Principais
+
+1. **Cadastro / Login + Domínios de Confiança**
+   - Usuário entra com conta existente do **Studios Melk Auth** ou cria uma nova conta.
+   - No primeiro acesso ao **Quase Milionários**, o backend verifica se é o primeiro usuário / consta em `ADMIN_EMAILS` (entra como `ADMIN` + `APPROVED`) ou se o domínio do e-mail está ativo em `TrustedDomain` (`APPROVED`). Caso contrário, entra como `PENDING`.
+2. **Gestão de Bolões (Admin)**
+   - Criar, editar, alterar status e excluir múltiplos bolões ativos simultaneamente.
+   - Cadastrar jogos/dezenas apostadas e anexar fotos/PDFs dos bilhetes registrados.
+3. **Participação e Pagamento via PIX**
+   - Participante aprovado escolhe o bolão e a quantidade de cotas (1 ou mais).
+   - O sistema gera o **QR Code PIX automaticamente** a partir do código PIX Copia e Cola cadastrado e exibe botão para copiar o código e o valor total.
+   - Participante envia a solicitação com comprovante opcional (imagem ou PDF).
+   - Admin confere e confirma manualmente o pagamento — somente após a confirmação o participante aparece na lista oficial do bolão.
+4. **Painel Admin**
+   - **Pagamentos Pendentes**: fila unificada entre todos os bolões com visualização do comprovante.
+   - **Usuários & Aprovações**: aprovação/recusa de cadastros fora de domínios confiáveis e gestão de perfil `ADMIN`/`USER`.
+   - **Domínios de Confiança**: cadastro, pausa/ativação e remoção de domínios.
+
+---
+
+## 4. Histórico do Plano
+| Data | Versão | Descrição |
+| --- | --- | --- |
+| 2026-11-27 | 1.0 | Criação inicial da arquitetura, implementação do MVP e validação de builds. |

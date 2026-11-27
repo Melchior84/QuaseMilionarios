@@ -1,0 +1,47 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApprovalStatus, AppUser, UserRole } from '@prisma/client';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { UsersService } from './users.service';
+
+@Controller('users')
+@UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Get()
+  findAll(@Query('status') status?: ApprovalStatus) {
+    return this.usersService.findAll(status);
+  }
+
+  @Patch(':id/approve')
+  approve(@Param('id') id: string, @CurrentUser() admin: AppUser) {
+    return this.usersService.approve(id, admin.id);
+  }
+
+  @Patch(':id/reject')
+  reject(@Param('id') id: string, @CurrentUser() admin: AppUser) {
+    return this.usersService.reject(id, admin.id);
+  }
+
+  @Patch(':id/role')
+  updateRole(
+    @Param('id') id: string,
+    @Body('role') role: UserRole,
+    @CurrentUser() admin: AppUser,
+  ) {
+    return this.usersService.updateRole(id, role, admin.id);
+  }
+}

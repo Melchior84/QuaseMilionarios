@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PoolStatus {
+  OPEN
+  CLOSED
+  FINISHED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model AppUser {
+  id             String         @id @default(cuid())
+  authUserId     String         @unique @map("auth_user_id")
+  name           String
+  email          String         @unique
+  role           UserRole       @default(USER)
+  approvalStatus ApprovalStatus @default(PENDING) @map("approval_status")
+  approvedById   String?        @map("approved_by_id")
+  approvedAt     DateTime?      @map("approved_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  createdPools            Pool[]              @relation("PoolCreator")
+  participations          PoolParticipation[] @relation("UserParticipations")
+  confirmedParticipations PoolParticipation[] @relation("ParticipationConfirmer")
+
+  @@map("app_users")
+}
+
+model TrustedDomain {
+  id          String   @id @default(cuid())
+  domain      String   @unique
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("trusted_domains")
+}
+
+model Pool {
+  id              String     @id @default(cuid())
+  name            String
+  lotteryType     String     @map("lottery_type")
+  drawReference   String     @map("draw_reference")
+  drawAt          DateTime   @map("draw_at")
+  prizeAmount     Decimal    @map("prize_amount") @db.Decimal(14, 2)
+  quotaPrice      Decimal    @map("quota_price") @db.Decimal(10, 2)
+  pixPayload      String     @map("pix_payload") @db.Text
+  pixReceiverName String?    @map("pix_receiver_name")
+  description     String?    @db.Text
+  status          PoolStatus @default(OPEN)
+  createdById     String     @map("created_by_id")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  createdBy      AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
+  participations PoolParticipation[]
+  games          PoolGame[]
+  tickets        PoolTicket[]
+
+  @@index([status, drawAt])
+  @@map("pools")
+}
+
+model PoolParticipation {
+  id            String        @id @default(cuid())
+  poolId        String        @map("pool_id")
+  userId        String        @map("user_id")
+  quotas        Int           @default(1)
+  totalAmount   Decimal       @map("total_amount") @db.Decimal(10, 2)
+  receiptUrl    String?       @map("receipt_url")
+  notes         String?       @db.VarChar(500)
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
+  confirmedById String?       @map("confirmed_by_id")
+  confirmedAt   DateTime?     @map("confirmed_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  pool        Pool     @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  user        AppUser  @relation("UserParticipations", fields: [userId], references: [id], onDelete: Cascade)
+  confirmedBy AppUser? @relation("ParticipationConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@index([poolId, paymentStatus])
+  @@index([userId])
+  @@map("pool_participations")
+}
+
+model PoolGame {
+  id        String   @id @default(cuid())
+  poolId    String   @map("pool_id")
+  label     String
+  numbers   String   @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@index([poolId])
+  @@map("pool_games")
+}
+
+model PoolTicket {
+  id        String   @id @default(cuid())
+  poolId    String   @map("pool_id")
+  title     String
+  fileUrl   String   @map("file_url")
+  mimeType  String   @map("mime_type")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@index([poolId])
+  @@map("pool_tickets")
+}

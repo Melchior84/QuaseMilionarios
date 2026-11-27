@@ -88,3 +88,4 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | 2026-11-27 | Regras de Bolão | Adicionadas opções de cota única vs múltiplas cotas, data/hora limite para ingresso e expiração automática de pagamentos não confirmados em até 1h após o fechamento. |
 | 2026-11-27 | Perfil & UX | Adicionada página de Perfil (`/perfil`) com CPF, WhatsApp e nome de exibição (preservando nome original), ordenação alfabética dos participantes e exibição de bilhetes apenas quando cadastrados pelo organizador. |
 | 2026-11-27 | Deploy Railway | Configurados `backend/railway.json`, `frontend/railway.json`, healthcheck `/api/health`, suporte a `UPLOADS_DIR` para Volumes e guia `docs/railway-deploy.md`. |
+| 2026-11-27 | Studios Melk Auth | Alinhado `backend/prisma/auth.prisma` e `AuthService` à tabela real `contas` (`nome`, `nome_exibicao`, `senha_hash`, `ativo`, `tema`) do Studios Melk Auth. |

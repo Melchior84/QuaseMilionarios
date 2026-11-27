@@ -41,8 +41,7 @@ QuaseMilionarios/
 ## 2. Modelagem de Dados (Prisma + MySQL)
 
 ### 2.1 Banco Studios Melk Auth (`backend/prisma/auth.prisma` → `AUTH_DATABASE_URL`)
-Cliente Prisma dedicado (`generated/auth-client`) para autenticar usuários existentes ou criar novos cadastros no banco compartilhado da Studios Melk (`users`).
-- Caso o banco já existente use nomes diferentes de tabela ou colunas, basta ajustar `@@map` / `@map` em `backend/prisma/auth.prisma` e regenerar com `npm run prisma:generate`.
+Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela compartilhada `contas` do Studios Melk Auth (`id`, `nome`, `nome_exibicao`, `email`, `senha_hash`, `ativo`, `email_verificado`, `deve_trocar_senha`, `tema`, `criado_em`, `atualizado_em`), sincronizando também `nome_exibicao` e `tema` (`claro`/`escuro`).
 
 ### 2.2 Banco do App (`backend/prisma/schema.prisma` → `DATABASE_URL`)
 - **`AppUser` (`app_users`)**: vínculo local do usuário (`authUserId`, `name` original preservado, `displayName` opcional para exibição no site e e-mails, `email`, `cpf`, `whatsappPhone`, `role: ADMIN | USER`, `approvalStatus: APPROVED | PENDING | REJECTED`, `themePreference: DARK | LIGHT`, `approvedById`, `approvedAt`).

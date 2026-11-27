@@ -36,28 +36,35 @@ export class AuthService {
   }
 
   private async syncAppUser(authUser: {
-    id: string;
+    id: number;
     name: string;
+    displayName?: string | null;
     email: string;
+    theme?: 'claro' | 'escuro';
   }): Promise<AppUser> {
     const normalizedEmail = this.normalizeEmail(authUser.email);
+    const authUserId = String(authUser.id);
+    const mappedTheme =
+      authUser.theme === 'claro'
+        ? ThemePreference.LIGHT
+        : ThemePreference.DARK;
 
     const existing = await this.prisma.appUser.findFirst({
       where: {
-        OR: [{ authUserId: authUser.id }, { email: normalizedEmail }],
+        OR: [{ authUserId }, { email: normalizedEmail }],
       },
     });
 
     if (existing) {
       if (
         existing.name !== authUser.name ||
-        existing.authUserId !== authUser.id
+        existing.authUserId !== authUserId
       ) {
         return this.prisma.appUser.update({
           where: { id: existing.id },
           data: {
             name: authUser.name,
-            authUserId: authUser.id,
+            authUserId,
           },
         });
       }
@@ -92,11 +99,13 @@ export class AuthService {
 
     return this.prisma.appUser.create({
       data: {
-        authUserId: authUser.id,
+        authUserId,
         name: authUser.name,
+        displayName: authUser.displayName || null,
         email: normalizedEmail,
         role,
         approvalStatus,
+        themePreference: mappedTheme,
         approvedAt:
           approvalStatus === ApprovalStatus.APPROVED ? new Date() : null,
       },
@@ -154,6 +163,10 @@ export class AuthService {
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 
+    if (!authUser.active) {
+      throw new UnauthorizedException('Esta conta está desativada.');
+    }
+
     const isPasswordValid = await bcrypt.compare(
       dto.password,
       authUser.passwordHash,
@@ -179,10 +192,24 @@ export class AuthService {
   }
 
   async updateThemePreference(userId: string, themePreference: ThemePreference) {
-    return this.prisma.appUser.update({
+    const updated = await this.prisma.appUser.update({
       where: { id: userId },
       data: { themePreference },
     });
+
+    const numericAuthId = Number(updated.authUserId);
+    if (Number.isInteger(numericAuthId) && numericAuthId > 0) {
+      await this.authPrisma.authUser
+        .update({
+          where: { id: numericAuthId },
+          data: {
+            theme: themePreference === ThemePreference.LIGHT ? 'claro' : 'escuro',
+          },
+        })
+        .catch(() => undefined);
+    }
+
+    return updated;
   }
 
   private isValidCpfDigits(digits: string): boolean {
@@ -256,9 +283,23 @@ export class AuthService {
       }
     }
 
-    return this.prisma.appUser.update({
+    const updated = await this.prisma.appUser.update({
       where: { id: userId },
       data,
     });
+
+    if (data.displayName !== undefined) {
+      const numericAuthId = Number(updated.authUserId);
+      if (Number.isInteger(numericAuthId) && numericAuthId > 0) {
+        await this.authPrisma.authUser
+          .update({
+            where: { id: numericAuthId },
+            data: { displayName: data.displayName },
+          })
+          .catch(() => undefined);
+      }
+    }
+
+    return updated;
   }
 }

@@ -8,15 +8,24 @@ datasource db {
   url      = env("AUTH_DATABASE_URL")
 }
 
-// Tabela de usuários do Studios Melk Auth (AUTH_DATABASE_URL).
-// Caso o banco já existente use outro nome de tabela/coluna, ajuste apenas @@map / @map.
-model AuthUser {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+enum AuthTema {
+  claro
+  escuro
+}
 
-  @@map("users")
+// Tabela real de contas do Studios Melk Auth (AUTH_DATABASE_URL).
+model AuthUser {
+  id             Int      @id @default(autoincrement())
+  name           String   @map("nome") @db.VarChar(120)
+  displayName    String?  @map("nome_exibicao") @db.VarChar(120)
+  email          String   @unique @db.VarChar(180)
+  passwordHash   String   @map("senha_hash") @db.VarChar(255)
+  active         Boolean  @default(true) @map("ativo")
+  emailVerified  Boolean  @default(false) @map("email_verificado")
+  mustChangePass Boolean  @default(false) @map("deve_trocar_senha")
+  theme          AuthTema @default(claro) @map("tema")
+  createdAt      DateTime @default(now()) @map("criado_em")
+  updatedAt      DateTime @updatedAt @map("atualizado_em")
+
+  @@map("contas")
 }

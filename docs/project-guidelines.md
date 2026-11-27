@@ -102,3 +102,4 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | 2026-11-27 | Volante & Edição de Jogos | Adicionado range de números permitidos por modalidade (`numberRangeMin`–`numberRangeMax`) com bloqueio de dezenas inválidas e suporte a edição/exclusão de jogos já registrados. |
 | 2026-11-27 | Ordenação de Dezenas | Dezenas dos jogos e resultados sorteadas normalizadas e exibidas sempre em ordem numérica crescente (`parseNormalizedNumbers`). |
 | 2026-11-27 | Ciclo de Status do Bolão | Implementados os 5 status automáticos por prazo/resultado: Aberto, Validando Participantes (+1h), Aguardando Sorteio, Aguardando Resultado e Encerrado. |
+| 2026-11-27 | Auditoria & Perfil Auditor | Adicionado perfil acumulável `Auditor` (Usuário Auditor, Admin Auditor ou Somente Auditor), trilha automática `audit_logs` para `CREATE`/`UPDATE`/`DELETE` em todas as tabelas e página exclusiva `/auditoria`. |

@@ -56,6 +56,7 @@ Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela 
 - **`PoolTicket` (`pool_tickets`)**: anexos de bilhetes do bolão (`id`, `poolId`, `title`, `fileUrl`, `mimeType`).
 - **`LotteryGameType` (`lottery_game_types`)**: catálogo administrável de tipos de jogos (`id`, `name`, `betPrice`, `minNumbers`, `maxNumbers`, `description`, `active`), pré-populado com loterias consagradas e extensível para especiais (ex.: Mega da Virada, Quina Friday, Loteca Especial).
 - **Resultado do Bolão (`Pool.drawnNumbers`, `resultNotes`, `resultRecordedAt`)**: permite ao administrador registrar as dezenas sorteadas, conferir automaticamente os acertos de cada jogo e disparar e-mail de resultado.
+- **`AuditLog` (`audit_logs`) + Perfil `Auditor` (`AppUser.isAuditor` / `UserRole.AUDITOR`)**: trilha automática de auditoria via extensão do Prisma (`$extends`) + `AsyncLocalStorage` capturando todas as operações `CREATE`, `UPDATE` e `DELETE` em todas as tabelas com data/hora, ator, valores anteriores, novos valores e diff campo a campo. Página `/auditoria` acessível exclusivamente a auditores.
 
 ---
 
@@ -91,3 +92,4 @@ Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela 
 | 2026-11-27 | 1.6 | Adicionado painel exclusivo de admin para cadastro de Tipos de Jogos (`lottery_game_types`), registro de resultado do sorteio com conferência automática de acertos por jogo e disparo de e-mail de resultado. |
 | 2026-11-27 | 1.7 | Adicionada validação de intervalo mín/máx de dezenas por tipo de loteria e cálculo automático de combinações `C(n, k) × valor_aposta_simples` (ex.: 12 dezenas na Mega-Sena = 924 × R$ 6,00 = R$ 5.544,00) ao cadastrar jogos. |
 | 2026-11-27 | 1.8 | Adicionado intervalo de números do volante (`number_range_min`, `number_range_max`, ex.: 01 a 60 na Mega-Sena) em `lottery_game_types` e edição de jogos cadastrados (`PATCH /api/pools/:id/games/:gameId`). |
+| 2026-11-27 | 1.9 | Implementado perfil acumulável `Auditor` (`is_auditor` / `AUDITOR`), auditoria automática de todas as tabelas (`audit_logs`) e página exclusiva `/auditoria`. |

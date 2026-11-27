@@ -67,8 +67,34 @@ export class UsersService {
       where: { id },
       data: {
         role,
+        // Se definir papel exclusivo AUDITOR, garante isAuditor = true
+        ...(role === UserRole.AUDITOR ? { isAuditor: true } : {}),
         approvalStatus:
-          role === UserRole.ADMIN ? ApprovalStatus.APPROVED : user.approvalStatus,
+          role === UserRole.ADMIN || role === UserRole.AUDITOR
+            ? ApprovalStatus.APPROVED
+            : user.approvalStatus,
+      },
+    });
+  }
+
+  async updateAuditor(id: string, isAuditor: boolean) {
+    const user = await this.prisma.appUser.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+
+    // Se era somente AUDITOR e está perdendo o perfil de auditor, volta para USER
+    const nextRole =
+      !isAuditor && user.role === UserRole.AUDITOR ? UserRole.USER : user.role;
+
+    return this.prisma.appUser.update({
+      where: { id },
+      data: {
+        isAuditor: Boolean(isAuditor),
+        role: nextRole,
+        approvalStatus: isAuditor
+          ? ApprovalStatus.APPROVED
+          : user.approvalStatus,
       },
     });
   }

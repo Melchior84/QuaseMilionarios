@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller';
+import { AuditContextInterceptor } from './audit/audit-context.interceptor';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { LotteryTypesModule } from './lottery-types/lottery-types.module';
 import { MailModule } from './mail/mail.module';
@@ -23,7 +26,14 @@ import { UsersModule } from './users/users.module';
     LotteryTypesModule,
     PoolsModule,
     ParticipationsModule,
+    AuditModule,
   ],
   controllers: [AppController],
+  providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuditContextInterceptor,
+    },
+  ],
 })
 export class AppModule {}

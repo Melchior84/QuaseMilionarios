@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
+import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
@@ -38,6 +39,16 @@ function AppRoutes() {
           path="/admin"
           element={
             user.role === 'ADMIN' ? <AdminPage /> : <Navigate to="/" replace />
+          }
+        />
+        <Route
+          path="/auditoria"
+          element={
+            user.isAuditor || user.role === 'AUDITOR' ? (
+              <AuditPage />
+            ) : (
+              <Navigate to="/" replace />
+            )
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />

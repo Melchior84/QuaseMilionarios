@@ -1,11 +1,262 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { AuditAction, PrismaClient } from '@prisma/client';
+import { AuditContext } from '../audit/audit-context';
+
+const MODEL_TO_TABLE: Record<string, string> = {
+  AppUser: 'app_users',
+  TrustedDomain: 'trusted_domains',
+  LotteryGameType: 'lottery_game_types',
+  Pool: 'pools',
+  PoolParticipation: 'pool_participations',
+  PoolGame: 'pool_games',
+  PoolTicket: 'pool_tickets',
+};
+
+const MODEL_TO_DELEGATE: Record<string, string> = {
+  AppUser: 'appUser',
+  TrustedDomain: 'trustedDomain',
+  LotteryGameType: 'lotteryGameType',
+  Pool: 'pool',
+  PoolParticipation: 'poolParticipation',
+  PoolGame: 'poolGame',
+  PoolTicket: 'poolTicket',
+};
+
+function toPlainJson(value: unknown): Record<string, any> | null {
+  if (!value || typeof value !== 'object') return null;
+  return JSON.parse(
+    JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? v.toString() : v)),
+  );
+}
+
+function computeChangedFields(
+  prev: Record<string, any> | null,
+  next: Record<string, any> | null,
+): Record<string, { anterior: any; novo: any }> | null {
+  if (!prev || !next) return null;
+  const diff: Record<string, { anterior: any; novo: any }> = {};
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  for (const key of keys) {
+    if (key === 'updatedAt') continue;
+    const a = prev[key] ?? null;
+    const b = next[key] ?? null;
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      diff[key] = { anterior: a, novo: b };
+    }
+  }
+  return Object.keys(diff).length > 0 ? diff : null;
+}
 
 @Injectable()
 export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
+
+  constructor() {
+    super();
+
+    const baseClient = this;
+    const writeLog = async (entry: {
+      tableName: string;
+      recordId?: string | null;
+      action: AuditAction;
+      previousData?: Record<string, any> | null;
+      newData?: Record<string, any> | null;
+      changedFields?: Record<string, { anterior: any; novo: any }> | null;
+    }) => {
+      try {
+        const actor = AuditContext.getActor();
+        await baseClient.auditLog.create({
+          data: {
+            tableName: entry.tableName,
+            recordId: entry.recordId ? String(entry.recordId) : null,
+            action: entry.action,
+            actorId: actor?.id ?? null,
+            actorName: actor?.name ?? 'Sistema',
+            actorEmail: actor?.email ?? null,
+            previousData: entry.previousData ?? undefined,
+            newData: entry.newData ?? undefined,
+            changedFields: entry.changedFields ?? undefined,
+          },
+        });
+      } catch (err: any) {
+        baseClient.logger.warn(
+          `Falha ao gravar AuditLog (${entry.tableName}/${entry.action}): ${err?.message || err}`,
+        );
+      }
+    };
+
+    const extended = baseClient.$extends({
+      query: {
+        $allModels: {
+          async $allOperations({ model, operation, args, query }) {
+            if (!model || model === 'AuditLog') {
+              return query(args);
+            }
+
+            const tableName = MODEL_TO_TABLE[model] || model;
+            const delegateName = MODEL_TO_DELEGATE[model];
+            const delegate = delegateName
+              ? (baseClient as any)[delegateName]
+              : null;
+
+            if (operation === 'create') {
+              const result: any = await query(args);
+              const nextPlain = toPlainJson(result);
+              await writeLog({
+                tableName,
+                recordId: nextPlain?.id ?? null,
+                action: AuditAction.CREATE,
+                previousData: null,
+                newData: nextPlain,
+                changedFields: null,
+              });
+              return result;
+            }
+
+            if (operation === 'update') {
+              let prevPlain: Record<string, any> | null = null;
+              if (delegate && (args as any)?.where) {
+                const prev = await delegate
+                  .findUnique({ where: (args as any).where })
+                  .catch(() => null);
+                prevPlain = toPlainJson(prev);
+              }
+              const result: any = await query(args);
+              const nextPlain = toPlainJson(result);
+              const changedFields = computeChangedFields(prevPlain, nextPlain);
+              if (changedFields || !prevPlain) {
+                await writeLog({
+                  tableName,
+                  recordId: nextPlain?.id ?? prevPlain?.id ?? null,
+                  action: AuditAction.UPDATE,
+                  previousData: prevPlain,
+                  newData: nextPlain,
+                  changedFields,
+                });
+              }
+              return result;
+            }
+
+            if (operation === 'upsert') {
+              let prevPlain: Record<string, any> | null = null;
+              if (delegate && (args as any)?.where) {
+                const prev = await delegate
+                  .findUnique({ where: (args as any).where })
+                  .catch(() => null);
+                prevPlain = toPlainJson(prev);
+              }
+              const result: any = await query(args);
+              const nextPlain = toPlainJson(result);
+              await writeLog({
+                tableName,
+                recordId: nextPlain?.id ?? prevPlain?.id ?? null,
+                action: prevPlain ? AuditAction.UPDATE : AuditAction.CREATE,
+                previousData: prevPlain,
+                newData: nextPlain,
+                changedFields: prevPlain
+                  ? computeChangedFields(prevPlain, nextPlain)
+                  : null,
+              });
+              return result;
+            }
+
+            if (operation === 'delete') {
+              let prevPlain: Record<string, any> | null = null;
+              if (delegate && (args as any)?.where) {
+                const prev = await delegate
+                  .findUnique({ where: (args as any).where })
+                  .catch(() => null);
+                prevPlain = toPlainJson(prev);
+              }
+              const result: any = await query(args);
+              const deletedPlain = prevPlain || toPlainJson(result);
+              await writeLog({
+                tableName,
+                recordId: deletedPlain?.id ?? null,
+                action: AuditAction.DELETE,
+                previousData: deletedPlain,
+                newData: null,
+                changedFields: null,
+              });
+              return result;
+            }
+
+            if (operation === 'updateMany') {
+              let prevRows: any[] = [];
+              if (delegate && (args as any)?.where) {
+                prevRows = await delegate
+                  .findMany({ where: (args as any).where })
+                  .catch(() => []);
+              }
+              const result: any = await query(args);
+              const patchData = toPlainJson((args as any)?.data) || {};
+              for (const row of prevRows) {
+                const prevPlain = toPlainJson(row);
+                const nextPlain = prevPlain ? { ...prevPlain, ...patchData } : patchData;
+                const changedFields = computeChangedFields(prevPlain, nextPlain);
+                if (changedFields) {
+                  await writeLog({
+                    tableName,
+                    recordId: prevPlain?.id ?? null,
+                    action: AuditAction.UPDATE,
+                    previousData: prevPlain,
+                    newData: nextPlain,
+                    changedFields,
+                  });
+                }
+              }
+              return result;
+            }
+
+            if (operation === 'deleteMany') {
+              let prevRows: any[] = [];
+              if (delegate) {
+                prevRows = await delegate
+                  .findMany({ where: (args as any)?.where })
+                  .catch(() => []);
+              }
+              const result: any = await query(args);
+              for (const row of prevRows) {
+                const prevPlain = toPlainJson(row);
+                await writeLog({
+                  tableName,
+                  recordId: prevPlain?.id ?? null,
+                  action: AuditAction.DELETE,
+                  previousData: prevPlain,
+                  newData: null,
+                  changedFields: null,
+                });
+              }
+              return result;
+            }
+
+            return query(args);
+          },
+        },
+      },
+    });
+
+    return new Proxy(this, {
+      get(target, prop, receiver) {
+        if (
+          typeof prop === 'string' &&
+          Object.values(MODEL_TO_DELEGATE).includes(prop)
+        ) {
+          return (extended as any)[prop];
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+  }
+
   async onModuleInit() {
     await this.$connect();
   }

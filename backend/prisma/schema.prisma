@@ -10,6 +10,13 @@ datasource db {
 enum UserRole {
   USER
   ADMIN
+  AUDITOR
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
 }
 
 enum ApprovalStatus {
@@ -46,6 +53,7 @@ model AppUser {
   cpf             String?         @db.VarChar(14)
   whatsappPhone   String?         @map("whatsapp_phone") @db.VarChar(20)
   role            UserRole        @default(USER)
+  isAuditor       Boolean         @default(false) @map("is_auditor")
   approvalStatus  ApprovalStatus  @default(PENDING) @map("approval_status")
   themePreference ThemePreference @default(DARK) @map("theme_preference")
   approvedById    String?         @map("approved_by_id")
@@ -165,4 +173,24 @@ model LotteryGameType {
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@map("lottery_game_types")
+}
+
+model AuditLog {
+  id            String      @id @default(cuid())
+  tableName     String      @map("table_name") @db.VarChar(80)
+  recordId      String?     @map("record_id") @db.VarChar(120)
+  action        AuditAction
+  actorId       String?     @map("actor_id") @db.VarChar(120)
+  actorName     String?     @map("actor_name") @db.VarChar(160)
+  actorEmail    String?     @map("actor_email") @db.VarChar(180)
+  previousData  Json?       @map("previous_data")
+  newData       Json?       @map("new_data")
+  changedFields Json?       @map("changed_fields")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([tableName, createdAt])
+  @@index([action])
+  @@index([actorId])
+  @@map("audit_logs")
 }

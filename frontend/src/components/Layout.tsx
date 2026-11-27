@@ -1,6 +1,13 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Clover, LogOut, ShieldCheck, Ticket, UserCircle2 } from 'lucide-react';
+import {
+  Clover,
+  FileSearch,
+  LogOut,
+  ShieldCheck,
+  Ticket,
+  UserCircle2,
+} from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserDisplayName } from '../utils/format';
 import { ThemeToggle } from './ThemeToggle';
@@ -8,6 +15,15 @@ import { ThemeToggle } from './ThemeToggle';
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const isAuditor = Boolean(user?.isAuditor || user?.role === 'AUDITOR');
+
+  const roleLabel = (() => {
+    if (user?.role === 'ADMIN' && isAuditor) return 'Admin • Auditor';
+    if (user?.role === 'ADMIN') return 'Administrador';
+    if (user?.role === 'AUDITOR') return 'Auditor';
+    if (isAuditor) return 'Participante • Auditor';
+    return 'Participante';
+  })();
 
   const isActive = (path: string) =>
     path === '/'
@@ -62,6 +78,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
+            {isAuditor && (
+              <Link
+                to="/auditoria"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                  isActive('/auditoria')
+                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                }`}
+              >
+                <FileSearch className="h-4 w-4" />
+                <span>Auditoria</span>
+              </Link>
+            )}
+
             <Link
               to="/perfil"
               className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
@@ -84,7 +114,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {getUserDisplayName(user)}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {user?.role === 'ADMIN' ? 'Administrador' : 'Participante'}
+                {roleLabel}
               </p>
             </Link>
             <ThemeToggle />

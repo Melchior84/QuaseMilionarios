@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Dices,
   ExternalLink,
+  FileSearch,
   Globe,
   Pencil,
   Plus,
@@ -30,7 +31,7 @@ import {
 } from '../utils/format';
 
 export function AdminPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, refreshUser } = useAuth();
   const [tab, setTab] = useState<
     'payments' | 'users' | 'domains' | 'lottery-types'
   >('payments');
@@ -118,6 +119,33 @@ export function AdminPage() {
       await loadAll();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao alterar permissão.'));
+    }
+  };
+
+  const handleToggleAuditor = async (target: AppUser) => {
+    const currentlyAuditor = Boolean(
+      target.isAuditor || target.role === 'AUDITOR',
+    );
+    try {
+      await api.patch(`/users/${target.id}/auditor`, {
+        isAuditor: !currentlyAuditor,
+      });
+      await loadAll();
+      if (target.id === currentUser?.id) {
+        await refreshUser();
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao alterar perfil de auditor.'));
+    }
+  };
+
+  const handleSetExclusiveAuditor = async (target: AppUser) => {
+    const nextRole = target.role === 'AUDITOR' ? 'USER' : 'AUDITOR';
+    try {
+      await api.patch(`/users/${target.id}/role`, { role: nextRole });
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao alterar perfil do usuário.'));
     }
   };
 
@@ -439,6 +467,12 @@ export function AdminPage() {
                         Admin
                       </span>
                     )}
+                    {(u.isAuditor || u.role === 'AUDITOR') && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
+                        <FileSearch className="h-3 w-3" />
+                        {u.role === 'AUDITOR' ? 'Somente Auditor' : 'Auditor'}
+                      </span>
+                    )}
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                         u.approvalStatus === 'APPROVED'
@@ -482,14 +516,39 @@ export function AdminPage() {
                         Recusar
                       </button>
                     )}
+                  <button
+                    onClick={() => handleToggleAuditor(u)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                      u.isAuditor || u.role === 'AUDITOR'
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <FileSearch className="h-3.5 w-3.5" />
+                    {u.isAuditor || u.role === 'AUDITOR'
+                      ? 'Remover Auditor'
+                      : 'Tornar Auditor'}
+                  </button>
                   {u.id !== currentUser?.id && (
-                    <button
-                      onClick={() => handleToggleRole(u)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                      <Shield className="h-3.5 w-3.5" />
-                      {u.role === 'ADMIN' ? 'Remover Admin' : 'Tornar Admin'}
-                    </button>
+                    <>
+                      <button
+                        onClick={() => handleToggleRole(u)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <Shield className="h-3.5 w-3.5" />
+                        {u.role === 'ADMIN' ? 'Remover Admin' : 'Tornar Admin'}
+                      </button>
+                      {u.role !== 'ADMIN' && (
+                        <button
+                          onClick={() => handleSetExclusiveAuditor(u)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          {u.role === 'AUDITOR'
+                            ? 'Mudar p/ Usuário'
+                            : 'Só Auditor'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

@@ -44,4 +44,12 @@ export class UsersController {
   ) {
     return this.usersService.updateRole(id, role, admin.id);
   }
+
+  @Patch(':id/auditor')
+  updateAuditor(
+    @Param('id') id: string,
+    @Body('isAuditor') isAuditor: boolean,
+  ) {
+    return this.usersService.updateAuditor(id, isAuditor);
+  }
 }

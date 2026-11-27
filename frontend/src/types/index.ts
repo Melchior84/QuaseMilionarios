@@ -1,5 +1,6 @@
-export type UserRole = 'USER' | 'ADMIN';
+export type UserRole = 'USER' | 'ADMIN' | 'AUDITOR';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE';
 export type PoolStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'CANCELLED';
 export type EffectivePoolStatus =
   | 'OPEN'
@@ -20,6 +21,7 @@ export interface AppUser {
   cpf?: string | null;
   whatsappPhone?: string | null;
   role: UserRole;
+  isAuditor?: boolean;
   approvalStatus: ApprovalStatus;
   themePreference?: ThemePreference;
   approvedAt?: string | null;
@@ -159,4 +161,30 @@ export interface PoolDetail extends PoolSummary {
   tickets: PoolTicket[];
   confirmedParticipants: PoolParticipation[];
   allParticipations?: PoolParticipation[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  tableName: string;
+  recordId?: string | null;
+  action: AuditAction;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorEmail?: string | null;
+  previousData?: Record<string, unknown> | null;
+  newData?: Record<string, unknown> | null;
+  changedFields?: Record<
+    string,
+    { anterior: unknown; novo: unknown }
+  > | null;
+  createdAt: string;
+}
+
+export interface AuditLogsResponse {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  tables: string[];
 }

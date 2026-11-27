@@ -14,16 +14,29 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-export function getAssetUrl(filePath?: string | null): string {
-  if (!filePath) return '';
-  if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+function toAuthenticatedUploadPath(filePath: string): string {
+  if (filePath.startsWith('/api/uploads/')) {
+    return filePath.replace(/^\/api/, '');
+  }
+  if (filePath.startsWith('/uploads/')) {
     return filePath;
   }
-  if (API_URL.startsWith('http')) {
-    const origin = API_URL.replace(/\/api\/?$/, '');
-    return `${origin}${filePath}`;
-  }
   return filePath;
+}
+
+export async function fetchAuthenticatedFileBlobUrl(
+  filePath: string,
+): Promise<string> {
+  const path = toAuthenticatedUploadPath(filePath);
+  const { data } = await api.get<Blob>(path, { responseType: 'blob' });
+  return URL.createObjectURL(data);
+}
+
+export async function openAuthenticatedFile(filePath: string): Promise<void> {
+  const blobUrl = await fetchAuthenticatedFileBlobUrl(filePath);
+  window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  // Revoga o Blob URL após dar tempo do navegador abrir a aba
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }
 
 export function extractErrorMessage(err: unknown, fallback: string): string {

@@ -63,6 +63,8 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Dezenas fora do volante permitido (`[numberRangeMin, numberRangeMax]`, ex.: `61` na Mega-Sena 01–60) são bloqueadas na UI e no backend (`400 Bad Request`), tanto na criação quanto na edição (`PATCH /api/pools/:id/games/:gameId`).
 - [ ] Ciclo de status automático (`effectiveStatus`): `OPEN` (até `joinDeadlineAt`) → `VALIDATING_PARTICIPANTS` (até +1h) → `AWAITING_DRAW` (até `drawAt`) → `AWAITING_RESULT` (após `drawAt` sem resultado) → `FINISHED` (após registro do resultado).
 - [ ] Auditoria: todas as mutações (`CREATE`, `UPDATE`, `DELETE`) em todas as tabelas gravam em `audit_logs` com data/hora, ator e valores anteriores/novos; somente usuários com `isAuditor = true` ou `role = AUDITOR` acessam `GET /api/audit-logs` e `/auditoria` (inclusive um admin sem perfil de auditor recebe `403 Forbidden`); admin pode ativar/remover `isAuditor` dele mesmo e de outros usuários.
+- [ ] Segurança de Uploads: acesso direto sem token a `/uploads/...` ou `/api/uploads/...` retorna `401/404`; comprovantes PIX (`receipts`) só podem ser abertos pelo próprio participante, `ADMIN` ou `AUDITOR` (outros usuários recebem `403 Forbidden`).
+- [ ] Segurança JWT: a API falha na inicialização (`bootstrap`) caso `JWT_SECRET` esteja ausente ou possua menos de 32 caracteres.
 
 ---
 

@@ -16,7 +16,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { api, extractErrorMessage, getAssetUrl } from '../services/api';
+import {
+  api,
+  extractErrorMessage,
+  openAuthenticatedFile,
+} from '../services/api';
 import {
   AppUser,
   LotteryGameType,
@@ -401,16 +405,24 @@ export function AdminPage() {
                       </p>
                     )}
                     {p.receiptUrl && (
-                      <a
-                        href={getAssetUrl(p.receiptUrl)}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openAuthenticatedFile(p.receiptUrl!).catch((err) =>
+                            setError(
+                              extractErrorMessage(
+                                err,
+                                'Não foi possível abrir o comprovante.',
+                              ),
+                            ),
+                          )
+                        }
                         className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
                       >
                         <Receipt className="h-3.5 w-3.5" />
                         Abrir comprovante
                         <ExternalLink className="h-3 w-3" />
-                      </a>
+                      </button>
                     )}
                   </div>
 

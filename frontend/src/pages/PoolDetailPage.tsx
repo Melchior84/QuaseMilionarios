@@ -22,10 +22,15 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
+import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
 import { PoolFormModal } from '../components/PoolFormModal';
 import { useAuth } from '../contexts/AuthContext';
-import { api, extractErrorMessage, getAssetUrl } from '../services/api';
+import {
+  api,
+  extractErrorMessage,
+  openAuthenticatedFile,
+} from '../services/api';
 import { PoolDetail } from '../types';
 import {
   calculateCombinations,
@@ -886,7 +891,6 @@ export function PoolDetailPage() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {pool.tickets.map((ticket) => {
-                  const url = getAssetUrl(ticket.fileUrl);
                   const isImage = ticket.mimeType.startsWith('image/');
                   return (
                     <div
@@ -894,36 +898,65 @@ export function PoolDetailPage() {
                       className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/80"
                     >
                       {isImage ? (
-                        <a href={url} target="_blank" rel="noreferrer">
-                          <img
-                            src={url}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAuthenticatedFile(ticket.fileUrl).catch((err) =>
+                              setError(
+                                extractErrorMessage(
+                                  err,
+                                  'Não foi possível abrir o bilhete.',
+                                ),
+                              ),
+                            )
+                          }
+                          className="block w-full text-left"
+                        >
+                          <AuthenticatedImage
+                            filePath={ticket.fileUrl}
                             alt={ticket.title}
                             className="h-40 w-full object-cover transition hover:opacity-90"
                           />
-                        </a>
+                        </button>
                       ) : (
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex h-40 flex-col items-center justify-center gap-2 bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAuthenticatedFile(ticket.fileUrl).catch((err) =>
+                              setError(
+                                extractErrorMessage(
+                                  err,
+                                  'Não foi possível abrir o PDF do bilhete.',
+                                ),
+                              ),
+                            )
+                          }
+                          className="flex h-40 w-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
                         >
                           <Receipt className="h-10 w-10 text-amber-500 dark:text-gold-400" />
                           <span className="text-xs font-semibold">
                             Abrir PDF do Bilhete
                           </span>
-                        </a>
+                        </button>
                       )}
                       <div className="flex items-center justify-between gap-2 p-3">
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAuthenticatedFile(ticket.fileUrl).catch((err) =>
+                              setError(
+                                extractErrorMessage(
+                                  err,
+                                  'Não foi possível abrir o bilhete.',
+                                ),
+                              ),
+                            )
+                          }
                           className="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-slate-700 hover:text-brand-600 dark:text-slate-200 dark:hover:text-brand-300"
                         >
                           <span className="truncate">{ticket.title}</span>
                           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                        </a>
+                        </button>
                         {isAdmin && (
                           <button
                             onClick={() => handleRemoveTicket(ticket.id)}
@@ -1352,16 +1385,24 @@ export function PoolDetailPage() {
                         </p>
                       )}
                       {p.receiptUrl && (
-                        <a
-                          href={getAssetUrl(p.receiptUrl)}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAuthenticatedFile(p.receiptUrl!).catch((err) =>
+                              setError(
+                                extractErrorMessage(
+                                  err,
+                                  'Não foi possível abrir o comprovante.',
+                                ),
+                              ),
+                            )
+                          }
                           className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
                         >
                           <Receipt className="h-3.5 w-3.5" />
                           Ver comprovante anexado
                           <ExternalLink className="h-3 w-3" />
-                        </a>
+                        </button>
                       )}
                     </div>
 

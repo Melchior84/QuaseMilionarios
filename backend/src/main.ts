@@ -1,12 +1,17 @@
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as fs from 'fs';
 import { AppModule } from './app.module';
+import { getRequiredJwtSecret } from './auth/jwt.config';
 import { getUploadsRoot } from './common/multer.config';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  const configService = app.get(ConfigService);
+  getRequiredJwtSecret(configService.get<string>('JWT_SECRET'));
 
   app.setGlobalPrefix('api');
 
@@ -27,9 +32,6 @@ async function bootstrap() {
 
   const uploadsRoot = getUploadsRoot();
   fs.mkdirSync(uploadsRoot, { recursive: true });
-  app.useStaticAssets(uploadsRoot, {
-    prefix: '/uploads',
-  });
 
   const port = Number(process.env.PORT) || 3001;
   await app.listen(port, '0.0.0.0');

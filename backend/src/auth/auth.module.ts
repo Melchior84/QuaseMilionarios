@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { getRequiredJwtSecret } from './jwt.config';
 import { JwtStrategy } from './jwt.strategy';
 
 @Module({
@@ -12,8 +13,7 @@ import { JwtStrategy } from './jwt.strategy';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('JWT_SECRET') || 'studios-melk-dev-secret',
+        secret: getRequiredJwtSecret(configService.get<string>('JWT_SECRET')),
         signOptions: {
           expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ||
             '7d') as any,

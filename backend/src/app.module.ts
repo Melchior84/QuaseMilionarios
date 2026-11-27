@@ -11,6 +11,7 @@ import { ParticipationsModule } from './participations/participations.module';
 import { PoolsModule } from './pools/pools.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TrustedDomainsModule } from './trusted-domains/trusted-domains.module';
+import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module';
     PoolsModule,
     ParticipationsModule,
     AuditModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [

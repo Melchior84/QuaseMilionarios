@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   FileImage,
@@ -25,6 +27,7 @@ import {
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
 import { PoolFormModal } from '../components/PoolFormModal';
+import { PoolInviteGenerator } from '../components/PoolInviteGenerator';
 import { useAuth } from '../contexts/AuthContext';
 import {
   api,
@@ -77,6 +80,10 @@ export function PoolDetailPage() {
   const [savingResult, setSavingResult] = useState(false);
   const [sendingResultEmail, setSendingResultEmail] = useState(false);
   const [resultFeedback, setResultFeedback] = useState('');
+
+  const [gamesExpanded, setGamesExpanded] = useState(true);
+  const [ticketsExpanded, setTicketsExpanded] = useState(true);
+  const [resultExpanded, setResultExpanded] = useState(true);
 
   const loadPool = useCallback(async () => {
     if (!id) return;
@@ -424,6 +431,25 @@ export function PoolDetailPage() {
       ? liveCombinations * ltConfig.betPrice
       : null;
 
+  // Validação ao vivo das dezenas sorteadas no formulário de resultado
+  const parsedResultInput = parseNumbersInput(drawnNumbersInput);
+  const resultCount = parsedResultInput.unique.length;
+  const resultInvalidRangeNumbers = ltConfig
+    ? parsedResultInput.unique.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return val < ltConfig.numberRangeMin || val > ltConfig.numberRangeMax;
+      })
+    : [];
+  const isResultCountMismatch = Boolean(
+    ltConfig && resultCount > 0 && resultCount !== ltConfig.drawnNumbersCount,
+  );
+  const isResultInputValid =
+    resultCount > 0 &&
+    !parsedResultInput.hasDuplicates &&
+    !isResultCountMismatch &&
+    resultInvalidRangeNumbers.length === 0;
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -625,7 +651,12 @@ export function PoolDetailPage() {
 
           {/* Jogos / Dezenas Apostadas */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setGamesExpanded((prev) => !prev)}
+              aria-expanded={gamesExpanded}
+              className={`flex w-full flex-wrap items-center justify-between gap-2 text-left ${gamesExpanded ? 'mb-4' : ''}`}
+            >
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-brand-600 dark:text-brand-400" />
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -643,9 +674,24 @@ export function PoolDetailPage() {
                       Custo total: {formatCurrency(pool.totalGamesCost)}
                     </span>
                   )}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {gamesExpanded ? (
+                    <>
+                      Recolher
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Expandir
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </span>
               </div>
-            </div>
+            </button>
 
+            {gamesExpanded && (
+              <>
             {pool.games.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                 Os jogos ainda não foram cadastrados pelo organizador.
@@ -867,23 +913,47 @@ export function PoolDetailPage() {
                 )}
               </form>
             )}
+              </>
+            )}
           </section>
 
           {/* Bilhetes Anexados (visível aos participantes apenas quando houver bilhetes cadastrados) */}
           {(pool.tickets.length > 0 || isAdmin) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-            <div className="mb-4 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setTicketsExpanded((prev) => !prev)}
+              aria-expanded={ticketsExpanded}
+              className={`flex w-full flex-wrap items-center justify-between gap-2 text-left ${ticketsExpanded ? 'mb-4' : ''}`}
+            >
               <div className="flex items-center gap-2">
                 <FileImage className="h-5 w-5 text-amber-500 dark:text-gold-400" />
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Bilhetes Registrados
                 </h2>
               </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {pool.tickets.length} anexo(s)
-              </span>
-            </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {pool.tickets.length} anexo(s)
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {ticketsExpanded ? (
+                    <>
+                      Recolher
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Expandir
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </span>
+              </div>
+            </button>
 
+            {ticketsExpanded && (
+              <>
             {pool.tickets.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                 Nenhum bilhete anexado ainda.
@@ -1016,6 +1086,8 @@ export function PoolDetailPage() {
                 </div>
               </form>
             )}
+              </>
+            )}
           </section>
           )}
 
@@ -1023,21 +1095,43 @@ export function PoolDetailPage() {
           {((pool.drawnNumbersList && pool.drawnNumbersList.length > 0) ||
             isAdmin) && (
             <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/30 dark:bg-slate-900/80 dark:shadow-none">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setResultExpanded((prev) => !prev)}
+                aria-expanded={resultExpanded}
+                className={`flex w-full flex-wrap items-center justify-between gap-2 text-left ${resultExpanded ? 'mb-4' : ''}`}
+              >
                 <div className="flex items-center gap-2">
                   <Trophy className="h-5 w-5 text-amber-500 dark:text-gold-400" />
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                     Resultado do Sorteio
                   </h2>
                 </div>
-                {pool.drawnNumbersList && pool.drawnNumbersList.length > 0 && (
-                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
-                    Maior pontuação: {pool.bestHitsCount ?? 0}{' '}
-                    {(pool.bestHitsCount ?? 0) === 1 ? 'acerto' : 'acertos'}
+                <div className="flex flex-wrap items-center gap-2">
+                  {pool.drawnNumbersList && pool.drawnNumbersList.length > 0 && (
+                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
+                      Maior pontuação: {pool.bestHitsCount ?? 0}{' '}
+                      {(pool.bestHitsCount ?? 0) === 1 ? 'acerto' : 'acertos'}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {resultExpanded ? (
+                      <>
+                        Recolher
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Expandir
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </span>
-                )}
-              </div>
+                </div>
+              </button>
 
+              {resultExpanded && (
+                <>
               {resultFeedback && (
                 <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
                   {resultFeedback}
@@ -1080,19 +1174,78 @@ export function PoolDetailPage() {
                   onSubmit={handleSaveResult}
                   className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
                 >
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                    {pool.drawnNumbers
-                      ? 'Atualizar Resultado do Sorteio'
-                      : 'Registrar Resultado do Sorteio'}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                      {pool.drawnNumbers
+                        ? 'Atualizar Resultado do Sorteio'
+                        : 'Registrar Resultado do Sorteio'}
+                    </p>
+                    {ltConfig && resultCount > 0 && (
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isResultInputValid
+                            ? 'text-brand-700 dark:text-brand-300'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {resultCount} / {ltConfig.drawnNumbersCount} dezena(s)
+                      </span>
+                    )}
+                  </div>
+                  {ltConfig && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Regra de <strong>{ltConfig.name}</strong>: exatamente{' '}
+                      <strong>
+                        {ltConfig.drawnNumbersCount}{' '}
+                        {ltConfig.drawnNumbersCount === 1
+                          ? 'número sorteado'
+                          : 'números sorteados'}
+                      </strong>{' '}
+                      (do{' '}
+                      <strong>
+                        {String(ltConfig.numberRangeMin).padStart(2, '0')}
+                      </strong>{' '}
+                      ao{' '}
+                      <strong>
+                        {String(ltConfig.numberRangeMax).padStart(2, '0')}
+                      </strong>
+                      ).
+                    </p>
+                  )}
                   <input
                     type="text"
                     required
                     value={drawnNumbersInput}
                     onChange={(e) => setDrawnNumbersInput(e.target.value)}
-                    placeholder="Dezenas sorteadas (ex: 04 12 23 38 45 59)"
+                    placeholder={
+                      ltConfig
+                        ? `Informe exatamente ${ltConfig.drawnNumbersCount} dezenas (${String(ltConfig.numberRangeMin).padStart(2, '0')} a ${String(ltConfig.numberRangeMax).padStart(2, '0')})`
+                        : 'Dezenas sorteadas (ex: 04 12 23 38 45 59)'
+                    }
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
                   />
+                  {resultInvalidRangeNumbers.length > 0 && ltConfig && (
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      Dezena(s) fora do volante de {ltConfig.name}:{' '}
+                      <strong>{resultInvalidRangeNumbers.join(', ')}</strong>.
+                      Permitido apenas do{' '}
+                      {String(ltConfig.numberRangeMin).padStart(2, '0')} ao{' '}
+                      {String(ltConfig.numberRangeMax).padStart(2, '0')}.
+                    </p>
+                  )}
+                  {parsedResultInput.hasDuplicates && (
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      Atenção: há dezenas repetidas no resultado. Remova as
+                      duplicadas.
+                    </p>
+                  )}
+                  {ltConfig && isResultCountMismatch && (
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      Para {ltConfig.name}, o resultado deve conter exatamente{' '}
+                      <strong>{ltConfig.drawnNumbersCount}</strong> dezenas
+                      distintas (você informou {resultCount}).
+                    </p>
+                  )}
                   <input
                     type="text"
                     value={resultNotesInput}
@@ -1114,7 +1267,10 @@ export function PoolDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="submit"
-                        disabled={savingResult}
+                        disabled={
+                          savingResult ||
+                          (resultCount > 0 && !isResultInputValid)
+                        }
                         className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
                       >
                         <Trophy className="h-3.5 w-3.5" />
@@ -1137,6 +1293,8 @@ export function PoolDetailPage() {
                     </div>
                   </div>
                 </form>
+              )}
+                </>
               )}
             </section>
           )}
@@ -1325,7 +1483,7 @@ export function PoolDetailPage() {
         </div>
       </div>
 
-      {/* Painel de Confirmação Manual de Pagamentos (Admin) */}
+      {/* Painel do Organizador: Contabilidade + Confirmação Manual de Pagamentos (Admin) */}
       {isAdmin && pool.allParticipations && (
         <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/25 dark:bg-slate-900/80 dark:shadow-none">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
@@ -1333,7 +1491,7 @@ export function PoolDetailPage() {
               <ShieldCheck className="h-5 w-5 text-amber-600 dark:text-gold-400" />
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  Confirmação Manual de Pagamentos (Organizador)
+                  Painel do Organizador — Contabilidade e Pagamentos
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Confirme o recebimento do PIX até{' '}
@@ -1349,6 +1507,103 @@ export function PoolDetailPage() {
               {pool.stats.pendingPaymentsCount || 0} pendente(s)
             </span>
           </div>
+
+          {(() => {
+            const hasGamesCost =
+              pool.totalGamesCost !== null && pool.totalGamesCost !== undefined;
+            const totalSpent = hasGamesCost ? pool.totalGamesCost! : null;
+            const balance =
+              totalSpent !== null
+                ? Number((pool.stats.totalRaised - totalSpent).toFixed(2))
+                : null;
+
+            const balanceStyle =
+              balance === null
+                ? {
+                    card: 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70',
+                    label: 'text-slate-500 dark:text-slate-400',
+                    value: 'text-slate-700 dark:text-slate-300',
+                    title: 'Saldo do Caixa',
+                    formatted: '—',
+                    helper: 'Cadastre o valor da aposta em Tipos de Jogos',
+                  }
+                : balance > 0
+                  ? {
+                      card: 'border-brand-200 bg-brand-50/70 dark:border-brand-500/30 dark:bg-brand-500/10',
+                      label: 'text-brand-700 dark:text-brand-300',
+                      value: 'text-brand-700 dark:text-brand-300',
+                      title: 'Sobrou no Caixa',
+                      formatted: `+ ${formatCurrency(balance)}`,
+                      helper: 'Arrecadado acima do valor gasto nos jogos',
+                    }
+                  : balance < 0
+                    ? {
+                        card: 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10',
+                        label: 'text-rose-700 dark:text-rose-300',
+                        value: 'text-rose-700 dark:text-rose-300',
+                        title: 'Faltou no Caixa',
+                        formatted: `- ${formatCurrency(Math.abs(balance))}`,
+                        helper: 'Valor gasto nos jogos acima do arrecadado',
+                      }
+                    : {
+                        card: 'border-brand-200 bg-brand-50/50 dark:border-brand-500/25 dark:bg-brand-500/10',
+                        label: 'text-brand-700 dark:text-brand-300',
+                        value: 'text-brand-700 dark:text-brand-300',
+                        title: 'Caixa Zerado',
+                        formatted: formatCurrency(0),
+                        helper: 'Arrecadado igual ao valor gasto nos jogos',
+                      };
+
+            return (
+              <div className="mb-6 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-brand-200/80 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                    Total Arrecadado (Confirmado)
+                  </p>
+                  <p className="mt-1 font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
+                    {formatCurrency(pool.stats.totalRaised)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                    {pool.stats.confirmedParticipantsCount} participante(s) •{' '}
+                    {pool.stats.confirmedQuotas} cota(s)
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4 dark:border-gold-500/25 dark:bg-gold-500/10">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
+                    Total Gasto nos Jogos
+                  </p>
+                  <p className="mt-1 font-display text-xl font-extrabold text-amber-700 dark:text-gold-300">
+                    {totalSpent !== null ? formatCurrency(totalSpent) : '—'}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                    {pool.games.length}{' '}
+                    {pool.games.length === 1
+                      ? 'jogo registrado'
+                      : 'jogos registrados'}
+                  </p>
+                </div>
+
+                <div className={`rounded-xl border p-4 ${balanceStyle.card}`}>
+                  <p
+                    className={`text-[11px] font-bold uppercase tracking-wide ${balanceStyle.label}`}
+                  >
+                    {balanceStyle.title}
+                  </p>
+                  <p
+                    className={`mt-1 font-display text-xl font-extrabold ${balanceStyle.value}`}
+                  >
+                    {balanceStyle.formatted}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                    {balanceStyle.helper}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          <PoolInviteGenerator pool={pool} />
 
           {pool.allParticipations.length === 0 ? (
             <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">

@@ -68,6 +68,9 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Rate Limiting: exceder 8 tentativas/min em `/api/auth/login`, 5/min em `/api/auth/register` ou 60 req/min global retorna `429 Too Many Requests`, enquanto `/api/health` permanece isento.
 - [ ] Validação de Uploads: arquivos acima de 500 KB, extensões fora da allowlist (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.pdf`) ou com *magic bytes* forjados são rejeitados (`400 Bad Request`) e removidos do disco.
 - [ ] Login Social Google: `GET /api/auth/config` retorna `googleClientId`; `POST /api/auth/google` valida o ID token com `OAuth2Client.verifyIdToken`, exige `email_verified = true`, cria/sincroniza a conta e respeita `trusted_domains` e aprovação manual para domínios não confiáveis.
+- [ ] Contabilidade do Organizador: o Painel do Organizador na página do bolão e o e-mail de fechamento do organizador exibem corretamente Total Arrecadado (Confirmado), Total Gasto nos Jogos e o Saldo do Caixa (Sobrou, Faltou ou Caixa Zerado).
+- [ ] Validação de Resultado: `PATCH /api/pools/:id/result` e a UI rejeitam dezenas repetidas, dezenas fora do volante `[numberRangeMin, numberRangeMax]` da modalidade ou quantidade diferente de `drawnNumbersCount` (ex.: 6 na Mega-Sena, 5 na Quina, 15 na Lotofácil).
+- [ ] Gerador de Convite (Organizador): no Painel do Organizador, gerar convite nos modos **Formal** e **Engraçado** produz texto formatado com modalidade, concurso, prêmio, valor/regra de cotas, prazos de ingresso/PIX/sorteio e link direto, permitindo copiar ou abrir no WhatsApp.
 
 ---
 

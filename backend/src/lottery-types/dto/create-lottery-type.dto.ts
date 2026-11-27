@@ -36,6 +36,13 @@ export class CreateLotteryTypeDto {
 
   @IsOptional()
   @Type(() => Number)
+  @IsInt({ message: 'A quantidade de números sorteados deve ser um número inteiro.' })
+  @Min(1)
+  @Max(100)
+  drawnNumbersCount?: number;
+
+  @IsOptional()
+  @Type(() => Number)
   @IsInt({ message: 'O número inicial do volante deve ser um inteiro.' })
   @Min(0)
   @Max(999)

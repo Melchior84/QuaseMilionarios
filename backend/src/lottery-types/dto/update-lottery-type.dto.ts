@@ -39,6 +39,13 @@ export class UpdateLotteryTypeDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(100)
+  drawnNumbersCount?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
   @Min(0)
   @Max(999)
   numberRangeMin?: number;

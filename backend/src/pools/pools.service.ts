@@ -280,6 +280,7 @@ export class PoolsService {
           betPrice: Number(lotteryTypeRecord.betPrice),
           minNumbers: lotteryTypeRecord.minNumbers,
           maxNumbers: lotteryTypeRecord.maxNumbers,
+          drawnNumbersCount: lotteryTypeRecord.drawnNumbersCount,
           numberRangeMin: lotteryTypeRecord.numberRangeMin,
           numberRangeMax: lotteryTypeRecord.numberRangeMax,
         }
@@ -539,10 +540,33 @@ export class PoolsService {
       (sum, part) => sum + part.cotas,
       0,
     );
-    const totalRaised = participantesDetalhados.reduce(
-      (sum, part) => sum + part.valorTotal,
-      0,
+    const totalRaised = Number(
+      participantesDetalhados
+        .reduce((sum, part) => sum + part.valorTotal, 0)
+        .toFixed(2),
     );
+
+    const lotteryTypeRecord = await this.prisma.lotteryGameType.findUnique({
+      where: { name: pool.lotteryType },
+    });
+    const totalGamesCost = lotteryTypeRecord
+      ? Number(
+          pool.games
+            .reduce((sum, g) => {
+              const numbersList = parseNormalizedNumbers(g.numbers);
+              const combinations = calculateCombinations(
+                numbersList.length,
+                lotteryTypeRecord.minNumbers,
+              );
+              return sum + combinations * Number(lotteryTypeRecord.betPrice);
+            }, 0)
+            .toFixed(2),
+        )
+      : null;
+    const balance =
+      totalGamesCost !== null
+        ? Number((totalRaised - totalGamesCost).toFixed(2))
+        : null;
 
     const resumoBase = {
       poolId: pool.id,
@@ -604,6 +628,8 @@ export class PoolsService {
           ...resumoBase,
           para: email,
           nomeOrganizador,
+          totalGamesCost,
+          balance,
           participantesDetalhados,
           participacoesPendentes,
         }),
@@ -805,11 +831,57 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
+    const rawTokens = dto.drawnNumbers
+      .split(/[\s,;|-]+/)
+      .map((n) => n.trim())
+      .filter(Boolean);
     const drawnList = parseNormalizedNumbers(dto.drawnNumbers);
+
     if (drawnList.length === 0) {
       throw new BadRequestException(
-        'Informe pelo menos uma dezena sorteada válida.',
+        'Informe as dezenas sorteadas válidas.',
       );
+    }
+
+    if (rawTokens.length !== drawnList.length) {
+      throw new BadRequestException(
+        'Existem dezenas repetidas no resultado. Informe apenas dezenas distintas.',
+      );
+    }
+
+    const lotteryTypeConfig = await this.prisma.lotteryGameType.findUnique({
+      where: { name: existing.lotteryType },
+    });
+
+    if (lotteryTypeConfig) {
+      if (drawnList.length !== lotteryTypeConfig.drawnNumbersCount) {
+        throw new BadRequestException(
+          `Para ${lotteryTypeConfig.name}, o resultado deve conter exatamente ${lotteryTypeConfig.drawnNumbersCount} dezenas distintas (você informou ${drawnList.length}).`,
+        );
+      }
+
+      const invalidNumbers = drawnList.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return (
+          val < lotteryTypeConfig.numberRangeMin ||
+          val > lotteryTypeConfig.numberRangeMax
+        );
+      });
+
+      if (invalidNumbers.length > 0) {
+        const minStr = String(lotteryTypeConfig.numberRangeMin).padStart(
+          2,
+          '0',
+        );
+        const maxStr = String(lotteryTypeConfig.numberRangeMax).padStart(
+          2,
+          '0',
+        );
+        throw new BadRequestException(
+          `Dezena(s) sorteada(s) fora do volante de ${lotteryTypeConfig.name}: ${invalidNumbers.join(', ')}. Permitido apenas do ${minStr} ao ${maxStr}.`,
+        );
+      }
     }
 
     const markAsFinished = dto.markAsFinished ?? true;

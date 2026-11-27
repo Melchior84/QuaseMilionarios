@@ -68,6 +68,8 @@ export interface EmailFechamentoParticipanteParams extends BolaoEmailResumoBase 
 export interface EmailFechamentoOrganizadorParams extends BolaoEmailResumoBase {
   para: string;
   nomeOrganizador: string;
+  totalGamesCost: number | null;
+  balance: number | null;
   participantesDetalhados: BolaoEmailParticipanteDetalhado[];
   participacoesPendentes: BolaoEmailPendente[];
 }
@@ -428,6 +430,73 @@ export class MailService {
         </div>`
       : '';
 
+    const accountingStatus =
+      p.balance === null
+        ? {
+            label: 'Saldo não calculado',
+            valueText: 'Cadastre o valor da aposta em Tipos de Jogos',
+            plainText: 'Não calculado (modalidade sem valor de aposta cadastrado)',
+            bg: '#f8fafc',
+            border: '#cbd5e1',
+            color: '#475569',
+          }
+        : p.balance > 0
+          ? {
+              label: 'Sobrou no caixa',
+              valueText: `+ ${brl(p.balance)}`,
+              plainText: `Sobrou ${brl(p.balance)}`,
+              bg: '#ecfdf5',
+              border: '#6ee7b7',
+              color: '#047857',
+            }
+          : p.balance < 0
+            ? {
+                label: 'Faltou no caixa',
+                valueText: `- ${brl(Math.abs(p.balance))}`,
+                plainText: `Faltou ${brl(Math.abs(p.balance))}`,
+                bg: '#fff1f2',
+                border: '#fda4af',
+                color: '#be123c',
+              }
+            : {
+                label: 'Caixa zerado',
+                valueText: brl(0),
+                plainText: `Zerado (${brl(0)})`,
+                bg: '#f0fdf4',
+                border: '#bbf7d0',
+                color: '#15803d',
+              };
+
+    const totalGastoTxt =
+      p.totalGamesCost !== null
+        ? brl(p.totalGamesCost)
+        : 'Não calculado (modalidade sem valor de aposta cadastrado)';
+
+    const contabilidadeHtml = `
+      <div style="margin:16px 0;padding:14px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:10px">
+        <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#334155;margin-bottom:10px">Contabilidade do Organizador</div>
+        <table style="border-collapse:collapse;width:100%;font-size:13px">
+          <tr>
+            <td style="padding:10px;border:1px solid #d1fae5;background:#ecfdf5;width:33.33%;vertical-align:top">
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#065f46">Total Arrecadado</div>
+              <div style="font-size:16px;font-weight:bold;color:#047857;margin-top:4px">${brl(p.totalRaised)}</div>
+              <div style="font-size:11px;color:#065f46;margin-top:2px">${p.totalQuotas} cota(s) confirmada(s)</div>
+            </td>
+            <td style="padding:10px;border:1px solid #fde68a;background:#fffbeb;width:33.33%;vertical-align:top">
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#92400e">Total Gasto (Jogos)</div>
+              <div style="font-size:16px;font-weight:bold;color:#b45309;margin-top:4px">${p.totalGamesCost !== null ? brl(p.totalGamesCost) : '—'}</div>
+              <div style="font-size:11px;color:#92400e;margin-top:2px">${p.games.length} jogo(s) cadastrado(s)</div>
+            </td>
+            <td style="padding:10px;border:1px solid ${accountingStatus.border};background:${accountingStatus.bg};width:33.33%;vertical-align:top">
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:${accountingStatus.color}">${accountingStatus.label}</div>
+              <div style="font-size:16px;font-weight:bold;color:${accountingStatus.color};margin-top:4px">${accountingStatus.valueText}</div>
+              <div style="font-size:11px;color:${accountingStatus.color};margin-top:2px">Arrecadado − Gasto</div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+
     await this.enviar({
       para: p.para,
       assunto: `[Organizador] Bolão fechado: ${p.poolName} (${brl(p.totalRaised)}) — Quase Milionários`,
@@ -435,15 +504,16 @@ export class MailService {
       texto:
         `Olá ${p.nomeOrganizador}!\n\n` +
         `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
-        `RESUMO FINANCEIRO E DO SORTEIO:\n` +
+        `CONTABILIDADE DO ORGANIZADOR:\n` +
+        `- Total arrecadado (confirmado): ${brl(p.totalRaised)} (${p.totalParticipants} participante(s) | ${p.totalQuotas} cota(s))\n` +
+        `- Total gasto nos jogos: ${totalGastoTxt} (${p.games.length} jogo(s))\n` +
+        `- Resultado do caixa: ${accountingStatus.plainText}\n\n` +
+        `RESUMO DO SORTEIO:\n` +
         `- Data do sorteio: ${fmtDate(p.drawAt)}\n` +
         `- Limite de ingresso: ${fmtDate(p.joinDeadlineAt)}\n` +
         `- Prêmio estimado: ${brl(p.prizeAmount)}\n` +
         `- Valor da cota: ${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})\n` +
-        `- Participantes confirmados: ${p.totalParticipants}\n` +
-        `- Total de cotas confirmadas: ${p.totalQuotas}\n` +
-        `- Valor total arrecadado: ${brl(p.totalRaised)}\n` +
-        `- Jogos cadastrados: ${p.games.length} | Bilhetes anexados: ${p.ticketsCount}\n\n` +
+        `- Bilhetes anexados: ${p.ticketsCount}\n\n` +
         `JOGOS A REALIZAR / CADASTRADOS:\n${this.renderGamesText(p.games)}\n\n` +
         `PARTICIPANTES CONFIRMADOS (ordem alfabética):\n${listaDetalhadaTxt}` +
         pendentesTxt +
@@ -452,12 +522,16 @@ export class MailService {
         <p>Olá, <strong>${escapeHtml(p.nomeOrganizador)}</strong>!</p>
         <p>O bolão <strong>${escapeHtml(p.poolName)}</strong> foi fechado. Segue o relatório completo do organizador:</p>
 
+        ${contabilidadeHtml}
+
         <table style="border-collapse:collapse;width:100%;font-size:13px;margin:12px 0">
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Loteria / Concurso</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Data do Sorteio</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${fmtDate(p.drawAt)}</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Prêmio Estimado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#b45309">${brl(p.prizeAmount)}</strong></td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Arrecadado (Confirmado)</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#047857">${brl(p.totalRaised)}</strong> (${p.totalParticipants} participante(s) • ${p.totalQuotas} cota(s))</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Total Gasto nos Jogos</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#b45309">${totalGastoTxt}</strong></td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Resultado do Caixa</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:${accountingStatus.color}">${accountingStatus.plainText}</strong></td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Jogos / Bilhetes</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.games.length} jogo(s) • ${p.ticketsCount} bilhete(s) anexado(s)</td></tr>
         </table>
 

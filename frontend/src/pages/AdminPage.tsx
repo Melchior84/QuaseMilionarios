@@ -59,6 +59,7 @@ export function AdminPage() {
   const [ltBetPrice, setLtBetPrice] = useState('');
   const [ltMinNumbers, setLtMinNumbers] = useState('6');
   const [ltMaxNumbers, setLtMaxNumbers] = useState('15');
+  const [ltDrawnNumbersCount, setLtDrawnNumbersCount] = useState('6');
   const [ltRangeMin, setLtRangeMin] = useState('1');
   const [ltRangeMax, setLtRangeMax] = useState('60');
   const [ltDescription, setLtDescription] = useState('');
@@ -196,6 +197,7 @@ export function AdminPage() {
     setLtBetPrice('');
     setLtMinNumbers('6');
     setLtMaxNumbers('15');
+    setLtDrawnNumbersCount('6');
     setLtRangeMin('1');
     setLtRangeMax('60');
     setLtDescription('');
@@ -207,6 +209,7 @@ export function AdminPage() {
     setLtBetPrice(String(lt.betPrice));
     setLtMinNumbers(String(lt.minNumbers));
     setLtMaxNumbers(String(lt.maxNumbers));
+    setLtDrawnNumbersCount(String(lt.drawnNumbersCount));
     setLtRangeMin(String(lt.numberRangeMin));
     setLtRangeMax(String(lt.numberRangeMax));
     setLtDescription(lt.description || '');
@@ -222,6 +225,7 @@ export function AdminPage() {
         betPrice: Number(ltBetPrice),
         minNumbers: Number(ltMinNumbers),
         maxNumbers: Number(ltMaxNumbers),
+        drawnNumbersCount: Number(ltDrawnNumbersCount),
         numberRangeMin: Number(ltRangeMin),
         numberRangeMax: Number(ltRangeMax),
         description: ltDescription || undefined,
@@ -754,7 +758,7 @@ export function AdminPage() {
                 onChange={(e) => setLtRangeMin(e.target.value)}
                 placeholder="Nº inicial (ex: 1)"
                 title="Menor número permitido no volante (ex: 01 na Mega-Sena, 00 na Lotomania)"
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-3"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-2"
               />
               <input
                 type="number"
@@ -765,6 +769,17 @@ export function AdminPage() {
                 onChange={(e) => setLtRangeMax(e.target.value)}
                 placeholder="Nº final (ex: 60)"
                 title="Maior número permitido no volante (ex: 60 na Mega-Sena)"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-2"
+              />
+              <input
+                type="number"
+                min="1"
+                max="100"
+                required
+                value={ltDrawnNumbersCount}
+                onChange={(e) => setLtDrawnNumbersCount(e.target.value)}
+                placeholder="Qtd. sorteada (ex: 6)"
+                title="Quantidade exata de números sorteados no resultado oficial (ex: 6 na Mega-Sena, 5 na Quina, 15 na Lotofácil)"
                 className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-3"
               />
               <input
@@ -772,7 +787,7 @@ export function AdminPage() {
                 value={ltDescription}
                 onChange={(e) => setLtDescription(e.target.value)}
                 placeholder="Descrição / observação (opcional)"
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-6"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-5"
               />
             </div>
 
@@ -827,6 +842,10 @@ export function AdminPage() {
                     <span className="rounded-lg bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       Volante: {String(lt.numberRangeMin).padStart(2, '0')} a{' '}
                       {String(lt.numberRangeMax).padStart(2, '0')}
+                    </span>
+                    <span className="rounded-lg bg-amber-100/80 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                      Sorteio: {lt.drawnNumbersCount}{' '}
+                      {lt.drawnNumbersCount === 1 ? 'número' : 'números'}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${

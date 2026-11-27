@@ -160,17 +160,18 @@ model PoolTicket {
 }
 
 model LotteryGameType {
-  id             String   @id @default(cuid())
-  name           String   @unique
-  betPrice       Decimal  @map("bet_price") @db.Decimal(10, 2)
-  minNumbers     Int      @map("min_numbers")
-  maxNumbers     Int      @map("max_numbers")
-  numberRangeMin Int      @default(1) @map("number_range_min")
-  numberRangeMax Int      @default(60) @map("number_range_max")
-  description    String?  @db.VarChar(255)
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id                String   @id @default(cuid())
+  name              String   @unique
+  betPrice          Decimal  @map("bet_price") @db.Decimal(10, 2)
+  minNumbers        Int      @map("min_numbers")
+  maxNumbers        Int      @map("max_numbers")
+  drawnNumbersCount Int      @default(6) @map("drawn_numbers_count")
+  numberRangeMin    Int      @default(1) @map("number_range_min")
+  numberRangeMax    Int      @default(60) @map("number_range_max")
+  description       String?  @db.VarChar(255)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("lottery_game_types")
 }

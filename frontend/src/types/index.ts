@@ -42,6 +42,7 @@ export interface LotteryGameType {
   betPrice: number;
   minNumbers: number;
   maxNumbers: number;
+  drawnNumbersCount: number;
   numberRangeMin: number;
   numberRangeMax: number;
   description?: string | null;
@@ -148,6 +149,7 @@ export interface PoolDetail extends PoolSummary {
     betPrice: number;
     minNumbers: number;
     maxNumbers: number;
+    drawnNumbersCount: number;
     numberRangeMin: number;
     numberRangeMax: number;
   } | null;

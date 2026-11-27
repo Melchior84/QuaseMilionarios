@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { ApprovalStatus, AppUser, ThemePreference, UserRole } from '@prisma/client';
+import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -133,7 +134,9 @@ export class AuthService {
       );
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+    });
 
     const authUser = await this.authPrisma.authUser.create({
       data: {
@@ -167,10 +170,17 @@ export class AuthService {
       throw new UnauthorizedException('Esta conta está desativada.');
     }
 
-    const isPasswordValid = await bcrypt.compare(
-      dto.password,
-      authUser.passwordHash,
-    );
+    let isPasswordValid = false;
+    if (authUser.passwordHash.startsWith('$argon2')) {
+      isPasswordValid = await argon2
+        .verify(authUser.passwordHash, dto.password)
+        .catch(() => false);
+    } else if (authUser.passwordHash.startsWith('$2')) {
+      isPasswordValid = await bcrypt.compare(
+        dto.password,
+        authUser.passwordHash,
+      );
+    }
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('E-mail ou senha inválidos.');

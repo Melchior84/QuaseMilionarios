@@ -20,7 +20,7 @@ Este documento define os padrões técnicos, regras de negócio e política de m
 
 1. **Autenticação e Cadastro Unificados (`Studios Melk Auth`)**:
    - Usuários já cadastrados no Studios Melk Auth entram com as mesmas credenciais, de forma **transparente** (a interface não exibe menções técnicas ao Studios Melk Auth — apenas os créditos **Studios Melk**).
-   - Novos cadastros são gravados no banco `AUTH_DATABASE_URL` com hash `bcrypt`/`bcryptjs` compatível.
+   - Novos cadastros são gravados no banco `AUTH_DATABASE_URL` (tabela `contas`) com hash **Argon2id** (`argon2`), mantendo compatibilidade de verificação com hashes `argon2` e `bcrypt`.
 2. **Domínios de Confiança e Aprovação de Cadastro**:
    - O domínio do e-mail é comparado (em minúsculas) contra `trusted_domains` (`active = true`).
    - Se o domínio não for confiável, o usuário nasce com `approvalStatus = PENDING` e fica bloqueado pelo `ApprovedUserGuard` em todas as rotas de bolões e participações até aprovação manual de um administrador.
@@ -89,3 +89,4 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | 2026-11-27 | Perfil & UX | Adicionada página de Perfil (`/perfil`) com CPF, WhatsApp e nome de exibição (preservando nome original), ordenação alfabética dos participantes e exibição de bilhetes apenas quando cadastrados pelo organizador. |
 | 2026-11-27 | Deploy Railway | Configurados `backend/railway.json`, `frontend/railway.json`, healthcheck `/api/health`, suporte a `UPLOADS_DIR` para Volumes e guia `docs/railway-deploy.md`. |
 | 2026-11-27 | Studios Melk Auth | Alinhado `backend/prisma/auth.prisma` e `AuthService` à tabela real `contas` (`nome`, `nome_exibicao`, `senha_hash`, `ativo`, `tema`) do Studios Melk Auth. |
+| 2026-11-27 | Autenticação / Argon2id | Adicionado suporte a `argon2id` (`argon2`) no cadastro e login para compatibilidade total com as senhas da tabela `contas` do Studios Melk Auth. |

@@ -9,6 +9,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ApprovalStatus, AppUser, ThemePreference, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
@@ -17,12 +19,24 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class AuthService {
+  private readonly googleClientId: string | null;
+  private readonly googleClient: OAuth2Client | null;
+
   constructor(
     private prisma: PrismaService,
     private authPrisma: AuthPrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
-  ) {}
+  ) {
+    const clientId =
+      this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() || null;
+    this.googleClientId = clientId;
+    this.googleClient = clientId ? new OAuth2Client(clientId) : null;
+  }
+
+  getPublicConfig() {
+    return { googleClientId: this.googleClientId };
+  }
 
   private normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
@@ -184,6 +198,83 @@ export class AuthService {
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('E-mail ou senha inválidos.');
+    }
+
+    const appUser = await this.syncAppUser(authUser);
+    const accessToken = this.signToken(appUser);
+
+    return {
+      accessToken,
+      user: appUser,
+    };
+  }
+
+  async loginWithGoogle(credential: string) {
+    if (!this.googleClientId || !this.googleClient) {
+      throw new BadRequestException('Login com Google não está configurado.');
+    }
+
+    let payload:
+      | { email?: string; email_verified?: boolean; name?: string }
+      | undefined;
+
+    try {
+      const ticket = await this.googleClient.verifyIdToken({
+        idToken: credential,
+        audience: this.googleClientId,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw new UnauthorizedException('Token do Google inválido ou expirado.');
+    }
+
+    if (!payload?.email || !payload.email_verified) {
+      throw new UnauthorizedException('Conta Google sem e-mail verificado.');
+    }
+
+    const email = this.normalizeEmail(payload.email);
+    const name = (payload.name?.trim() || email.split('@')[0]).slice(0, 120);
+
+    let authUser = await this.authPrisma.authUser.findUnique({
+      where: { email },
+    });
+
+    if (authUser) {
+      if (!authUser.active) {
+        throw new UnauthorizedException('Esta conta está desativada.');
+      }
+      if (!authUser.emailVerified) {
+        authUser = await this.authPrisma.authUser.update({
+          where: { id: authUser.id },
+          data: { emailVerified: true },
+        });
+      }
+    } else {
+      const randomPassword = randomBytes(32).toString('hex');
+      const passwordHash = await argon2.hash(randomPassword, {
+        type: argon2.argon2id,
+      });
+
+      try {
+        authUser = await this.authPrisma.authUser.create({
+          data: {
+            name,
+            displayName: name,
+            email,
+            passwordHash,
+            emailVerified: true,
+          },
+        });
+      } catch {
+        authUser = await this.authPrisma.authUser.findUnique({
+          where: { email },
+        });
+        if (!authUser) {
+          throw new ConflictException(
+            'Este e-mail acabou de ser cadastrado. Tente entrar novamente.',
+          );
+        }
+      }
     }
 
     const appUser = await this.syncAppUser(authUser);

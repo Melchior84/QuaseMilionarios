@@ -67,6 +67,7 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Segurança JWT: a API falha na inicialização (`bootstrap`) caso `JWT_SECRET` esteja ausente ou possua menos de 32 caracteres.
 - [ ] Rate Limiting: exceder 8 tentativas/min em `/api/auth/login`, 5/min em `/api/auth/register` ou 60 req/min global retorna `429 Too Many Requests`, enquanto `/api/health` permanece isento.
 - [ ] Validação de Uploads: arquivos acima de 500 KB, extensões fora da allowlist (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.pdf`) ou com *magic bytes* forjados são rejeitados (`400 Bad Request`) e removidos do disco.
+- [ ] Login Social Google: `GET /api/auth/config` retorna `googleClientId`; `POST /api/auth/google` valida o ID token com `OAuth2Client.verifyIdToken`, exige `email_verified = true`, cria/sincroniza a conta e respeita `trusted_domains` e aprovação manual para domínios não confiáveis.
 
 ---
 

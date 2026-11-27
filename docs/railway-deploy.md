@@ -36,6 +36,7 @@ O arquivo `backend/railway.json` já define:
 | `JWT_EXPIRES_IN` | `7d` | Duração do token JWT |
 | `FRONTEND_URL` | `https://seu-frontend.up.railway.app` | Origem permitida no CORS (separe múltiplas URLs com vírgula) |
 | `ADMIN_EMAILS` | `seu-email@dominio.com.br` | E-mails promovidos automaticamente a ADMIN no primeiro acesso |
+| `GOOGLE_CLIENT_ID` | `xxxx.apps.googleusercontent.com` | Opcional: Client ID OAuth 2.0 do Google para ativar o botão "Entrar com o Google" na tela de login |
 | `UPLOADS_DIR` | `/app/uploads` | Caminho do Volume persistente para comprovantes e bilhetes |
 | `BREVO_API_KEY` | *(chave API Brevo)* | Recomendado no Railway (HTTPS porta 443) para envio dos e-mails de fechamento |
 | `SMTP_FROM` | `Quase Milionários <no-reply@seudominio.com.br>` | Remetente exibido nos e-mails (usado com Brevo ou SMTP) |

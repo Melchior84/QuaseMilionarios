@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clover, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { GoogleButton } from '../components/GoogleButton';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
 import { extractErrorMessage } from '../services/api';
@@ -173,6 +174,12 @@ export function AuthPage() {
             </button>
           </form>
 
+          <GoogleButton
+            text={mode === 'register' ? 'signup_with' : 'signin_with'}
+            onSuccess={() => navigate('/', { replace: true })}
+            onError={(msg) => setError(msg)}
+          />
+
           <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
             <p>
@@ -183,7 +190,7 @@ export function AuthPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">
-          Créditos:{' '}
+          Desenvolvido por{' '}
           <span className="font-semibold text-brand-600 dark:text-brand-400">
             Studios Melk
           </span>

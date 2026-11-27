@@ -1,6 +1,13 @@
 export type UserRole = 'USER' | 'ADMIN';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type PoolStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'CANCELLED';
+export type EffectivePoolStatus =
+  | 'OPEN'
+  | 'VALIDATING_PARTICIPANTS'
+  | 'AWAITING_DRAW'
+  | 'AWAITING_RESULT'
+  | 'FINISHED'
+  | 'CANCELLED';
 export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED';
 export type ThemePreference = 'DARK' | 'LIGHT';
 
@@ -113,6 +120,7 @@ export interface PoolSummary {
   pixReceiverName?: string | null;
   description?: string | null;
   status: PoolStatus;
+  effectiveStatus: EffectivePoolStatus;
   createdAt: string;
   createdBy: {
     id: string;

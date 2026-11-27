@@ -1,4 +1,4 @@
-import { PaymentStatus, PoolStatus } from '../types';
+import { EffectivePoolStatus, PaymentStatus, PoolStatus } from '../types';
 
 export function formatCurrency(value: number): string {
   return new Intl.NumberFormat('pt-BR', {
@@ -36,14 +36,50 @@ export const POOL_STATUS_META: Record<
       'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30',
   },
   CLOSED: {
-    label: 'Fechado para apostas',
+    label: 'Validando Participantes',
     className:
       'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
   },
   FINISHED: {
-    label: 'Sorteado',
+    label: 'Encerrado',
+    className:
+      'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+  },
+  CANCELLED: {
+    label: 'Cancelado',
+    className:
+      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+  },
+};
+
+export const EFFECTIVE_POOL_STATUS_META: Record<
+  EffectivePoolStatus,
+  { label: string; className: string }
+> = {
+  OPEN: {
+    label: 'Aberto',
+    className:
+      'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30',
+  },
+  VALIDATING_PARTICIPANTS: {
+    label: 'Validando Participantes',
+    className:
+      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  },
+  AWAITING_DRAW: {
+    label: 'Aguardando Sorteio',
+    className:
+      'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
+  },
+  AWAITING_RESULT: {
+    label: 'Aguardando Resultado',
     className:
       'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+  },
+  FINISHED: {
+    label: 'Encerrado',
+    className:
+      'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
   },
   CANCELLED: {
     label: 'Cancelado',

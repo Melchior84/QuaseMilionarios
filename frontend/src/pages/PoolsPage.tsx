@@ -14,11 +14,11 @@ import {
 import { PoolFormModal } from '../components/PoolFormModal';
 import { useAuth } from '../contexts/AuthContext';
 import { api, extractErrorMessage } from '../services/api';
-import { PoolStatus, PoolSummary } from '../types';
+import { PoolSummary } from '../types';
 import {
+  EFFECTIVE_POOL_STATUS_META,
   formatCurrency,
   formatDateTime,
-  POOL_STATUS_META,
 } from '../utils/format';
 
 export function PoolsPage() {
@@ -47,16 +47,22 @@ export function PoolsPage() {
   }, [loadPools]);
 
   const filteredPools = pools.filter((pool) => {
+    const st = pool.effectiveStatus;
     if (filter === 'ACTIVE') {
-      return pool.status === 'OPEN' || pool.status === 'CLOSED';
+      return (
+        st === 'OPEN' ||
+        st === 'VALIDATING_PARTICIPANTS' ||
+        st === 'AWAITING_DRAW' ||
+        st === 'AWAITING_RESULT'
+      );
     }
     if (filter === 'FINISHED') {
-      return pool.status === 'FINISHED' || pool.status === 'CANCELLED';
+      return st === 'FINISHED' || st === 'CANCELLED';
     }
     return true;
   });
 
-  const openCount = pools.filter((p) => p.status === 'OPEN').length;
+  const openCount = pools.filter((p) => p.effectiveStatus === 'OPEN').length;
   const isProfileIncomplete = !user?.cpf || !user?.whatsappPhone;
 
   return (
@@ -173,7 +179,7 @@ export function PoolsPage() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {filteredPools.map((pool) => {
-            const statusMeta = POOL_STATUS_META[pool.status as PoolStatus];
+            const statusMeta = EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
             const myConfirmedQuotas = pool.myParticipations
               .filter((p) => p.paymentStatus === 'CONFIRMED')
               .reduce((sum, p) => sum + p.quotas, 0);

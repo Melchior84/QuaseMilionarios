@@ -25,9 +25,15 @@ Este documento define os padrões técnicos, regras de negócio e política de m
    - O domínio do e-mail é comparado (em minúsculas) contra `trusted_domains` (`active = true`).
    - Se o domínio não for confiável, o usuário nasce com `approvalStatus = PENDING` e fica bloqueado pelo `ApprovedUserGuard` em todas as rotas de bolões e participações até aprovação manual de um administrador.
    - O primeiro usuário criado no app ou e-mails configurados em `ADMIN_EMAILS` nascem como `ADMIN` e `APPROVED`.
-3. **Múltiplos Bolões Ativos, Regra de Cotas e Prazos**:
+3. **Múltiplos Bolões Ativos, Ciclo de Status, Regra de Cotas e Prazos**:
    - O sistema permite múltiplos bolões com status `OPEN` simultaneamente.
    - Campos obrigatórios na abertura: nome, modalidade da loteria, referência do sorteio, data/hora do sorteio, **data/hora limite para ingresso** (`joinDeadlineAt`, não posterior ao sorteio), **regra de cotas** (cota única ou múltiplas cotas), valor do prêmio, valor da cota e código PIX Copia e Cola.
+   - **Ciclo automático de status do bolão (`effectiveStatus`)**:
+     - **Aberto (`OPEN`)**: da abertura até `joinDeadlineAt`.
+     - **Validando Participantes (`VALIDATING_PARTICIPANTS`)**: de `joinDeadlineAt` até +1 hora (janela de confirmação manual de pagamentos PIX).
+     - **Aguardando Sorteio (`AWAITING_DRAW`)**: após +1 hora de `joinDeadlineAt` até `drawAt`.
+     - **Aguardando Resultado (`AWAITING_RESULT`)**: após `drawAt` até o registro do resultado pelo coordenador.
+     - **Encerrado (`FINISHED`)**: após o registro do resultado pelo coordenador.
 4. **Cotas, Prazo de Confirmação (+1h) e Confirmação Manual de Pagamento**:
    - Em bolões de **cota única** (`allowMultipleQuotas = false`), cada participante pode ter no máximo 1 cota ativa/pendente. Em bolões de **múltiplas cotas** (`allowMultipleQuotas = true`), pode solicitar 1 ou mais cotas.
    - Novas participações são bloqueadas automaticamente após `joinDeadlineAt`.
@@ -94,3 +100,5 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | 2026-11-27 | Tipos de Jogos & Resultado | Adicionada aba exclusiva de admin para gerenciar tipos de jogos (valor, mín/máx dezenas), registro de resultado com conferência automática de acertos por jogo e envio de e-mail de resultado. |
 | 2026-11-27 | Combinações & Valores | Validado range mín/máx de dezenas por loteria no cadastro de jogos, com cálculo combinatório automático `C(n, minNumbers) × betPrice` exibido em tempo real e no resumo de custos do bolão. |
 | 2026-11-27 | Volante & Edição de Jogos | Adicionado range de números permitidos por modalidade (`numberRangeMin`–`numberRangeMax`) com bloqueio de dezenas inválidas e suporte a edição/exclusão de jogos já registrados. |
+| 2026-11-27 | Ordenação de Dezenas | Dezenas dos jogos e resultados sorteadas normalizadas e exibidas sempre em ordem numérica crescente (`parseNormalizedNumbers`). |
+| 2026-11-27 | Ciclo de Status do Bolão | Implementados os 5 status automáticos por prazo/resultado: Aberto, Validando Participantes (+1h), Aguardando Sorteio, Aguardando Resultado e Encerrado. |

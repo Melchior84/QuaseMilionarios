@@ -61,6 +61,7 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Ao registrar o resultado do sorteio (`PATCH /api/pools/:id/result`), cada jogo exibe as dezenas acertadas destacadas e a quantidade exata de acertos (`hitsCount`), e `POST /api/pools/:id/send-result-emails` dispara o e-mail de conferência aos participantes confirmados e organizadores.
 - [ ] Ao cadastrar um jogo (`POST /api/pools/:id/games`), dezenas duplicadas ou fora do range `[minNumbers, maxNumbers]` da modalidade retornam `400 Bad Request`, e o valor é calculado via `C(n, minNumbers) × betPrice` (ex.: Mega-Sena com 12 dezenas a R$ 6,00 = 924 combinações = R$ 5.544,00).
 - [ ] Dezenas fora do volante permitido (`[numberRangeMin, numberRangeMax]`, ex.: `61` na Mega-Sena 01–60) são bloqueadas na UI e no backend (`400 Bad Request`), tanto na criação quanto na edição (`PATCH /api/pools/:id/games/:gameId`).
+- [ ] Ciclo de status automático (`effectiveStatus`): `OPEN` (até `joinDeadlineAt`) → `VALIDATING_PARTICIPANTS` (até +1h) → `AWAITING_DRAW` (até `drawAt`) → `AWAITING_RESULT` (após `drawAt` sem resultado) → `FINISHED` (após registro do resultado).
 
 ---
 

@@ -15,8 +15,44 @@ import { UpdatePoolDto } from './dto/update-pool.dto';
 
 export const PAYMENT_CONFIRMATION_GRACE_MS = 60 * 60 * 1000; // 1 hora após o fechamento
 
+export type EffectivePoolStatus =
+  | 'OPEN'
+  | 'VALIDATING_PARTICIPANTS'
+  | 'AWAITING_DRAW'
+  | 'AWAITING_RESULT'
+  | 'FINISHED'
+  | 'CANCELLED';
+
 export function getPaymentConfirmationDeadline(joinDeadlineAt: Date): Date {
   return new Date(joinDeadlineAt.getTime() + PAYMENT_CONFIRMATION_GRACE_MS);
+}
+
+export function computeEffectivePoolStatus(
+  pool: {
+    status: PoolStatus;
+    joinDeadlineAt: Date;
+    drawAt: Date;
+    drawnNumbers?: string | null;
+  },
+  now: Date = new Date(),
+): EffectivePoolStatus {
+  if (pool.status === PoolStatus.CANCELLED) {
+    return 'CANCELLED';
+  }
+  if (pool.status === PoolStatus.FINISHED || Boolean(pool.drawnNumbers?.trim())) {
+    return 'FINISHED';
+  }
+  if (now > pool.drawAt) {
+    return 'AWAITING_RESULT';
+  }
+  const validationDeadline = getPaymentConfirmationDeadline(pool.joinDeadlineAt);
+  if (now > validationDeadline) {
+    return 'AWAITING_DRAW';
+  }
+  if (now > pool.joinDeadlineAt || pool.status === PoolStatus.CLOSED) {
+    return 'VALIDATING_PARTICIPANTS';
+  }
+  return 'OPEN';
 }
 
 export function parseNormalizedNumbers(raw?: string | null): string[] {
@@ -32,7 +68,14 @@ export function parseNormalizedNumbers(raw?: string | null): string[] {
       result.push(normalized);
     }
   }
-  return result;
+  return result.sort((a, b) => {
+    const numA = Number(a);
+    const numB = Number(b);
+    if (!Number.isNaN(numA) && !Number.isNaN(numB)) {
+      return numA - numB;
+    }
+    return a.localeCompare(b, 'pt-BR', { numeric: true });
+  });
 }
 
 @Injectable()
@@ -118,13 +161,14 @@ export class PoolsService {
       const paymentConfirmationDeadlineAt = getPaymentConfirmationDeadline(
         pool.joinDeadlineAt,
       );
-      const isJoinOpen =
-        pool.status === PoolStatus.OPEN && now <= pool.joinDeadlineAt;
+      const effectiveStatus = computeEffectivePoolStatus(pool, now);
+      const isJoinOpen = effectiveStatus === 'OPEN';
 
       const { participations: _ignored, ...rest } = pool;
 
       return {
         ...rest,
+        effectiveStatus,
         prizeAmount: Number(pool.prizeAmount),
         quotaPrice: Number(pool.quotaPrice),
         paymentConfirmationDeadlineAt:
@@ -222,8 +266,8 @@ export class PoolsService {
     const paymentConfirmationDeadlineAt = getPaymentConfirmationDeadline(
       pool.joinDeadlineAt,
     );
-    const isJoinOpen =
-      pool.status === PoolStatus.OPEN && now <= pool.joinDeadlineAt;
+    const effectiveStatus = computeEffectivePoolStatus(pool, now);
+    const isJoinOpen = effectiveStatus === 'OPEN';
     const isPaymentConfirmationOpen = now <= paymentConfirmationDeadlineAt;
 
     const lotteryTypeRecord = await this.prisma.lotteryGameType.findUnique({
@@ -280,6 +324,7 @@ export class PoolsService {
 
     return {
       ...poolData,
+      effectiveStatus,
       prizeAmount: Number(pool.prizeAmount),
       quotaPrice: Number(pool.quotaPrice),
       lotteryTypeConfig,
@@ -516,7 +561,10 @@ export class PoolsService {
       totalParticipants: participantesDetalhados.length,
       totalQuotas,
       totalRaised,
-      games: pool.games.map((g) => ({ label: g.label, numbers: g.numbers })),
+      games: pool.games.map((g) => ({
+        label: g.label,
+        numbers: parseNormalizedNumbers(g.numbers).join(' - '),
+      })),
       ticketsCount: pool.tickets.length,
     };
 

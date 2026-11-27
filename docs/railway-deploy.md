@@ -21,8 +21,8 @@ Dentro do projeto no Railway, crie **3 serviços** por ambiente (`homologacao` e
 ## 2. Configuração do Serviço Backend (`Root Directory: backend`)
 
 O arquivo `backend/railway.json` já define:
-- **Build Command**: `npm ci && npm run prisma:generate && npm run build`
-- **Start Command**: `npx prisma db push --schema=prisma/schema.prisma --skip-generate && npm run start:prod`
+- **Build Command**: `npm run build` *(que executa `npm run prisma:generate && nest build`; o `npm ci` já é executado automaticamente pelo Railway na fase de install)*
+- **Start Command**: `npm run start:prod` *(executa `npx prisma db push --schema=prisma/schema.prisma --skip-generate && node dist/main`)*
 - **Healthcheck Path**: `/api/health`
 
 > **Importante**: O `startCommand` sincroniza apenas `prisma/schema.prisma` (`DATABASE_URL`), preservando intacto o banco compartilhado `AUTH_DATABASE_URL`.
@@ -49,7 +49,7 @@ Para que comprovantes de pagamento e fotos/PDFs de bilhetes não se percam entre
 ## 3. Configuração do Serviço Frontend (`Root Directory: frontend`)
 
 O arquivo `frontend/railway.json` já define:
-- **Build Command**: `npm ci && npm run build`
+- **Build Command**: `npm run build` *(o `npm ci` já é executado automaticamente na fase de install)*
 - **Start Command**: `npm run start` (`serve -s dist -l ${PORT:-4173}`, com fallback SPA para rotas como `/boloes/:id`, `/perfil` e `/admin`).
 
 ### Variáveis de Ambiente do Frontend

@@ -34,7 +34,7 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Admin consegue abrir múltiplos bolões com status `OPEN` simultaneamente.
 - [ ] Usuário comum (`USER`) recebe `403 Forbidden` ao tentar criar, editar ou excluir bolões, jogos ou bilhetes.
 - [ ] Cadastro de jogo normaliza as dezenas (ex.: `4 12 23` → `04 - 12 - 23`).
-- [ ] Upload de bilhete aceita apenas imagens (JPG, PNG, WEBP, GIF) e PDF até 10 MB.
+- [ ] Upload de bilhete aceita apenas imagens (JPG, PNG, WEBP, GIF) e PDF até 500 KB.
 
 ### C. Participações, PIX e Confirmação Manual
 - [ ] Participante aprovado solicita 1 ou mais cotas em bolão `OPEN` dentro do prazo (`now <= joinDeadlineAt`), calculando `totalAmount = quotas * quotaPrice`.
@@ -65,6 +65,8 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Auditoria: todas as mutações (`CREATE`, `UPDATE`, `DELETE`) em todas as tabelas gravam em `audit_logs` com data/hora, ator e valores anteriores/novos; somente usuários com `isAuditor = true` ou `role = AUDITOR` acessam `GET /api/audit-logs` e `/auditoria` (inclusive um admin sem perfil de auditor recebe `403 Forbidden`); admin pode ativar/remover `isAuditor` dele mesmo e de outros usuários.
 - [ ] Segurança de Uploads: acesso direto sem token a `/uploads/...` ou `/api/uploads/...` retorna `401/404`; comprovantes PIX (`receipts`) só podem ser abertos pelo próprio participante, `ADMIN` ou `AUDITOR` (outros usuários recebem `403 Forbidden`).
 - [ ] Segurança JWT: a API falha na inicialização (`bootstrap`) caso `JWT_SECRET` esteja ausente ou possua menos de 32 caracteres.
+- [ ] Rate Limiting: exceder 8 tentativas/min em `/api/auth/login`, 5/min em `/api/auth/register` ou 60 req/min global retorna `429 Too Many Requests`, enquanto `/api/health` permanece isento.
+- [ ] Validação de Uploads: arquivos acima de 500 KB, extensões fora da allowlist (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.pdf`) ou com *magic bytes* forjados são rejeitados (`400 Bad Request`) e removidos do disco.
 
 ---
 

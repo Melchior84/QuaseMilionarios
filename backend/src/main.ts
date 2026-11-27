@@ -13,6 +13,9 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   getRequiredJwtSecret(configService.get<string>('JWT_SECRET'));
 
+  // Confia no proxy reverso (Railway) para identificar corretamente o IP real do cliente no rate limit
+  app.set('trust proxy', 1);
+
   app.setGlobalPrefix('api');
 
   app.enableCors({

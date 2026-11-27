@@ -13,13 +13,17 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { AppUser, PoolStatus, UserRole } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { createMulterOptions } from '../common/multer.config';
+import {
+  createMulterOptions,
+  validateUploadedFileSignature,
+} from '../common/multer.config';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
@@ -102,6 +106,7 @@ export class PoolsController {
     return this.poolsService.removeGame(id, gameId);
   }
 
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @Post(':id/tickets')
   @Roles(UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file', createMulterOptions('tickets')))
@@ -113,6 +118,7 @@ export class PoolsController {
     if (!file) {
       throw new BadRequestException('Anexe a imagem ou PDF do bilhete.');
     }
+    validateUploadedFileSignature(file);
     return this.poolsService.addTicket(id, title, file);
   }
 

@@ -10,13 +10,17 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { AppUser, PaymentStatus, UserRole } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { createMulterOptions } from '../common/multer.config';
+import {
+  createMulterOptions,
+  validateUploadedFileSignature,
+} from '../common/multer.config';
 import { CreateParticipationDto } from './dto/create-participation.dto';
 import { ParticipationsService } from './participations.service';
 
@@ -25,6 +29,7 @@ import { ParticipationsService } from './participations.service';
 export class ParticipationsController {
   constructor(private readonly service: ParticipationsService) {}
 
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('pools/:poolId/participations')
   @UseInterceptors(FileInterceptor('receipt', createMulterOptions('receipts')))
   create(
@@ -33,6 +38,7 @@ export class ParticipationsController {
     @Body() dto: CreateParticipationDto,
     @UploadedFile() receipt?: Express.Multer.File,
   ) {
+    validateUploadedFileSignature(receipt);
     return this.service.create(poolId, user.id, dto, receipt);
   }
 

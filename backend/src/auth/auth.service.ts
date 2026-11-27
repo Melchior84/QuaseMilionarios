@@ -1,16 +1,18 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { ApprovalStatus, AppUser, UserRole } from '@prisma/client';
+import { ApprovalStatus, AppUser, ThemePreference, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class AuthService {
@@ -118,7 +120,7 @@ export class AuthService {
 
     if (existingAuthUser) {
       throw new ConflictException(
-        'Este e-mail já possui conta no Studios Melk Auth. Faça login com sua senha!',
+        'Este e-mail já está cadastrado. Faça login com sua senha!',
       );
     }
 
@@ -173,6 +175,90 @@ export class AuthService {
   async me(userId: string) {
     return this.prisma.appUser.findUniqueOrThrow({
       where: { id: userId },
+    });
+  }
+
+  async updateThemePreference(userId: string, themePreference: ThemePreference) {
+    return this.prisma.appUser.update({
+      where: { id: userId },
+      data: { themePreference },
+    });
+  }
+
+  private isValidCpfDigits(digits: string): boolean {
+    if (!/^\d{11}$/.test(digits)) return false;
+    if (/^(\d)\1{10}$/.test(digits)) return false;
+
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(digits[i]) * (10 - i);
+    let check1 = (sum * 10) % 11;
+    if (check1 === 10) check1 = 0;
+    if (check1 !== Number(digits[9])) return false;
+
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += Number(digits[i]) * (11 - i);
+    let check2 = (sum * 10) % 11;
+    if (check2 === 10) check2 = 0;
+    return check2 === Number(digits[10]);
+  }
+
+  private formatCpf(digits: string): string {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+  }
+
+  private formatPhone(digits: string): string {
+    if (digits.length === 11) {
+      return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+    }
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6, 10)}`;
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const data: {
+      displayName?: string | null;
+      cpf?: string | null;
+      whatsappPhone?: string | null;
+    } = {};
+
+    if (dto.displayName !== undefined) {
+      const cleaned = dto.displayName.trim();
+      if (cleaned && cleaned.length < 2) {
+        throw new BadRequestException(
+          'O nome de exibição deve ter pelo menos 2 caracteres.',
+        );
+      }
+      data.displayName = cleaned || null;
+    }
+
+    if (dto.cpf !== undefined) {
+      const digits = dto.cpf.replace(/\D/g, '');
+      if (!digits) {
+        data.cpf = null;
+      } else {
+        if (!this.isValidCpfDigits(digits)) {
+          throw new BadRequestException('Informe um número de CPF válido.');
+        }
+        data.cpf = this.formatCpf(digits);
+      }
+    }
+
+    if (dto.whatsappPhone !== undefined) {
+      const digits = dto.whatsappPhone.replace(/\D/g, '');
+      if (!digits) {
+        data.whatsappPhone = null;
+      } else {
+        if (digits.length < 10 || digits.length > 11) {
+          throw new BadRequestException(
+            'Informe um telefone/WhatsApp válido com DDD (10 ou 11 dígitos).',
+          );
+        }
+        data.whatsappPhone = this.formatPhone(digits);
+      }
+    }
+
+    return this.prisma.appUser.update({
+      where: { id: userId },
+      data,
     });
   }
 }

@@ -57,24 +57,42 @@ export function PoolsPage() {
   });
 
   const openCount = pools.filter((p) => p.status === 'OPEN').length;
+  const isProfileIncomplete = !user?.cpf || !user?.whatsappPhone;
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-3xl border border-brand-500/20 bg-gradient-to-br from-slate-900 via-slate-900 to-brand-950/60 p-6 sm:p-8">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-brand-500/15 blur-3xl" />
+      {isProfileIncomplete && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-3.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 sm:flex-row sm:items-center">
+          <p className="text-xs sm:text-sm">
+            Complete seu perfil informando seu <strong>CPF</strong> e{' '}
+            <strong>Celular / WhatsApp</strong> para facilitar a comunicação dos
+            bolões.
+          </p>
+          <Link
+            to="/perfil"
+            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+          >
+            Completar Perfil
+          </Link>
+        </div>
+      )}
+      <section className="relative overflow-hidden rounded-3xl border border-brand-200 bg-gradient-to-br from-white via-brand-50/50 to-brand-100/60 p-6 shadow-sm dark:border-brand-500/20 dark:from-slate-900 dark:via-slate-900 dark:to-brand-950/60 dark:shadow-none sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-brand-400/20 blur-3xl dark:bg-brand-500/15" />
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
           <div>
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-300">
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-brand-300/70 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
               <Sparkles className="h-3.5 w-3.5" />
               <span>
                 {openCount}{' '}
-                {openCount === 1 ? 'bolão aberto agora' : 'bolões abertos agora'}
+                {openCount === 1
+                  ? 'bolão aberto agora'
+                  : 'bolões abertos agora'}
               </span>
             </div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Bolões em andamento
             </h1>
-            <p className="mt-1.5 max-w-xl text-sm text-slate-400">
+            <p className="mt-1.5 max-w-xl text-sm text-slate-600 dark:text-slate-400">
               Escolha um bolão ativo, faça o pagamento via PIX e aguarde a
               confirmação do organizador para aparecer na lista oficial de
               participantes.
@@ -84,7 +102,7 @@ export function PoolsPage() {
           {user?.role === 'ADMIN' && (
             <button
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-brand-500/20 transition hover:bg-brand-400"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
             >
               <Plus className="h-5 w-5" />
               <span>Novo Bolão</span>
@@ -94,7 +112,7 @@ export function PoolsPage() {
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
           {(
             [
               { id: 'ACTIVE', label: 'Ativos' },
@@ -107,8 +125,8 @@ export function PoolsPage() {
               onClick={() => setFilter(tab.id)}
               className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
                 filter === tab.id
-                  ? 'bg-brand-500 text-slate-950'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -116,14 +134,17 @@ export function PoolsPage() {
           ))}
         </div>
 
-        <p className="text-xs text-slate-400">
-          Exibindo <span className="font-semibold text-white">{filteredPools.length}</span>{' '}
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Exibindo{' '}
+          <span className="font-semibold text-slate-900 dark:text-white">
+            {filteredPools.length}
+          </span>{' '}
           {filteredPools.length === 1 ? 'bolão' : 'bolões'}
         </p>
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -133,17 +154,17 @@ export function PoolsPage() {
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="h-64 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60"
+              className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900/60"
             />
           ))}
         </div>
       ) : filteredPools.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-800 bg-slate-900/40 px-6 py-16 text-center">
-          <Ticket className="mx-auto mb-3 h-10 w-10 text-slate-600" />
-          <h2 className="font-display text-lg font-bold text-slate-200">
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white/60 px-6 py-16 text-center dark:border-slate-800 dark:bg-slate-900/40">
+          <Ticket className="mx-auto mb-3 h-10 w-10 text-slate-400 dark:text-slate-600" />
+          <h2 className="font-display text-lg font-bold text-slate-800 dark:text-slate-200">
             Nenhum bolão encontrado nesta categoria
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {user?.role === 'ADMIN'
               ? 'Clique em "Novo Bolão" para abrir o próximo sorteio com a galera.'
               : 'Assim que um administrador abrir um bolão, ele aparecerá aqui.'}
@@ -164,13 +185,20 @@ export function PoolsPage() {
               <Link
                 key={pool.id}
                 to={`/boloes/${pool.id}`}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/75 p-6 transition-all hover:border-brand-500/40 hover:bg-slate-900"
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-brand-400 hover:shadow-md dark:border-slate-800/90 dark:bg-slate-900/75 dark:shadow-none dark:hover:border-brand-500/40 dark:hover:bg-slate-900"
               >
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-brand-300">
-                      {pool.lotteryType} • {pool.drawReference}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                        {pool.lotteryType} • {pool.drawReference}
+                      </span>
+                      <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800/90 dark:text-slate-300">
+                        {pool.allowMultipleQuotas
+                          ? 'Múltiplas cotas'
+                          : 'Cota única'}
+                      </span>
+                    </div>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
                     >
@@ -178,72 +206,78 @@ export function PoolsPage() {
                     </span>
                   </div>
 
-                  <h2 className="font-display text-xl font-bold text-white transition-colors group-hover:text-brand-300">
+                  <h2 className="font-display text-xl font-bold text-slate-900 transition-colors group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300">
                     {pool.name}
                   </h2>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
                     <div>
-                      <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                        <Trophy className="h-3.5 w-3.5 text-gold-400" />
+                      <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <Trophy className="h-3.5 w-3.5 text-amber-500 dark:text-gold-400" />
                         Prêmio estimado
                       </p>
-                      <p className="mt-1 font-display text-lg font-extrabold text-gold-300">
+                      <p className="mt-1 font-display text-lg font-extrabold text-amber-600 dark:text-gold-300">
                         {formatCurrency(pool.prizeAmount)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Valor da cota
                       </p>
-                      <p className="mt-1 font-display text-lg font-extrabold text-white">
+                      <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
                         {formatCurrency(pool.quotaPrice)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
                     <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                      <Calendar className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                       Sorteio: {formatDateTime(pool.drawAt)}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-slate-500" />
+                      <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
+                      {pool.isJoinOpen
+                        ? `Ingresso até: ${formatDateTime(pool.joinDeadlineAt)}`
+                        : `Ingresso encerrado (${formatDateTime(pool.joinDeadlineAt)})`}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                       {pool.stats.confirmedParticipantsCount} confirmado(s) •{' '}
                       {pool.stats.confirmedQuotas} cota(s)
                     </span>
                     {(pool.stats.gamesCount || 0) > 0 && (
                       <span className="inline-flex items-center gap-1.5">
-                        <FileText className="h-3.5 w-3.5 text-slate-500" />
+                        <FileText className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                         {pool.stats.gamesCount} jogo(s)
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-4">
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800/80">
                   <div className="flex flex-wrap items-center gap-2">
                     {myConfirmedQuotas > 0 && (
-                      <span className="rounded-full bg-brand-500/15 px-2.5 py-1 text-[11px] font-semibold text-brand-300">
+                      <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                         Você tem {myConfirmedQuotas} cota(s) confirmada(s)
                       </span>
                     )}
                     {myPendingCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                         <Clock className="h-3 w-3" />
                         Pagamento em análise
                       </span>
                     )}
                     {user?.role === 'ADMIN' &&
                       (pool.stats.pendingPaymentsCount || 0) > 0 && (
-                        <span className="rounded-full bg-gold-500/15 px-2.5 py-1 text-[11px] font-bold text-gold-300">
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
                           {pool.stats.pendingPaymentsCount} pendente(s) p/
                           confirmar
                         </span>
                       )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-400 transition-transform group-hover:translate-x-0.5">
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400">
                     Ver detalhes
                     <ChevronRight className="h-4 w-4" />
                   </span>

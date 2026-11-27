@@ -24,7 +24,6 @@ export function PixQrCard({
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Fallback para navegadores sem clipboard API
       const textarea = document.createElement('textarea');
       textarea.value = pixPayload;
       document.body.appendChild(textarea);
@@ -41,23 +40,23 @@ export function PixQrCard({
   }
 
   return (
-    <div className="rounded-2xl border border-brand-500/25 bg-slate-900/80 p-5">
+    <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-5 dark:border-brand-500/25 dark:bg-slate-900/80">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-brand-300">
+        <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300">
           <QrCode className="h-5 w-5" />
           <span className="text-sm font-bold uppercase tracking-wide">
             Pagamento via PIX
           </span>
         </div>
         {amount !== undefined && (
-          <span className="rounded-full bg-brand-500/15 px-3 py-1 text-sm font-bold text-brand-300">
+          <span className="rounded-full bg-brand-100 px-3 py-1 text-sm font-bold text-brand-800 dark:bg-brand-500/15 dark:text-brand-300">
             {formatCurrency(amount)}
           </span>
         )}
       </div>
 
       <div className="flex flex-col items-center gap-4">
-        <div className="rounded-2xl bg-white p-3.5 shadow-xl shadow-black/40">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg shadow-slate-900/10 dark:border-transparent dark:shadow-black/40">
           <QRCodeSVG
             value={pixPayload}
             size={compact ? 156 : 204}
@@ -67,20 +66,22 @@ export function PixQrCard({
         </div>
 
         {receiverName && (
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Favorecido:{' '}
-            <span className="font-semibold text-slate-200">{receiverName}</span>
+            <span className="font-semibold text-slate-900 dark:text-slate-200">
+              {receiverName}
+            </span>
           </p>
         )}
 
         <div className="w-full space-y-2">
-          <div className="max-h-20 overflow-y-auto break-all rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-2 font-mono text-[11px] text-slate-400">
+          <div className="max-h-20 overflow-y-auto break-all rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/90 dark:text-slate-400">
             {pixPayload}
           </div>
           <button
             type="button"
             onClick={handleCopy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-brand-400"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
           >
             {copied ? (
               <>

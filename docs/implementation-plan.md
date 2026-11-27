@@ -45,14 +45,14 @@ Cliente Prisma dedicado (`generated/auth-client`) para autenticar usuários exis
 - Caso o banco já existente use nomes diferentes de tabela ou colunas, basta ajustar `@@map` / `@map` em `backend/prisma/auth.prisma` e regenerar com `npm run prisma:generate`.
 
 ### 2.2 Banco do App (`backend/prisma/schema.prisma` → `DATABASE_URL`)
-- **`AppUser` (`app_users`)**: vínculo local do usuário (`authUserId`, `name`, `email`, `role: ADMIN | USER`, `approvalStatus: APPROVED | PENDING | REJECTED`, `approvedById`, `approvedAt`).
+- **`AppUser` (`app_users`)**: vínculo local do usuário (`authUserId`, `name` original preservado, `displayName` opcional para exibição no site e e-mails, `email`, `cpf`, `whatsappPhone`, `role: ADMIN | USER`, `approvalStatus: APPROVED | PENDING | REJECTED`, `themePreference: DARK | LIGHT`, `approvedById`, `approvedAt`).
 - **`TrustedDomain` (`trusted_domains`)**: domínios de e-mail confiáveis (`id`, `domain` único, `description`, `active`). Se o domínio do e-mail estiver ativo aqui, o cadastro é aprovado automaticamente; caso contrário, entra como `PENDING` para aprovação manual de um admin.
 - **`Pool` (`pools`)**:
-  - `id`, `name`, `lotteryType`, `drawReference`, `drawAt`, `prizeAmount` (`Decimal(14,2)`), `quotaPrice` (`Decimal(10,2)`), `pixPayload` (código PIX Copia e Cola), `pixReceiverName`, `description`, `status` (`OPEN | CLOSED | FINISHED | CANCELLED`), `createdById`.
+  - `id`, `name`, `lotteryType`, `drawReference`, `drawAt`, `joinDeadlineAt` (data/hora limite para ingresso), `allowMultipleQuotas` (`Boolean` — cota única ou múltiplas cotas), `prizeAmount` (`Decimal(14,2)`), `quotaPrice` (`Decimal(10,2)`), `pixPayload` (código PIX Copia e Cola), `pixReceiverName`, `description`, `status` (`OPEN | CLOSED | FINISHED | CANCELLED`), `createdById`.
   - Múltiplos bolões podem ficar `OPEN` simultaneamente.
 - **`PoolParticipation` (`pool_participations`)**:
-  - `id`, `poolId`, `userId`, `quotas` (≥ 1), `totalAmount` (`Decimal(10,2)`), `receiptUrl` (opcional), `notes`, `paymentStatus` (`PENDING | CONFIRMED | REJECTED`), `confirmedById`, `confirmedAt`.
-  - **Regra crítica**: somente participações com `paymentStatus = CONFIRMED` aparecem na lista pública oficial de participantes do bolão.
+  - `id`, `poolId`, `userId`, `quotas` (≥ 1; limitado a 1 quando `allowMultipleQuotas = false`), `totalAmount` (`Decimal(10,2)`), `receiptUrl` (opcional), `notes`, `paymentStatus` (`PENDING | CONFIRMED | REJECTED | EXPIRED`), `confirmedById`, `confirmedAt`.
+  - **Regra crítica**: somente participações com `paymentStatus = CONFIRMED` aparecem na lista pública oficial de participantes do bolão. Pagamentos `PENDING` não confirmados até **1 hora após `joinDeadlineAt`** são automaticamente marcados como `EXPIRED`.
 - **`PoolGame` (`pool_games`)**: jogos/dezenas apostadas no bolão (`id`, `poolId`, `label`, `numbers`).
 - **`PoolTicket` (`pool_tickets`)**: anexos de bilhetes do bolão (`id`, `poolId`, `title`, `fileUrl`, `mimeType`).
 
@@ -82,3 +82,7 @@ Cliente Prisma dedicado (`generated/auth-client`) para autenticar usuários exis
 | Data | Versão | Descrição |
 | --- | --- | --- |
 | 2026-11-27 | 1.0 | Criação inicial da arquitetura, implementação do MVP e validação de builds. |
+| 2026-11-27 | 1.1 | Adicionada versão clara (Light/Dark Mode) com persistência de preferência de tema por usuário (`theme_preference` + `PATCH /api/auth/preferences` + `localStorage`). |
+| 2026-11-27 | 1.2 | Adicionadas regras de cota única vs múltiplas cotas (`allow_multiple_quotas`), data/hora limite para ingresso (`join_deadline_at`) e expiração automática de pagamentos não confirmados após 1h do fechamento (`EXPIRED`). |
+| 2026-11-27 | 1.3 | Criada página de Perfil (`/perfil`) com CPF, Celular/WhatsApp e nome de exibição (mantendo o nome de cadastro), ordenação alfabética da lista oficial de participantes e exibição condicional de Bilhetes Registrados. |
+| 2026-11-27 | 1.4 | Adicionada configuração de deploy no Railway (`backend/railway.json`, `frontend/railway.json`, endpoint `/api/health`, suporte a `UPLOADS_DIR` e guia `docs/railway-deploy.md`). |

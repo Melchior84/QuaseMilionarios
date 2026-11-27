@@ -1,19 +1,21 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
+import { ProfilePage } from './pages/ProfilePage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-500/20 border-t-brand-400" />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-500/20 border-t-brand-500 dark:border-t-brand-400" />
       </div>
     );
   }
@@ -31,6 +33,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<PoolsPage />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
+        <Route path="/perfil" element={<ProfilePage />} />
         <Route
           path="/admin"
           element={
@@ -47,7 +50,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <ThemeProvider>
+          <AppRoutes />
+        </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
   );

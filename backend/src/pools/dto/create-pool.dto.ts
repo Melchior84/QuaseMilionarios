@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsNotEmpty,
   IsNumber,
@@ -23,6 +24,17 @@ export class CreatePoolDto {
 
   @IsDateString({}, { message: 'Informe uma data e hora válida para o sorteio.' })
   drawAt: string;
+
+  @IsDateString(
+    {},
+    { message: 'Informe a data e hora limite para ingressar no bolão.' },
+  )
+  joinDeadlineAt: string;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  allowMultipleQuotas?: boolean;
 
   @Type(() => Number)
   @IsNumber({}, { message: 'Informe o valor estimado do prêmio.' })

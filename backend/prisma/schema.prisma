@@ -29,19 +29,29 @@ enum PaymentStatus {
   PENDING
   CONFIRMED
   REJECTED
+  EXPIRED
+}
+
+enum ThemePreference {
+  DARK
+  LIGHT
 }
 
 model AppUser {
-  id             String         @id @default(cuid())
-  authUserId     String         @unique @map("auth_user_id")
-  name           String
-  email          String         @unique
-  role           UserRole       @default(USER)
-  approvalStatus ApprovalStatus @default(PENDING) @map("approval_status")
-  approvedById   String?        @map("approved_by_id")
-  approvedAt     DateTime?      @map("approved_at")
-  createdAt      DateTime       @default(now()) @map("created_at")
-  updatedAt      DateTime       @updatedAt @map("updated_at")
+  id              String          @id @default(cuid())
+  authUserId      String          @unique @map("auth_user_id")
+  name            String
+  displayName     String?         @map("display_name")
+  email           String          @unique
+  cpf             String?         @db.VarChar(14)
+  whatsappPhone   String?         @map("whatsapp_phone") @db.VarChar(20)
+  role            UserRole        @default(USER)
+  approvalStatus  ApprovalStatus  @default(PENDING) @map("approval_status")
+  themePreference ThemePreference @default(DARK) @map("theme_preference")
+  approvedById    String?         @map("approved_by_id")
+  approvedAt      DateTime?       @map("approved_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
 
   createdPools            Pool[]              @relation("PoolCreator")
   participations          PoolParticipation[] @relation("UserParticipations")
@@ -62,20 +72,22 @@ model TrustedDomain {
 }
 
 model Pool {
-  id              String     @id @default(cuid())
-  name            String
-  lotteryType     String     @map("lottery_type")
-  drawReference   String     @map("draw_reference")
-  drawAt          DateTime   @map("draw_at")
-  prizeAmount     Decimal    @map("prize_amount") @db.Decimal(14, 2)
-  quotaPrice      Decimal    @map("quota_price") @db.Decimal(10, 2)
-  pixPayload      String     @map("pix_payload") @db.Text
-  pixReceiverName String?    @map("pix_receiver_name")
-  description     String?    @db.Text
-  status          PoolStatus @default(OPEN)
-  createdById     String     @map("created_by_id")
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
+  id                  String     @id @default(cuid())
+  name                String
+  lotteryType         String     @map("lottery_type")
+  drawReference       String     @map("draw_reference")
+  drawAt              DateTime   @map("draw_at")
+  joinDeadlineAt      DateTime   @default(now()) @map("join_deadline_at")
+  allowMultipleQuotas Boolean    @default(true) @map("allow_multiple_quotas")
+  prizeAmount         Decimal    @map("prize_amount") @db.Decimal(14, 2)
+  quotaPrice          Decimal    @map("quota_price") @db.Decimal(10, 2)
+  pixPayload          String     @map("pix_payload") @db.Text
+  pixReceiverName     String?    @map("pix_receiver_name")
+  description         String?    @db.Text
+  status              PoolStatus @default(OPEN)
+  createdById         String     @map("created_by_id")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
 
   createdBy      AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
   participations PoolParticipation[]

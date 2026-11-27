@@ -4,10 +4,10 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100;
+    @apply bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100;
   }
 }
 
 .lottery-ball {
-  @apply inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-700 font-display text-sm font-extrabold text-slate-950 shadow-md shadow-brand-950/60 ring-2 ring-brand-300/30;
+  @apply inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-display text-sm font-extrabold text-white shadow-md shadow-brand-600/25 ring-2 ring-brand-500/25 dark:from-brand-400 dark:to-brand-700 dark:text-slate-950 dark:shadow-brand-950/60 dark:ring-brand-300/30;
 }

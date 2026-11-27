@@ -1,6 +1,7 @@
 import { PoolStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNumber,
@@ -25,6 +26,15 @@ export class UpdatePoolDto {
   @IsOptional()
   @IsDateString()
   drawAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  joinDeadlineAt?: string;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  allowMultipleQuotas?: boolean;
 
   @IsOptional()
   @Type(() => Number)

@@ -32,19 +32,23 @@ export const POOL_STATUS_META: Record<
 > = {
   OPEN: {
     label: 'Aberto',
-    className: 'bg-brand-500/15 text-brand-300 border-brand-500/30',
+    className:
+      'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30',
   },
   CLOSED: {
     label: 'Fechado para apostas',
-    className: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    className:
+      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
   },
   FINISHED: {
     label: 'Sorteado',
-    className: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+    className:
+      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
   },
   CANCELLED: {
     label: 'Cancelado',
-    className: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    className:
+      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
   },
 };
 
@@ -54,15 +58,23 @@ export const PAYMENT_STATUS_META: Record<
 > = {
   PENDING: {
     label: 'Aguardando confirmação',
-    className: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    className:
+      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
   },
   CONFIRMED: {
     label: 'Confirmado',
-    className: 'bg-brand-500/15 text-brand-300 border-brand-500/30',
+    className:
+      'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30',
   },
   REJECTED: {
     label: 'Recusado',
-    className: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    className:
+      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+  },
+  EXPIRED: {
+    label: 'Expirado (não confirmado)',
+    className:
+      'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
   },
 };
 
@@ -78,3 +90,27 @@ export const LOTTERY_OPTIONS = [
   'Dia de Sorte',
   'Outro',
 ];
+
+export function getUserDisplayName(user?: {
+  name?: string | null;
+  displayName?: string | null;
+} | null): string {
+  return (user?.displayName?.trim() || user?.name?.trim() || '').trim();
+}
+
+export function maskCpf(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9, 11)}`;
+}
+
+export function maskPhone(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10)
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7, 11)}`;
+}

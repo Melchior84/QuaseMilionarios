@@ -20,6 +20,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   const [drawAt, setDrawAt] = useState(
     pool?.drawAt ? toDatetimeLocalValue(pool.drawAt) : '',
   );
+  const [joinDeadlineAt, setJoinDeadlineAt] = useState(
+    pool?.joinDeadlineAt ? toDatetimeLocalValue(pool.joinDeadlineAt) : '',
+  );
+  const [allowMultipleQuotas, setAllowMultipleQuotas] = useState(
+    pool ? pool.allowMultipleQuotas : true,
+  );
   const [prizeAmount, setPrizeAmount] = useState(
     pool ? String(pool.prizeAmount) : '',
   );
@@ -35,6 +41,11 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const inputClass =
+    'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500';
+  const labelClass =
+    'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -46,6 +57,8 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
         lotteryType,
         drawReference,
         drawAt: new Date(drawAt).toISOString(),
+        joinDeadlineAt: new Date(joinDeadlineAt).toISOString(),
+        allowMultipleQuotas,
         prizeAmount: Number(prizeAmount),
         quotaPrice: Number(quotaPrice),
         pixPayload,
@@ -70,15 +83,15 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-6 py-4 backdrop-blur">
-          <h2 className="font-display text-lg font-bold text-white">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm dark:bg-black/75">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
             {pool ? 'Editar Bolão' : 'Abrir Novo Bolão'}
           </h2>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -86,34 +99,30 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-5 p-6">
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
               {error}
             </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Nome do Bolão *
-              </label>
+              <label className={labelClass}>Nome do Bolão *</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Mega da Virada da Firma 2026"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Loteria / Modalidade *
-              </label>
+              <label className={labelClass}>Loteria / Modalidade *</label>
               <select
                 value={lotteryType}
                 onChange={(e) => setLotteryType(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               >
                 {LOTTERY_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -124,41 +133,85 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Referente ao Sorteio *
-              </label>
+              <label className={labelClass}>Referente ao Sorteio *</label>
               <input
                 type="text"
                 required
                 value={drawReference}
                 onChange={(e) => setDrawReference(e.target.value)}
                 placeholder="Ex: Concurso 2810"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Data e Hora do Sorteio *
-              </label>
+              <label className={labelClass}>Data e Hora do Sorteio *</label>
               <input
                 type="datetime-local"
                 required
                 value={drawAt}
                 onChange={(e) => setDrawAt(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Limite para Ingresso no Bolão *
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={joinDeadlineAt}
+                onChange={(e) => setJoinDeadlineAt(e.target.value)}
+                className={inputClass}
+              />
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Pagamentos devem ser confirmados em até 1h após este horário.
+              </p>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className={labelClass}>Regra de Cotas por Participante *</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAllowMultipleQuotas(false)}
+                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    !allowMultipleQuotas
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">Cota única</span>
+                  <span className="block text-[11px] opacity-80">
+                    Apenas 1 cota por participante
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowMultipleQuotas(true)}
+                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    allowMultipleQuotas
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">Múltiplas cotas</span>
+                  <span className="block text-[11px] opacity-80">
+                    Participante escolhe quantas cotas quiser
+                  </span>
+                </button>
+              </div>
             </div>
 
             {pool && (
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Status do Bolão
-                </label>
+                <label className={labelClass}>Status do Bolão</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PoolStatus)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-brand-500 focus:outline-none"
+                  className={inputClass}
                 >
                   <option value="OPEN">Aberto</option>
                   <option value="CLOSED">Fechado para apostas</option>
@@ -169,9 +222,7 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
             )}
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Valor do Prêmio (R$) *
-              </label>
+              <label className={labelClass}>Valor do Prêmio (R$) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -180,14 +231,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 value={prizeAmount}
                 onChange={(e) => setPrizeAmount(e.target.value)}
                 placeholder="Ex: 600000000"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Valor da Cota (R$) *
-              </label>
+              <label className={labelClass}>Valor da Cota (R$) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -196,12 +245,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 value={quotaPrice}
                 onChange={(e) => setQuotaPrice(e.target.value)}
                 placeholder="Ex: 25.00"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <label className={labelClass}>
                 Código PIX Copia e Cola * (QR Code gerado automaticamente)
               </label>
               <textarea
@@ -210,12 +259,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 value={pixPayload}
                 onChange={(e) => setPixPayload(e.target.value)}
                 placeholder="Cole aqui o código PIX Copia e Cola gerado pelo seu banco..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-xs text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <label className={labelClass}>
                 Nome do Favorecido PIX (opcional)
               </label>
               <input
@@ -223,12 +272,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 value={pixReceiverName}
                 onChange={(e) => setPixReceiverName(e.target.value)}
                 placeholder="Ex: João da Silva (Organizador)"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <label className={labelClass}>
                 Observações / Regras (opcional)
               </label>
               <textarea
@@ -236,14 +285,14 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Ex: Pagamentos confirmados até 17h do dia do sorteio."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
           </div>
 
           {pixPayload.trim() && (
             <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
                 Prévia do QR Code PIX
               </p>
               <PixQrCard
@@ -255,18 +304,18 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 border-t border-slate-800 pt-4">
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-brand-400 disabled:opacity-60"
+              className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
             >
               {submitting
                 ? 'Salvando...'

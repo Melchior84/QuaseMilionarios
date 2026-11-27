@@ -19,22 +19,27 @@ Este documento define os padrões técnicos, regras de negócio e política de m
 ## 2. Regras de Negócio Invioláveis
 
 1. **Autenticação e Cadastro Unificados (`Studios Melk Auth`)**:
-   - Usuários já cadastrados no Studios Melk Auth entram com as mesmas credenciais.
+   - Usuários já cadastrados no Studios Melk Auth entram com as mesmas credenciais, de forma **transparente** (a interface não exibe menções técnicas ao Studios Melk Auth — apenas os créditos **Studios Melk**).
    - Novos cadastros são gravados no banco `AUTH_DATABASE_URL` com hash `bcrypt`/`bcryptjs` compatível.
 2. **Domínios de Confiança e Aprovação de Cadastro**:
    - O domínio do e-mail é comparado (em minúsculas) contra `trusted_domains` (`active = true`).
    - Se o domínio não for confiável, o usuário nasce com `approvalStatus = PENDING` e fica bloqueado pelo `ApprovedUserGuard` em todas as rotas de bolões e participações até aprovação manual de um administrador.
    - O primeiro usuário criado no app ou e-mails configurados em `ADMIN_EMAILS` nascem como `ADMIN` e `APPROVED`.
-3. **Múltiplos Bolões Ativos**:
+3. **Múltiplos Bolões Ativos, Regra de Cotas e Prazos**:
    - O sistema permite múltiplos bolões com status `OPEN` simultaneamente.
-   - Campos obrigatórios na abertura: nome, modalidade da loteria, referência do sorteio, data/hora do sorteio, valor do prêmio, valor da cota e código PIX Copia e Cola.
-4. **Cotas e Confirmação Manual de Pagamento**:
-   - Um participante aprovado pode solicitar 1 ou mais cotas por bolão (`quotas >= 1`), com envio opcional de comprovante (imagem ou PDF até 10 MB).
+   - Campos obrigatórios na abertura: nome, modalidade da loteria, referência do sorteio, data/hora do sorteio, **data/hora limite para ingresso** (`joinDeadlineAt`, não posterior ao sorteio), **regra de cotas** (cota única ou múltiplas cotas), valor do prêmio, valor da cota e código PIX Copia e Cola.
+4. **Cotas, Prazo de Confirmação (+1h) e Confirmação Manual de Pagamento**:
+   - Em bolões de **cota única** (`allowMultipleQuotas = false`), cada participante pode ter no máximo 1 cota ativa/pendente. Em bolões de **múltiplas cotas** (`allowMultipleQuotas = true`), pode solicitar 1 ou mais cotas.
+   - Novas participações são bloqueadas automaticamente após `joinDeadlineAt`.
+   - **Prazo de confirmação (+1h)**: a confirmação manual do pagamento PIX deve ocorrer em até **1 hora após `joinDeadlineAt`**. Participações ainda `PENDING` após esse prazo expiram automaticamente (`EXPIRED`) e não participam do bolão.
    - **Regra de Visibilidade**: Na lista oficial de participantes do bolão, **somente** participações com `paymentStatus = CONFIRMED` são exibidas.
    - A confirmação (`CONFIRMED`) ou recusa (`REJECTED`) do pagamento é sempre uma ação manual exclusiva de administradores (`RolesGuard`).
 5. **Jogos e Bilhetes**:
    - Apenas administradores podem cadastrar/remover jogos (dezenas) e anexar/remover bilhetes.
-   - Todos os usuários aprovados podem visualizar jogos e bilhetes dos bolões.
+   - A seção **Bilhetes Registrados** só é exibida para os participantes comuns quando o organizador já tiver cadastrado pelo menos um bilhete no bolão.
+6. **Lista Oficial e Perfil de Usuário**:
+   - A lista oficial de participantes confirmados é exibida sempre em **ordem alfabética** (pelo nome de exibição `displayName || name`).
+   - Cada usuário possui uma página de **Perfil** (`/perfil`) onde pode informar **CPF**, **Celular/WhatsApp** e definir um **Nome de exibição** para o site e e-mails, mantendo o nome original do cadastro preservado. CPF e WhatsApp não são expostos na lista pública de participantes (visíveis apenas ao próprio usuário e administradores).
 
 ---
 
@@ -50,6 +55,7 @@ Este documento define os padrões técnicos, regras de negócio e política de m
 ### Frontend (`frontend/`)
 - Tipar todas as respostas da API em `frontend/src/types/index.ts`.
 - Centralizar chamadas HTTP e tratamento de erros em `frontend/src/services/api.ts`.
+- Suportar **Tema Escuro (Dark) e Tema Claro (Light)** via Tailwind `darkMode: 'class'`, mantendo a paleta esmeralda + dourado em ambas as versões e salvando a preferência do usuário no banco (`AppUser.themePreference`) e em `localStorage` (`qm_theme`).
 - Manter interface responsiva (mobile-first), pensando no uso via celular para leitura/cópia do PIX.
 - Garantir `npm run build` (`tsc && vite build`) limpo antes de finalizar qualquer alteração.
 
@@ -77,3 +83,8 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | --- | --- | --- |
 | 2026-11-27 | Inicial | Criação do repositório de documentação e definição das diretrizes iniciais do projeto Quase Milionários. |
 | 2026-11-27 | Regra de Workspace | Adicionada estratégia de branches `homologacao` e `main` (backend e frontend) e criada regra permanente `AGENTS.md`. |
+| 2026-11-27 | Tema Claro/Escuro | Adicionada versão clara (Light Mode) e persistência de preferência de tema por usuário (`AppUser.themePreference` + `ThemeContext`). |
+| 2026-11-27 | UX / Autenticação | Removidas menções visíveis ao "Studios Melk Auth" na UI e mensagens de erro para tornar a autenticação unificada transparente ao usuário (mantendo os créditos Studios Melk). |
+| 2026-11-27 | Regras de Bolão | Adicionadas opções de cota única vs múltiplas cotas, data/hora limite para ingresso e expiração automática de pagamentos não confirmados em até 1h após o fechamento. |
+| 2026-11-27 | Perfil & UX | Adicionada página de Perfil (`/perfil`) com CPF, WhatsApp e nome de exibição (preservando nome original), ordenação alfabética dos participantes e exibição de bilhetes apenas quando cadastrados pelo organizador. |
+| 2026-11-27 | Deploy Railway | Configurados `backend/railway.json`, `frontend/railway.json`, healthcheck `/api/health`, suporte a `UPLOADS_DIR` para Volumes e guia `docs/railway-deploy.md`. |

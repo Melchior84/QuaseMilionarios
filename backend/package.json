@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "API NestJS para organização de bolões de loteria entre amigos - Studios Melk",
   "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "build": "nest build",
     "start": "nest start",

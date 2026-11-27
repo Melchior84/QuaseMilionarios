@@ -4,6 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PaymentStatus, PoolStatus } from '@prisma/client';
+import {
+  getPaymentConfirmationDeadline,
+  PAYMENT_CONFIRMATION_GRACE_MS,
+} from '../pools/pools.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateParticipationDto } from './dto/create-participation.dto';
 
@@ -11,12 +15,30 @@ import { CreateParticipationDto } from './dto/create-participation.dto';
 export class ParticipationsService {
   constructor(private prisma: PrismaService) {}
 
+  private async expireOverduePendingParticipations(poolId?: string) {
+    const cutoff = new Date(Date.now() - PAYMENT_CONFIRMATION_GRACE_MS);
+    await this.prisma.poolParticipation.updateMany({
+      where: {
+        paymentStatus: PaymentStatus.PENDING,
+        ...(poolId ? { poolId } : {}),
+        pool: {
+          joinDeadlineAt: { lt: cutoff },
+        },
+      },
+      data: {
+        paymentStatus: PaymentStatus.EXPIRED,
+      },
+    });
+  }
+
   async create(
     poolId: string,
     userId: string,
     dto: CreateParticipationDto,
     receipt?: Express.Multer.File,
   ) {
+    await this.expireOverduePendingParticipations(poolId);
+
     const pool = await this.prisma.pool.findUnique({ where: { id: poolId } });
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
@@ -25,6 +47,37 @@ export class ParticipationsService {
       throw new BadRequestException(
         'Este bolão não está mais aberto para novas participações.',
       );
+    }
+
+    const now = new Date();
+    if (now > pool.joinDeadlineAt) {
+      throw new BadRequestException(
+        'O prazo limite para ingressar neste bolão já foi encerrado.',
+      );
+    }
+
+    if (!pool.allowMultipleQuotas) {
+      if (dto.quotas > 1) {
+        throw new BadRequestException(
+          'Este bolão permite apenas 1 cota única por participante.',
+        );
+      }
+
+      const existingActive = await this.prisma.poolParticipation.findFirst({
+        where: {
+          poolId,
+          userId,
+          paymentStatus: {
+            in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+          },
+        },
+      });
+
+      if (existingActive) {
+        throw new BadRequestException(
+          'Este bolão é de cota única e você já possui uma participação ativa ou pendente nele.',
+        );
+      }
     }
 
     const totalAmount = Number(pool.quotaPrice) * dto.quotas;
@@ -51,11 +104,21 @@ export class ParticipationsService {
   }
 
   async findPending() {
+    await this.expireOverduePendingParticipations();
+
     const list = await this.prisma.poolParticipation.findMany({
       where: { paymentStatus: PaymentStatus.PENDING },
       orderBy: { createdAt: 'asc' },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            displayName: true,
+            email: true,
+            whatsappPhone: true,
+          },
+        },
         pool: {
           select: {
             id: true,
@@ -63,6 +126,7 @@ export class ParticipationsService {
             lotteryType: true,
             drawReference: true,
             quotaPrice: true,
+            joinDeadlineAt: true,
           },
         },
       },
@@ -74,6 +138,9 @@ export class ParticipationsService {
       pool: {
         ...item.pool,
         quotaPrice: Number(item.pool.quotaPrice),
+        paymentConfirmationDeadlineAt: getPaymentConfirmationDeadline(
+          item.pool.joinDeadlineAt,
+        ).toISOString(),
       },
     }));
   }
@@ -85,9 +152,30 @@ export class ParticipationsService {
   ) {
     const existing = await this.prisma.poolParticipation.findUnique({
       where: { id },
+      include: { pool: true },
     });
     if (!existing) {
       throw new NotFoundException('Participação não encontrada.');
+    }
+
+    const confirmationDeadline = getPaymentConfirmationDeadline(
+      existing.pool.joinDeadlineAt,
+    );
+    const now = new Date();
+
+    if (
+      (status === PaymentStatus.CONFIRMED || status === PaymentStatus.PENDING) &&
+      now > confirmationDeadline
+    ) {
+      if (existing.paymentStatus === PaymentStatus.PENDING) {
+        await this.prisma.poolParticipation.update({
+          where: { id },
+          data: { paymentStatus: PaymentStatus.EXPIRED },
+        });
+      }
+      throw new BadRequestException(
+        'O prazo limite de 1 hora após o fechamento do bolão para confirmar pagamentos já expirou.',
+      );
     }
 
     const updated = await this.prisma.poolParticipation.update({

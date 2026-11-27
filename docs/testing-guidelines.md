@@ -37,10 +37,13 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Upload de bilhete aceita apenas imagens (JPG, PNG, WEBP, GIF) e PDF até 10 MB.
 
 ### C. Participações, PIX e Confirmação Manual
-- [ ] Participante aprovado solicita 1 ou mais cotas em bolão `OPEN`, calculando `totalAmount = quotas * quotaPrice`.
-- [ ] Solicitação em bolão com status diferente de `OPEN` é bloqueada (`400 Bad Request`).
+- [ ] Participante aprovado solicita 1 ou mais cotas em bolão `OPEN` dentro do prazo (`now <= joinDeadlineAt`), calculando `totalAmount = quotas * quotaPrice`.
+- [ ] Em bolão de **cota única** (`allowMultipleQuotas = false`), solicitar mais de 1 cota ou tentar participar novamente com participação `PENDING`/`CONFIRMED` retorna `400 Bad Request`.
+- [ ] Solicitação em bolão com status diferente de `OPEN` ou após `joinDeadlineAt` é bloqueada (`400 Bad Request`).
 - [ ] Participação recém-criada entra como `PENDING` e **não** aparece em `confirmedParticipants` na resposta de `GET /api/pools/:id`.
-- [ ] Somente após `PATCH /api/participations/:id/confirm` por um `ADMIN` o participante aparece em `confirmedParticipants` e soma nos totais (`confirmedQuotas`, `totalRaised`).
+- [ ] Participações `PENDING` não confirmadas até **1 hora após `joinDeadlineAt`** mudam automaticamente para `EXPIRED` e não entram na lista oficial.
+- [ ] Tentativa de admin confirmar pagamento após 1 hora de `joinDeadlineAt` retorna `400 Bad Request`.
+- [ ] Somente após `PATCH /api/participations/:id/confirm` por um `ADMIN` (dentro do prazo) o participante aparece em `confirmedParticipants` e soma nos totais (`confirmedQuotas`, `totalRaised`).
 - [ ] `allParticipations` e `pendingPaymentsCount` são retornados apenas para usuários `ADMIN`.
 
 ### D. Frontend (UI)
@@ -48,6 +51,11 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Alterar quantidade de cotas recalcula o valor exibido no cartão PIX e no botão de envio.
 - [ ] Usuário `PENDING` ou `REJECTED` vê exclusivamente a `PendingApprovalPage`.
 - [ ] Usuário `USER` não visualiza controles administrativos nem a rota `/admin`.
+- [ ] Alternar entre tema Claro e Escuro atualiza a interface imediatamente, persiste em `localStorage` (`qm_theme`) e salva via `PATCH /api/auth/preferences` quando autenticado.
+- [ ] Ao fazer login em outro navegador/sessão, a preferência `themePreference` do usuário é restaurada automaticamente.
+- [ ] A seção **Bilhetes Registrados** fica oculta para participantes comuns quando `tickets.length === 0` e aparece automaticamente após o organizador anexar um bilhete.
+- [ ] A lista oficial de participantes confirmados é exibida em ordem alfabética (A→Z) usando `displayName || name`.
+- [ ] Página `/perfil` valida CPF e Celular/WhatsApp, salva `displayName` preservando o campo `name` original, e reflete o novo nome de exibição na barra superior e na lista de participantes.
 
 ---
 

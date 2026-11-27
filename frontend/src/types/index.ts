@@ -1,15 +1,20 @@
 export type UserRole = 'USER' | 'ADMIN';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type PoolStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'CANCELLED';
-export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED';
+export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED';
+export type ThemePreference = 'DARK' | 'LIGHT';
 
 export interface AppUser {
   id: string;
   authUserId: string;
   name: string;
+  displayName?: string | null;
   email: string;
+  cpf?: string | null;
+  whatsappPhone?: string | null;
   role: UserRole;
   approvalStatus: ApprovalStatus;
+  themePreference?: ThemePreference;
   approvedAt?: string | null;
   createdAt: string;
 }
@@ -53,11 +58,14 @@ export interface PoolParticipation {
   user?: {
     id: string;
     name: string;
-    email: string;
+    displayName?: string | null;
+    email?: string;
+    whatsappPhone?: string | null;
   };
   confirmedBy?: {
     id: string;
     name: string;
+    displayName?: string | null;
   } | null;
   pool?: {
     id: string;
@@ -65,6 +73,8 @@ export interface PoolParticipation {
     lotteryType: string;
     drawReference: string;
     quotaPrice: number;
+    joinDeadlineAt?: string;
+    paymentConfirmationDeadlineAt?: string;
   };
 }
 
@@ -74,6 +84,11 @@ export interface PoolSummary {
   lotteryType: string;
   drawReference: string;
   drawAt: string;
+  joinDeadlineAt: string;
+  allowMultipleQuotas: boolean;
+  paymentConfirmationDeadlineAt: string;
+  isJoinOpen: boolean;
+  isPaymentConfirmationOpen?: boolean;
   prizeAmount: number;
   quotaPrice: number;
   pixPayload: string;

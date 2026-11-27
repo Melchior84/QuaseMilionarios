@@ -3,8 +3,12 @@ import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
 
+export function getUploadsRoot(): string {
+  return process.env.UPLOADS_DIR || path.join(process.cwd(), 'uploads');
+}
+
 export function createMulterOptions(subfolder: 'receipts' | 'tickets') {
-  const destinationDir = path.join(process.cwd(), 'uploads', subfolder);
+  const destinationDir = path.join(getUploadsRoot(), subfolder);
   fs.mkdirSync(destinationDir, { recursive: true });
 
   return {

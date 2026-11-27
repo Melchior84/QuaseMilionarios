@@ -85,3 +85,4 @@ Cliente Prisma dedicado (`generated/auth-client`) mapeado diretamente à tabela 
 | 2026-11-27 | 1.2 | Adicionadas regras de cota única vs múltiplas cotas (`allow_multiple_quotas`), data/hora limite para ingresso (`join_deadline_at`) e expiração automática de pagamentos não confirmados após 1h do fechamento (`EXPIRED`). |
 | 2026-11-27 | 1.3 | Criada página de Perfil (`/perfil`) com CPF, Celular/WhatsApp e nome de exibição (mantendo o nome de cadastro), ordenação alfabética da lista oficial de participantes e exibição condicional de Bilhetes Registrados. |
 | 2026-11-27 | 1.4 | Adicionada configuração de deploy no Railway (`backend/railway.json`, `frontend/railway.json`, endpoint `/api/health`, suporte a `UPLOADS_DIR` e guia `docs/railway-deploy.md`). |
+| 2026-11-27 | 1.5 | Adicionado módulo de e-mails (`MailModule` — Brevo API + SMTP/Nodemailer) com envio automático ao fechar o bolão para participantes confirmados e organizadores + botão de reenvio manual. |

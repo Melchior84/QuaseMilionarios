@@ -56,6 +56,7 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] A seção **Bilhetes Registrados** fica oculta para participantes comuns quando `tickets.length === 0` e aparece automaticamente após o organizador anexar um bilhete.
 - [ ] A lista oficial de participantes confirmados é exibida em ordem alfabética (A→Z) usando `displayName || name`.
 - [ ] Página `/perfil` valida CPF e Celular/WhatsApp, salva `displayName` preservando o campo `name` original, e reflete o novo nome de exibição na barra superior e na lista de participantes.
+- [ ] Ao fechar um bolão (`OPEN` → `CLOSED`), cada participante confirmado recebe o e-mail com suas cotas, valor arrecadado, lista oficial em ordem alfabética (usando `displayName || name`) e jogos cadastrados; o organizador recebe o relatório detalhado com contatos/CPF, pendências e totais.
 
 ---
 

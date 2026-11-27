@@ -55,6 +55,12 @@ export class PoolsController {
     return this.poolsService.update(id, dto);
   }
 
+  @Post(':id/send-closing-emails')
+  @Roles(UserRole.ADMIN)
+  sendClosingEmails(@Param('id') id: string) {
+    return this.poolsService.sendClosingEmails(id);
+  }
+
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@Param('id') id: string) {

@@ -1,0 +1,488 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
+
+export interface EnvioEmail {
+  para: string;
+  assunto: string;
+  texto: string;
+  html: string;
+  linkDestaque?: string;
+}
+
+export interface BolaoEmailJogo {
+  label: string;
+  numbers: string;
+}
+
+export interface BolaoEmailParticipantePublico {
+  nomeExibicao: string;
+  cotas: number;
+}
+
+export interface BolaoEmailParticipanteDetalhado {
+  nomeExibicao: string;
+  nomeCadastro: string;
+  email: string;
+  cpf?: string | null;
+  whatsappPhone?: string | null;
+  cotas: number;
+  valorTotal: number;
+}
+
+export interface BolaoEmailPendente {
+  nomeExibicao: string;
+  email: string;
+  cotas: number;
+  valorTotal: number;
+}
+
+export interface BolaoEmailResumoBase {
+  poolId: string;
+  poolName: string;
+  lotteryType: string;
+  drawReference: string;
+  drawAt: Date;
+  joinDeadlineAt: Date;
+  paymentConfirmationDeadlineAt: Date;
+  prizeAmount: number;
+  quotaPrice: number;
+  allowMultipleQuotas: boolean;
+  description?: string | null;
+  totalParticipants: number;
+  totalQuotas: number;
+  totalRaised: number;
+  games: BolaoEmailJogo[];
+  ticketsCount: number;
+}
+
+export interface EmailFechamentoParticipanteParams extends BolaoEmailResumoBase {
+  para: string;
+  nomeParticipante: string;
+  minhasCotas: number;
+  meuValorPago: number;
+  participantesConfirmados: BolaoEmailParticipantePublico[];
+}
+
+export interface EmailFechamentoOrganizadorParams extends BolaoEmailResumoBase {
+  para: string;
+  nomeOrganizador: string;
+  participantesDetalhados: BolaoEmailParticipanteDetalhado[];
+  participacoesPendentes: BolaoEmailPendente[];
+}
+
+@Injectable()
+export class MailService {
+  private readonly logger = new Logger(MailService.name);
+  private readonly transporter: Transporter | null;
+  private readonly brevoApiKey: string | null;
+  private readonly from: string;
+  private readonly senderName: string;
+  private readonly senderEmail: string;
+  readonly frontendUrl: string;
+
+  constructor(config: ConfigService) {
+    const brevoKey = config.get<string>('BREVO_API_KEY')?.trim() || null;
+    const host = config.get<string>('SMTP_HOST')?.trim();
+    this.from = config.get<string>(
+      'SMTP_FROM',
+      'Quase Milionários <no-reply@quasemilionarios.com.br>',
+    );
+    const parsedFrom = parseFrom(this.from);
+    this.senderName = parsedFrom.name;
+    this.senderEmail = parsedFrom.email;
+
+    const rawFrontendUrl = config.get<string>(
+      'FRONTEND_URL',
+      'http://localhost:5173',
+    );
+    this.frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
+
+    this.brevoApiKey = brevoKey;
+
+    if (brevoKey) {
+      this.transporter = null;
+      this.logger.log(
+        `Brevo API HTTPS configurada (remetente: ${this.senderEmail}).`,
+      );
+    } else if (host) {
+      const port = Number(config.get('SMTP_PORT', 587));
+      const secure = String(config.get('SMTP_SECURE', 'false')) === 'true';
+      const user = config.get<string>('SMTP_USER')?.trim();
+      const pass = config.get<string>('SMTP_PASS');
+      this.transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        ...(user ? { auth: { user, pass } } : {}),
+      });
+      this.logger.log(`SMTP configurado em ${host}:${port}.`);
+    } else {
+      this.transporter = null;
+      this.logger.warn(
+        'Nenhum provedor de e-mail configurado (BREVO_API_KEY ou SMTP_HOST): e-mails serão exibidos no terminal do backend.',
+      );
+    }
+  }
+
+  async enviar(email: EnvioEmail): Promise<void> {
+    const htmlComRodape =
+      `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#1e293b;line-height:1.5;max-width:640px">` +
+      email.html +
+      `<hr style="margin-top:24px;border:none;border-top:1px solid #e2e8f0" />` +
+      `<p style="font-size:11px;color:#64748b">Quase Milionários · Desenvolvido por <strong>Studios Melk</strong></p>` +
+      `</div>`;
+
+    if (this.brevoApiKey) {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': this.brevoApiKey,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: this.senderName, email: this.senderEmail },
+          to: [{ email: email.para }],
+          subject: email.assunto,
+          htmlContent: htmlComRodape,
+          textContent: email.texto,
+        }),
+      });
+      if (!res.ok) {
+        const detalhe = await res.text();
+        this.logger.error(`Erro Brevo API (${res.status}): ${detalhe}`);
+        throw new Error(`Falha ao enviar e-mail via Brevo (${res.status}).`);
+      }
+      this.logger.log(`E-mail enviado via Brevo API para ${email.para}.`);
+      return;
+    }
+
+    if (!this.transporter) {
+      this.logger.log(
+        [
+          '================ [E-MAIL DEV (sem SMTP/Brevo)] ================',
+          `Para:    ${email.para}`,
+          `Assunto: ${email.assunto}`,
+          email.linkDestaque ? `Link:    ${email.linkDestaque}` : null,
+          `Corpo:\n${email.texto}`,
+          '===============================================================',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      );
+      return;
+    }
+
+    await this.transporter.sendMail({
+      from: this.from,
+      to: email.para,
+      subject: email.assunto,
+      text: email.texto,
+      html: htmlComRodape,
+    });
+    this.logger.log(`E-mail enviado via SMTP para ${email.para}.`);
+  }
+
+  private renderGamesHtml(games: BolaoEmailJogo[]): string {
+    if (!games.length) {
+      return '<p style="font-size:13px;color:#64748b"><em>Os jogos ainda não foram cadastrados pelo organizador — acompanhe pelo link do bolão.</em></p>';
+    }
+
+    return games
+      .map((g) => {
+        const balls = g.numbers
+          .split(/[\s,;|-]+/)
+          .filter(Boolean)
+          .map(
+            (n) =>
+              `<span style="display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:999px;background:#059669;color:#ffffff;font-weight:bold;font-size:12px;margin:2px 3px 2px 0;padding:0 4px">${escapeHtml(n)}</span>`,
+          )
+          .join('');
+        return `<div style="margin-bottom:8px;padding:10px 12px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px">
+          <div style="font-size:12px;font-weight:bold;color:#475569;margin-bottom:4px">${escapeHtml(g.label)}</div>
+          <div>${balls}</div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  private renderGamesText(games: BolaoEmailJogo[]): string {
+    if (!games.length) {
+      return '- Os jogos ainda não foram cadastrados pelo organizador.';
+    }
+    return games.map((g) => `- ${g.label}: ${g.numbers}`).join('\n');
+  }
+
+  async enviarFechamentoParticipante(
+    p: EmailFechamentoParticipanteParams,
+  ): Promise<void> {
+    const linkBolao = `${this.frontendUrl}/boloes/${p.poolId}`;
+    const listaParticipantesTxt = p.participantesConfirmados
+      .map(
+        (part, idx) =>
+          `${idx + 1}. ${part.nomeExibicao} — ${part.cotas} ${part.cotas === 1 ? 'cota' : 'cotas'}`,
+      )
+      .join('\n');
+
+    const listaParticipantesHtml = p.participantesConfirmados.length
+      ? `<table style="border-collapse:collapse;width:100%;font-size:13px">
+          <thead>
+            <tr style="background:#ecfdf5;text-align:left">
+              <th style="padding:7px 10px;border:1px solid #d1fae5;color:#065f46">#</th>
+              <th style="padding:7px 10px;border:1px solid #d1fae5;color:#065f46">Participante</th>
+              <th style="padding:7px 10px;border:1px solid #d1fae5;color:#065f46;text-align:right">Cotas</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${p.participantesConfirmados
+              .map(
+                (part, idx) => `<tr>
+                  <td style="padding:7px 10px;border:1px solid #e2e8f0;color:#64748b">${idx + 1}</td>
+                  <td style="padding:7px 10px;border:1px solid #e2e8f0"><strong>${escapeHtml(part.nomeExibicao)}</strong></td>
+                  <td style="padding:7px 10px;border:1px solid #e2e8f0;text-align:right">${part.cotas}</td>
+                </tr>`,
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : '<p><em>Nenhum participante confirmado.</em></p>';
+
+    await this.enviar({
+      para: p.para,
+      assunto: `🍀 Bolão fechado: ${p.poolName} (${p.lotteryType}) — Quase Milionários`,
+      linkDestaque: linkBolao,
+      texto:
+        `Olá ${p.nomeParticipante}!\n\n` +
+        `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
+        `SUA PARTICIPAÇÃO:\n` +
+        `- Cotas confirmadas: ${p.minhasCotas}\n` +
+        `- Valor pago: ${brl(p.meuValorPago)}\n\n` +
+        `INFORMAÇÕES DO BOLÃO:\n` +
+        `- Sorteio: ${fmtDate(p.drawAt)}\n` +
+        `- Prêmio estimado: ${brl(p.prizeAmount)}\n` +
+        `- Valor da cota: ${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})\n` +
+        `- Total de participantes confirmados: ${p.totalParticipants}\n` +
+        `- Total de cotas confirmadas: ${p.totalQuotas}\n` +
+        `- Valor total arrecadado: ${brl(p.totalRaised)}\n` +
+        (p.ticketsCount > 0
+          ? `- Bilhetes anexados: ${p.ticketsCount} (disponíveis no site)\n`
+          : '') +
+        (p.description ? `- Observações: ${p.description}\n` : '') +
+        `\nJOGOS REALIZADOS:\n${this.renderGamesText(p.games)}\n\n` +
+        `LISTA OFICIAL DE PARTICIPANTES (ordem alfabética):\n${listaParticipantesTxt}\n\n` +
+        `Acompanhe o bolão e bilhetes em: ${linkBolao}`,
+      html: `
+        <p>Olá, <strong>${escapeHtml(p.nomeParticipante)}</strong>!</p>
+        <p>O bolão <strong>${escapeHtml(p.poolName)}</strong> foi fechado. Confira o resumo oficial da sua participação:</p>
+
+        <div style="margin:14px 0;padding:14px 16px;border:1px solid #a7f3d0;background:#ecfdf5;border-radius:10px">
+          <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#047857">${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}</div>
+          <p style="margin:6px 0 0 0;font-size:15px;color:#064e3b">
+            Você está participando com <strong>${p.minhasCotas} ${p.minhasCotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}</strong> (${brl(p.meuValorPago)}).
+          </p>
+        </div>
+
+        <h3 style="margin:18px 0 8px 0;color:#065f46">Resumo do Bolão</h3>
+        <table style="border-collapse:collapse;width:100%;font-size:13px">
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Data do Sorteio</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${fmtDate(p.drawAt)}</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Prêmio Estimado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#b45309">${brl(p.prizeAmount)}</strong></td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Participantes Confirmados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.totalParticipants} participante(s) • ${p.totalQuotas} cota(s)</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor Total Arrecadado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#047857">${brl(p.totalRaised)}</strong></td></tr>
+          ${p.ticketsCount > 0 ? `<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Bilhetes Registrados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.ticketsCount} anexo(s) disponível(is) no site</td></tr>` : ''}
+        </table>
+
+        ${p.description ? `<p style="margin-top:10px;font-size:13px;color:#475569"><strong>Observações:</strong> ${escapeHtml(p.description)}</p>` : ''}
+
+        <h3 style="margin:20px 0 8px 0;color:#065f46">Jogos Realizados (${p.games.length})</h3>
+        ${this.renderGamesHtml(p.games)}
+
+        <h3 style="margin:20px 0 8px 0;color:#065f46">Lista Oficial de Participantes (Ordem Alfabética)</h3>
+        ${listaParticipantesHtml}
+
+        <p style="margin-top:20px">
+          <a href="${linkBolao}" style="display:inline-block;padding:10px 18px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px">Ver bolão e bilhetes no site</a>
+        </p>
+      `,
+    });
+  }
+
+  async enviarFechamentoOrganizador(
+    p: EmailFechamentoOrganizadorParams,
+  ): Promise<void> {
+    const linkBolao = `${this.frontendUrl}/boloes/${p.poolId}`;
+
+    const listaDetalhadaTxt = p.participantesDetalhados.length
+      ? p.participantesDetalhados
+          .map((part, idx) => {
+            const extraNome =
+              part.nomeExibicao !== part.nomeCadastro
+                ? ` [cadastro: ${part.nomeCadastro}]`
+                : '';
+            const extraContato = [
+              part.whatsappPhone ? `WhatsApp: ${part.whatsappPhone}` : null,
+              part.cpf ? `CPF: ${part.cpf}` : null,
+            ]
+              .filter(Boolean)
+              .join(' | ');
+            return `${idx + 1}. ${part.nomeExibicao}${extraNome} (${part.email}) — ${part.cotas} cota(s) = ${brl(part.valorTotal)}${extraContato ? ` | ${extraContato}` : ''}`;
+          })
+          .join('\n')
+      : '- Nenhum participante confirmado.';
+
+    const pendentesTxt = p.participacoesPendentes.length
+      ? `\n\nPAGAMENTOS AINDA PENDENTES (confirmar até ${fmtDate(p.paymentConfirmationDeadlineAt)}):\n` +
+        p.participacoesPendentes
+          .map(
+            (pend) =>
+              `- ${pend.nomeExibicao} (${pend.email}): ${pend.cotas} cota(s) = ${brl(pend.valorTotal)}`,
+          )
+          .join('\n')
+      : '';
+
+    const listaDetalhadaHtml = p.participantesDetalhados.length
+      ? `<table style="border-collapse:collapse;width:100%;font-size:12px">
+          <thead>
+            <tr style="background:#f1f5f9;text-align:left">
+              <th style="padding:7px 8px;border:1px solid #cbd5e1">#</th>
+              <th style="padding:7px 8px;border:1px solid #cbd5e1">Participante</th>
+              <th style="padding:7px 8px;border:1px solid #cbd5e1">Contato / CPF</th>
+              <th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right">Cotas</th>
+              <th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${p.participantesDetalhados
+              .map((part, idx) => {
+                const subNome =
+                  part.nomeExibicao !== part.nomeCadastro
+                    ? `<br/><span style="color:#64748b">Cadastro: ${escapeHtml(part.nomeCadastro)}</span>`
+                    : '';
+                const contato = [
+                  escapeHtml(part.email),
+                  part.whatsappPhone
+                    ? `WhatsApp: ${escapeHtml(part.whatsappPhone)}`
+                    : null,
+                  part.cpf ? `CPF: ${escapeHtml(part.cpf)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join('<br/>');
+                return `<tr>
+                  <td style="padding:7px 8px;border:1px solid #e2e8f0;color:#64748b">${idx + 1}</td>
+                  <td style="padding:7px 8px;border:1px solid #e2e8f0"><strong>${escapeHtml(part.nomeExibicao)}</strong>${subNome}</td>
+                  <td style="padding:7px 8px;border:1px solid #e2e8f0;color:#475569">${contato}</td>
+                  <td style="padding:7px 8px;border:1px solid #e2e8f0;text-align:right">${part.cotas}</td>
+                  <td style="padding:7px 8px;border:1px solid #e2e8f0;text-align:right"><strong>${brl(part.valorTotal)}</strong></td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+          <tfoot>
+            <tr style="background:#ecfdf5;font-weight:bold">
+              <td colspan="3" style="padding:8px;border:1px solid #a7f3d0;color:#065f46">Total Arrecadado (Confirmado)</td>
+              <td style="padding:8px;border:1px solid #a7f3d0;text-align:right;color:#065f46">${p.totalQuotas}</td>
+              <td style="padding:8px;border:1px solid #a7f3d0;text-align:right;color:#065f46">${brl(p.totalRaised)}</td>
+            </tr>
+          </tfoot>
+        </table>`
+      : '<p><em>Nenhum participante confirmado neste bolão.</em></p>';
+
+    const pendentesHtml = p.participacoesPendentes.length
+      ? `<div style="margin-top:18px;padding:12px 14px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px">
+          <h3 style="margin:0 0 6px 0;color:#b45309;font-size:14px">Atenção: ${p.participacoesPendentes.length} pagamento(s) ainda pendente(s)</h3>
+          <p style="margin:0 0 8px 0;font-size:12px;color:#92400e">Prazo limite para confirmação (1h após fechamento): <strong>${fmtDate(p.paymentConfirmationDeadlineAt)}</strong>.</p>
+          <ul style="margin:0;padding-left:18px;font-size:12px;color:#78350f">
+            ${p.participacoesPendentes
+              .map(
+                (pend) =>
+                  `<li><strong>${escapeHtml(pend.nomeExibicao)}</strong> (${escapeHtml(pend.email)}) — ${pend.cotas} cota(s) (${brl(pend.valorTotal)})</li>`,
+              )
+              .join('')}
+          </ul>
+        </div>`
+      : '';
+
+    await this.enviar({
+      para: p.para,
+      assunto: `[Organizador] Bolão fechado: ${p.poolName} (${brl(p.totalRaised)}) — Quase Milionários`,
+      linkDestaque: linkBolao,
+      texto:
+        `Olá ${p.nomeOrganizador}!\n\n` +
+        `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
+        `RESUMO FINANCEIRO E DO SORTEIO:\n` +
+        `- Data do sorteio: ${fmtDate(p.drawAt)}\n` +
+        `- Limite de ingresso: ${fmtDate(p.joinDeadlineAt)}\n` +
+        `- Prêmio estimado: ${brl(p.prizeAmount)}\n` +
+        `- Valor da cota: ${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})\n` +
+        `- Participantes confirmados: ${p.totalParticipants}\n` +
+        `- Total de cotas confirmadas: ${p.totalQuotas}\n` +
+        `- Valor total arrecadado: ${brl(p.totalRaised)}\n` +
+        `- Jogos cadastrados: ${p.games.length} | Bilhetes anexados: ${p.ticketsCount}\n\n` +
+        `JOGOS A REALIZAR / CADASTRADOS:\n${this.renderGamesText(p.games)}\n\n` +
+        `PARTICIPANTES CONFIRMADOS (ordem alfabética):\n${listaDetalhadaTxt}` +
+        pendentesTxt +
+        `\n\nGerenciar bolão: ${linkBolao}`,
+      html: `
+        <p>Olá, <strong>${escapeHtml(p.nomeOrganizador)}</strong>!</p>
+        <p>O bolão <strong>${escapeHtml(p.poolName)}</strong> foi fechado. Segue o relatório completo do organizador:</p>
+
+        <table style="border-collapse:collapse;width:100%;font-size:13px;margin:12px 0">
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Loteria / Concurso</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Data do Sorteio</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${fmtDate(p.drawAt)}</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Prêmio Estimado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#b45309">${brl(p.prizeAmount)}</strong></td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Arrecadado (Confirmado)</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#047857">${brl(p.totalRaised)}</strong> (${p.totalParticipants} participante(s) • ${p.totalQuotas} cota(s))</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Jogos / Bilhetes</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.games.length} jogo(s) • ${p.ticketsCount} bilhete(s) anexado(s)</td></tr>
+        </table>
+
+        ${pendentesHtml}
+
+        <h3 style="margin:20px 0 8px 0;color:#065f46">Jogos Cadastrados (${p.games.length})</h3>
+        ${this.renderGamesHtml(p.games)}
+
+        <h3 style="margin:20px 0 8px 0;color:#065f46">Participantes Confirmados (Ordem Alfabética)</h3>
+        ${listaDetalhadaHtml}
+
+        <p style="margin-top:20px">
+          <a href="${linkBolao}" style="display:inline-block;padding:10px 18px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px">Abrir painel do bolão</a>
+        </p>
+      `,
+    });
+  }
+}
+
+const fmtBrl = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+});
+function brl(valor: number): string {
+  return fmtBrl.format(Number(valor ?? 0));
+}
+
+const fmtDateTime = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+});
+function fmtDate(d: Date): string {
+  return fmtDateTime.format(d);
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseFrom(from: string): { name: string; email: string } {
+  const m = from.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1].trim(), email: m[2].trim() };
+  return { name: 'Quase Milionários', email: from.trim() };
+}

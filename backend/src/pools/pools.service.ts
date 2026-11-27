@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
@@ -17,7 +19,12 @@ export function getPaymentConfirmationDeadline(joinDeadlineAt: Date): Date {
 
 @Injectable()
 export class PoolsService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(PoolsService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private mailService: MailService,
+  ) {}
 
   /**
    * Expira automaticamente participações PENDING cuja janela de 1h após o fechamento já passou.
@@ -265,7 +272,7 @@ export class PoolsService {
       : existing.joinDeadlineAt;
     this.validateDeadlines(nextDrawAt, nextJoinDeadlineAt);
 
-    return this.prisma.pool.update({
+    const updated = await this.prisma.pool.update({
       where: { id },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
@@ -298,6 +305,215 @@ export class PoolsService {
         ...(dto.status !== undefined ? { status: dto.status } : {}),
       },
     });
+
+    if (
+      existing.status !== PoolStatus.CLOSED &&
+      dto.status === PoolStatus.CLOSED
+    ) {
+      this.sendClosingEmails(id).catch((err) => {
+        this.logger.error(
+          `Erro ao enviar e-mails de fechamento do bolão ${id}: ${err?.message || err}`,
+        );
+      });
+    }
+
+    return updated;
+  }
+
+  async sendClosingEmails(poolId: string) {
+    await this.expireOverduePendingParticipations(poolId);
+
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: {
+        createdBy: {
+          select: { id: true, name: true, displayName: true, email: true },
+        },
+        games: { orderBy: { createdAt: 'asc' } },
+        tickets: { select: { id: true } },
+        participations: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                displayName: true,
+                email: true,
+                cpf: true,
+                whatsappPhone: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    const confirmedByUser = new Map<
+      string,
+      {
+        email: string;
+        nomeExibicao: string;
+        nomeCadastro: string;
+        cpf?: string | null;
+        whatsappPhone?: string | null;
+        cotas: number;
+        valorTotal: number;
+      }
+    >();
+
+    for (const p of pool.participations) {
+      if (p.paymentStatus !== PaymentStatus.CONFIRMED || !p.user) continue;
+      const existing = confirmedByUser.get(p.user.id);
+      const nomeExibicao = (
+        p.user.displayName?.trim() ||
+        p.user.name?.trim() ||
+        ''
+      ).trim();
+
+      if (existing) {
+        existing.cotas += p.quotas;
+        existing.valorTotal += Number(p.totalAmount);
+      } else {
+        confirmedByUser.set(p.user.id, {
+          email: p.user.email,
+          nomeExibicao,
+          nomeCadastro: p.user.name,
+          cpf: p.user.cpf,
+          whatsappPhone: p.user.whatsappPhone,
+          cotas: p.quotas,
+          valorTotal: Number(p.totalAmount),
+        });
+      }
+    }
+
+    const participantesDetalhados = Array.from(confirmedByUser.values()).sort(
+      (a, b) =>
+        a.nomeExibicao.localeCompare(b.nomeExibicao, 'pt-BR', {
+          sensitivity: 'base',
+        }),
+    );
+
+    const participantesConfirmadosPublico = participantesDetalhados.map(
+      (part) => ({
+        nomeExibicao: part.nomeExibicao,
+        cotas: part.cotas,
+      }),
+    );
+
+    const participacoesPendentes = pool.participations
+      .filter((p) => p.paymentStatus === PaymentStatus.PENDING && p.user)
+      .map((p) => ({
+        nomeExibicao: (
+          p.user.displayName?.trim() ||
+          p.user.name?.trim() ||
+          ''
+        ).trim(),
+        email: p.user.email,
+        cotas: p.quotas,
+        valorTotal: Number(p.totalAmount),
+      }));
+
+    const totalQuotas = participantesDetalhados.reduce(
+      (sum, part) => sum + part.cotas,
+      0,
+    );
+    const totalRaised = participantesDetalhados.reduce(
+      (sum, part) => sum + part.valorTotal,
+      0,
+    );
+
+    const resumoBase = {
+      poolId: pool.id,
+      poolName: pool.name,
+      lotteryType: pool.lotteryType,
+      drawReference: pool.drawReference,
+      drawAt: pool.drawAt,
+      joinDeadlineAt: pool.joinDeadlineAt,
+      paymentConfirmationDeadlineAt: getPaymentConfirmationDeadline(
+        pool.joinDeadlineAt,
+      ),
+      prizeAmount: Number(pool.prizeAmount),
+      quotaPrice: Number(pool.quotaPrice),
+      allowMultipleQuotas: pool.allowMultipleQuotas,
+      description: pool.description,
+      totalParticipants: participantesDetalhados.length,
+      totalQuotas,
+      totalRaised,
+      games: pool.games.map((g) => ({ label: g.label, numbers: g.numbers })),
+      ticketsCount: pool.tickets.length,
+    };
+
+    const admins = await this.prisma.appUser.findMany({
+      where: { role: UserRole.ADMIN },
+      select: { email: true, name: true, displayName: true },
+    });
+
+    const organizerRecipients = new Map<string, string>();
+    if (pool.createdBy?.email) {
+      organizerRecipients.set(
+        pool.createdBy.email.toLowerCase(),
+        pool.createdBy.displayName?.trim() || pool.createdBy.name,
+      );
+    }
+    for (const adm of admins) {
+      const key = adm.email.toLowerCase();
+      if (!organizerRecipients.has(key)) {
+        organizerRecipients.set(key, adm.displayName?.trim() || adm.name);
+      }
+    }
+
+    const participantTasks = participantesDetalhados.map((part) =>
+      this.mailService.enviarFechamentoParticipante({
+        ...resumoBase,
+        para: part.email,
+        nomeParticipante: part.nomeExibicao,
+        minhasCotas: part.cotas,
+        meuValorPago: part.valorTotal,
+        participantesConfirmados: participantesConfirmadosPublico,
+      }),
+    );
+
+    const organizerTasks = Array.from(organizerRecipients.entries()).map(
+      ([email, nomeOrganizador]) =>
+        this.mailService.enviarFechamentoOrganizador({
+          ...resumoBase,
+          para: email,
+          nomeOrganizador,
+          participantesDetalhados,
+          participacoesPendentes,
+        }),
+    );
+
+    const [participantResults, organizerResults] = await Promise.all([
+      Promise.allSettled(participantTasks),
+      Promise.allSettled(organizerTasks),
+    ]);
+
+    const sentParticipants = participantResults.filter(
+      (r) => r.status === 'fulfilled',
+    ).length;
+    const sentOrganizers = organizerResults.filter(
+      (r) => r.status === 'fulfilled',
+    ).length;
+    const failed =
+      participantResults.filter((r) => r.status === 'rejected').length +
+      organizerResults.filter((r) => r.status === 'rejected').length;
+
+    if (failed > 0) {
+      this.logger.warn(
+        `Envio de e-mails do bolão ${pool.id}: ${sentParticipants} participantes, ${sentOrganizers} organizadores, ${failed} falhas.`,
+      );
+    }
+
+    return {
+      sentParticipants,
+      sentOrganizers,
+      failed,
+    };
   }
 
   async remove(id: string) {

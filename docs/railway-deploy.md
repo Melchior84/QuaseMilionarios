@@ -37,6 +37,9 @@ O arquivo `backend/railway.json` já define:
 | `FRONTEND_URL` | `https://seu-frontend.up.railway.app` | Origem permitida no CORS (separe múltiplas URLs com vírgula) |
 | `ADMIN_EMAILS` | `seu-email@dominio.com.br` | E-mails promovidos automaticamente a ADMIN no primeiro acesso |
 | `UPLOADS_DIR` | `/app/uploads` | Caminho do Volume persistente para comprovantes e bilhetes |
+| `BREVO_API_KEY` | *(chave API Brevo)* | Recomendado no Railway (HTTPS porta 443) para envio dos e-mails de fechamento |
+| `SMTP_FROM` | `Quase Milionários <no-reply@seudominio.com.br>` | Remetente exibido nos e-mails (usado com Brevo ou SMTP) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | *(opcional)* | Alternativa SMTP tradicional caso não use `BREVO_API_KEY` |
 
 ### Volume Persistente (Recomendado)
 Para que comprovantes de pagamento e fotos/PDFs de bilhetes não se percam entre deploys:

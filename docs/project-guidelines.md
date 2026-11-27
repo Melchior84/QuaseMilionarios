@@ -90,3 +90,4 @@ Antes de concluir qualquer nova funcionalidade, correção ou ajuste de diretriz
 | 2026-11-27 | Deploy Railway | Configurados `backend/railway.json`, `frontend/railway.json`, healthcheck `/api/health`, suporte a `UPLOADS_DIR` para Volumes e guia `docs/railway-deploy.md`. |
 | 2026-11-27 | Studios Melk Auth | Alinhado `backend/prisma/auth.prisma` e `AuthService` à tabela real `contas` (`nome`, `nome_exibicao`, `senha_hash`, `ativo`, `tema`) do Studios Melk Auth. |
 | 2026-11-27 | Autenticação / Argon2id | Adicionado suporte a `argon2id` (`argon2`) no cadastro e login para compatibilidade total com as senhas da tabela `contas` do Studios Melk Auth. |
+| 2026-11-27 | E-mails de Fechamento | Adicionado `MailModule` (padrão Brevo API + Nodemailer SMTP igual ao NesInfor) enviando resumo completo para participantes confirmados e relatório detalhado para o organizador ao fechar o bolão. |

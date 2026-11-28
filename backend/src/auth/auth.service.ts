@@ -491,14 +491,21 @@ export class AuthService {
       where: { id: userId },
     });
 
-    const numericAuthId = Number(appUser.authUserId);
-    const authUser =
-      Number.isInteger(numericAuthId) && numericAuthId > 0
-        ? await this.authPrisma.authUser.findUnique({
-            where: { id: numericAuthId },
-            select: { mustChangePass: true },
-          })
-        : null;
+    const normalizedEmail = this.normalizeEmail(appUser.email);
+    let authUser = await this.authPrisma.authUser.findUnique({
+      where: { email: normalizedEmail },
+      select: { mustChangePass: true },
+    });
+
+    if (!authUser) {
+      const numericAuthId = Number(appUser.authUserId);
+      if (Number.isInteger(numericAuthId) && numericAuthId > 0) {
+        authUser = await this.authPrisma.authUser.findUnique({
+          where: { id: numericAuthId },
+          select: { mustChangePass: true },
+        });
+      }
+    }
 
     return {
       ...appUser,
@@ -511,18 +518,18 @@ export class AuthService {
       where: { id: userId },
     });
 
-    const numericAuthId = Number(appUser.authUserId);
-    let authUser =
-      Number.isInteger(numericAuthId) && numericAuthId > 0
-        ? await this.authPrisma.authUser.findUnique({
-            where: { id: numericAuthId },
-          })
-        : null;
+    const normalizedEmail = this.normalizeEmail(appUser.email);
+    let authUser = await this.authPrisma.authUser.findUnique({
+      where: { email: normalizedEmail },
+    });
 
     if (!authUser) {
-      authUser = await this.authPrisma.authUser.findUnique({
-        where: { email: appUser.email.toLowerCase() },
-      });
+      const numericAuthId = Number(appUser.authUserId);
+      if (Number.isInteger(numericAuthId) && numericAuthId > 0) {
+        authUser = await this.authPrisma.authUser.findUnique({
+          where: { id: numericAuthId },
+        });
+      }
     }
 
     if (!authUser) {

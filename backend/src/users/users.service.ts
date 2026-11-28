@@ -146,24 +146,31 @@ export class UsersService {
       );
     }
 
-    const numericAuthId = Number(user.authUserId);
-    let authUser =
-      Number.isInteger(numericAuthId) && numericAuthId > 0
-        ? await this.authPrisma.authUser.findUnique({
-            where: { id: numericAuthId },
-          })
-        : null;
+    const normalizedEmail = user.email.trim().toLowerCase();
+    let authUser = await this.authPrisma.authUser.findUnique({
+      where: { email: normalizedEmail },
+    });
 
     if (!authUser) {
-      authUser = await this.authPrisma.authUser.findUnique({
-        where: { email: user.email.toLowerCase() },
-      });
+      const numericAuthId = Number(user.authUserId);
+      if (Number.isInteger(numericAuthId) && numericAuthId > 0) {
+        authUser = await this.authPrisma.authUser.findUnique({
+          where: { id: numericAuthId },
+        });
+      }
     }
 
     if (!authUser) {
       throw new NotFoundException(
         'Conta de autenticação não encontrada para este usuário.',
       );
+    }
+
+    if (user.authUserId !== String(authUser.id)) {
+      await this.prisma.appUser.update({
+        where: { id: user.id },
+        data: { authUserId: String(authUser.id) },
+      });
     }
 
     const temporaryPassword = generateTemporaryPassword(10);

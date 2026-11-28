@@ -18,6 +18,7 @@ import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function AppRoutes() {
@@ -26,6 +27,10 @@ function AppRoutes() {
 
   if (location.pathname === '/confirmar-email') {
     return <VerifyEmailPage />;
+  }
+
+  if (location.pathname === '/redefinir-senha') {
+    return <ResetPasswordPage />;
   }
 
   if (loading) {

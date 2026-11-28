@@ -809,6 +809,34 @@ export class MailService {
       `,
     });
   }
+
+  async enviarRecuperacaoSenha(p: {
+    para: string;
+    nome: string;
+    token: string;
+  }): Promise<void> {
+    const link = `${this.frontendUrl}/redefinir-senha?token=${encodeURIComponent(p.token)}`;
+    await this.enviar({
+      para: p.para,
+      assunto: '🔐 Redefinição de senha — Quase Milionários',
+      linkDestaque: link,
+      texto:
+        `Olá ${p.nome}!\n\n` +
+        `Recebemos uma solicitação para redefinir a senha da sua conta no Quase Milionários.\n\n` +
+        `Acesse o link abaixo para criar uma nova senha (válido por 1 hora):\n${link}\n\n` +
+        `Se você não solicitou esta alteração, pode ignorar este e-mail com segurança — sua senha atual continuará a mesma.`,
+      html: `
+        <p>Olá, <strong>${escapeHtml(p.nome)}</strong>!</p>
+        <p>Recebemos uma solicitação para redefinir a senha da sua conta no <strong>Quase Milionários</strong>.</p>
+        <p style="margin:22px 0">
+          <a href="${link}" style="display:inline-block;padding:12px 22px;background:#059669;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:bold;font-size:14px">Criar nova senha</a>
+        </p>
+        <p style="font-size:12px;color:#475569">Ou copie e cole este link no navegador (válido por <strong>1 hora</strong>):</p>
+        <p style="font-size:12px;word-break:break-all;color:#0f766e">${escapeHtml(link)}</p>
+        <p style="margin-top:16px;font-size:12px;color:#64748b">Se você não solicitou a redefinição de senha, ignore este e-mail — sua senha atual não será alterada.</p>
+      `,
+    });
+  }
 }
 
 const fmtBrl = new Intl.NumberFormat('pt-BR', {

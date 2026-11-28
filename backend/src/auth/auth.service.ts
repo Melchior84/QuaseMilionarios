@@ -28,6 +28,7 @@ import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hora
 
 function hashVerificationToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -698,6 +699,140 @@ export class AuthService {
         mustChangePassword: false,
       },
       message: 'Senha atualizada com sucesso!',
+    };
+  }
+
+  async forgotPassword(rawEmail: string) {
+    const email = this.normalizeEmail(rawEmail);
+    const genericResponse = {
+      message:
+        'Se o e-mail estiver cadastrado, enviamos um link de redefinição de senha para a sua caixa de entrada (verifique também o spam).',
+    };
+
+    const authUser = await this.authPrisma.authUser.findUnique({
+      where: { email },
+    });
+
+    if (!authUser || !authUser.active) {
+      return genericResponse;
+    }
+
+    const now = new Date();
+    await this.prisma.passwordResetToken.updateMany({
+      where: {
+        email,
+        usedAt: null,
+      },
+      data: { usedAt: now },
+    });
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = hashVerificationToken(rawToken);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+
+    await this.prisma.passwordResetToken.create({
+      data: {
+        authUserId: authUser.id,
+        email,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    try {
+      await this.mailService.enviarRecuperacaoSenha({
+        para: email,
+        nome: authUser.displayName?.trim() || authUser.name,
+        token: rawToken,
+      });
+    } catch (err) {
+      this.logger.error(
+        `Falha ao enviar e-mail de recuperação de senha para ${email}`,
+        err,
+      );
+    }
+
+    return genericResponse;
+  }
+
+  async resetPassword(rawToken: string, newPassword: string) {
+    const token = rawToken.trim();
+    if (!token) {
+      throw new BadRequestException('Link de redefinição inválido.');
+    }
+
+    const tokenHash = hashVerificationToken(token);
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException(
+        'Link de redefinição inválido ou expirado. Solicite uma nova recuperação de senha.',
+      );
+    }
+
+    const authUser = await this.authPrisma.authUser.findUnique({
+      where: { id: record.authUserId },
+    });
+
+    if (!authUser || !authUser.active) {
+      throw new BadRequestException('Conta não encontrada ou desativada.');
+    }
+
+    const newHash = await argon2.hash(newPassword, {
+      type: argon2.argon2id,
+    });
+
+    const now = new Date();
+    await this.authPrisma.authUser.update({
+      where: { id: authUser.id },
+      data: {
+        passwordHash: newHash,
+        mustChangePass: false,
+        emailVerified: true,
+      },
+    });
+
+    await this.prisma.passwordResetToken.update({
+      where: { id: record.id },
+      data: { usedAt: now },
+    });
+
+    const appUser = await this.prisma.appUser.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ email: record.email }, { authUserId: String(authUser.id) }],
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        tableName: 'AppUser',
+        recordId: appUser?.id || `auth_${authUser.id}`,
+        action: AuditAction.UPDATE,
+        actorId: appUser?.id || null,
+        actorName:
+          appUser?.displayName?.trim() ||
+          appUser?.name ||
+          authUser.displayName?.trim() ||
+          authUser.name,
+        actorEmail: record.email,
+        previousData: {
+          mustChangePassword: authUser.mustChangePass,
+        },
+        newData: {
+          mustChangePassword: false,
+          passwordResetByEmailLink: true,
+        },
+        changedFields: ['passwordHash', 'mustChangePassword'],
+      },
+    });
+
+    return {
+      reset: true,
+      message:
+        'Senha redefinida com sucesso! Agora você já pode entrar com sua nova senha.',
     };
   }
 

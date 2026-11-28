@@ -46,6 +46,9 @@ export function AuthPage() {
   const [resendFeedback, setResendFeedback] = useState('');
   const [domainTrusted, setDomainTrusted] = useState<boolean | null>(null);
   const [confirmAdult, setConfirmAdult] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [forgotFeedback, setForgotFeedback] = useState('');
 
   useEffect(() => {
     if (mode !== 'register') {
@@ -162,6 +165,32 @@ export function AuthPage() {
     }
   };
 
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setForgotFeedback('');
+    setForgotSubmitting(true);
+    try {
+      const { data } = await api.post<{ message: string }>(
+        '/auth/forgot-password',
+        { email },
+      );
+      setForgotFeedback(
+        data.message ||
+          'Se o e-mail estiver cadastrado, enviamos um link de redefinição de senha.',
+      );
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Não foi possível solicitar a recuperação de senha.',
+        ),
+      );
+    } finally {
+      setForgotSubmitting(false);
+    }
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 px-4 py-12 transition-colors duration-200 dark:bg-slate-950">
       <div className="absolute left-4 top-4 z-10 sm:left-6 sm:top-6">
@@ -273,6 +302,72 @@ export function AuthPage() {
                 </button>
               </div>
             </div>
+          ) : forgotMode ? (
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Recuperar senha
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Informe o e-mail da sua conta. Enviaremos um link válido por 1
+                  hora para você criar uma nova senha.
+                </p>
+              </div>
+
+              {error && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  {error}
+                </div>
+              )}
+
+              {forgotFeedback && (
+                <div className="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="leading-relaxed">{forgotFeedback}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleForgotSubmit} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    E-mail
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="voce@dominio.com.br"
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={forgotSubmitting}
+                  className="w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 py-3 text-sm font-bold text-white shadow-lg shadow-brand-500/20 transition hover:brightness-105 disabled:opacity-60 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950"
+                >
+                  {forgotSubmitting
+                    ? 'Enviando...'
+                    : 'Enviar link de recuperação'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError('');
+                  setForgotFeedback('');
+                }}
+                className="w-full text-center text-xs font-semibold text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-400"
+              >
+                Voltar para o login
+              </button>
+            </div>
           ) : (
             <>
               <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
@@ -376,9 +471,26 @@ export function AuthPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                Senha
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                  Senha
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setError('');
+                      setForgotFeedback('');
+                      setUnverifiedLoginEmail(null);
+                      setResendFeedback('');
+                    }}
+                    className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                  >
+                    Esqueci minha senha
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                 <input

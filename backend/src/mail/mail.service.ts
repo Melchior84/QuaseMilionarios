@@ -2,6 +2,21 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
+import * as path from 'path';
+
+const BREVO_SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.pdf',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.zip',
+  '.txt',
+  '.csv',
+]);
 
 export interface EmailAttachment {
   filename: string;
@@ -204,6 +219,18 @@ export class MailService {
     );
 
     if (this.brevoApiKey) {
+      const brevoAttachments: EmailAttachment[] = [];
+      for (const att of validAttachments) {
+        const ext = path.extname(att.filename).toLowerCase();
+        if (BREVO_SUPPORTED_ATTACHMENT_EXTENSIONS.has(ext)) {
+          brevoAttachments.push(att);
+        } else {
+          this.logger.warn(
+            `Anexo "${att.filename}" ignorado no envio via Brevo API por extensão não suportada (${ext || 'sem extensão'}). O arquivo continua disponível no site.`,
+          );
+        }
+      }
+
       const payload: Record<string, unknown> = {
         sender: { name: this.senderName, email: this.senderEmail },
         to: [{ email: destinatarioFinal }],
@@ -211,8 +238,8 @@ export class MailService {
         htmlContent: htmlComRodape,
         textContent: textoFinal,
       };
-      if (validAttachments.length > 0) {
-        payload.attachment = validAttachments.map((a) => ({
+      if (brevoAttachments.length > 0) {
+        payload.attachment = brevoAttachments.map((a) => ({
           name: a.filename,
           content: a.content.toString('base64'),
         }));
@@ -233,7 +260,7 @@ export class MailService {
         throw new Error(`Falha ao enviar e-mail via Brevo (${res.status}).`);
       }
       this.logger.log(
-        `E-mail enviado via Brevo API para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}${validAttachments.length > 0 ? ` (${validAttachments.length} anexo(s))` : ''}.`,
+        `E-mail enviado via Brevo API para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}${brevoAttachments.length > 0 ? ` (${brevoAttachments.length} anexo(s))` : ''}.`,
       );
       return;
     }

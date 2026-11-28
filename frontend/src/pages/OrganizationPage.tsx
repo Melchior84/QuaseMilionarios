@@ -52,6 +52,49 @@ type OrgTab =
   | 'message'
   | 'result';
 
+async function convertWebpToJpeg(file: File): Promise<File> {
+  const isWebp =
+    file.type === 'image/webp' || file.name.toLowerCase().endsWith('.webp');
+  if (!isWebp) return file;
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Falha ao carregar imagem WEBP.'));
+      el.src = objectUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+
+    const qualities = [0.88, 0.72, 0.55];
+    let blob: Blob | null = null;
+    for (const q of qualities) {
+      blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', q),
+      );
+      if (blob && blob.size <= 500 * 1024) break;
+    }
+
+    if (!blob || blob.size > 500 * 1024) return file;
+    const newName = file.name.replace(/\.webp$/i, '') + '.jpg';
+    return new File([blob], newName, { type: 'image/jpeg' });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function OrganizationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedPoolId = searchParams.get('bolao') || '';
@@ -245,9 +288,10 @@ export function OrganizationPage() {
     setError('');
     setFeedback('');
     try {
+      const fileToUpload = await convertWebpToJpeg(ticketFile);
       const formData = new FormData();
-      formData.append('title', ticketTitle.trim() || ticketFile.name);
-      formData.append('file', ticketFile);
+      formData.append('title', ticketTitle.trim() || fileToUpload.name);
+      formData.append('file', fileToUpload);
       await api.post(`/pools/${pool.id}/tickets`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });

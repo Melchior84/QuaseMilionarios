@@ -12,6 +12,7 @@ import { AppUser } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AuthService } from './auth.service';
+import { CloseAccountDto } from './dto/close-account.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -84,5 +85,16 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.authService.updateProfile(user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @HttpCode(200)
+  @Post('close-account')
+  closeAccount(
+    @CurrentUser() user: AppUser,
+    @Body() dto: CloseAccountDto,
+  ) {
+    return this.authService.closeAccount(user.id, dto.confirmation);
   }
 }

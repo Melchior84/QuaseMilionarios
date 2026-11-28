@@ -66,6 +66,12 @@ export class PoolsController {
     return this.poolsService.sendClosingEmails(id);
   }
 
+  @Post(':id/validate-participants')
+  @Roles(UserRole.ADMIN)
+  validateParticipants(@Param('id') id: string) {
+    return this.poolsService.validateParticipants(id);
+  }
+
   @Patch(':id/result')
   @Roles(UserRole.ADMIN)
   recordResult(@Param('id') id: string, @Body() dto: RecordResultDto) {

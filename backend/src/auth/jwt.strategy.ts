@@ -31,8 +31,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('Sessão inválida ou expirada.');
+    if (!user || user.deletedAt) {
+      throw new UnauthorizedException('Sessão inválida ou conta encerrada.');
     }
 
     return user;

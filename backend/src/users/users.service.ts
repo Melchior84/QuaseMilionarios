@@ -12,7 +12,10 @@ export class UsersService {
 
   findAll(status?: ApprovalStatus) {
     return this.prisma.appUser.findMany({
-      where: status ? { approvalStatus: status } : undefined,
+      where: {
+        deletedAt: null,
+        ...(status ? { approvalStatus: status } : {}),
+      },
       orderBy: [{ approvalStatus: 'asc' }, { createdAt: 'desc' }],
     });
   }

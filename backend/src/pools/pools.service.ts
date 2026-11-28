@@ -33,6 +33,7 @@ export function computeEffectivePoolStatus(
     joinDeadlineAt: Date;
     drawAt: Date;
     drawnNumbers?: string | null;
+    participantsValidatedAt?: Date | null;
   },
   now: Date = new Date(),
 ): EffectivePoolStatus {
@@ -44,6 +45,9 @@ export function computeEffectivePoolStatus(
   }
   if (now > pool.drawAt) {
     return 'AWAITING_RESULT';
+  }
+  if (pool.participantsValidatedAt) {
+    return 'AWAITING_DRAW';
   }
   const validationDeadline = getPaymentConfirmationDeadline(pool.joinDeadlineAt);
   if (now > validationDeadline) {
@@ -143,6 +147,7 @@ export class PoolsService {
         hasServiceFee: true,
         serviceFee: true,
         drawnNumbers: true,
+        participantsValidatedAt: true,
         status: true,
         participations: {
           where: { paymentStatus: PaymentStatus.CONFIRMED },
@@ -398,7 +403,8 @@ export class PoolsService {
     );
     const effectiveStatus = computeEffectivePoolStatus(pool, now);
     const isJoinOpen = effectiveStatus === 'OPEN';
-    const isPaymentConfirmationOpen = now <= paymentConfirmationDeadlineAt;
+    const isPaymentConfirmationOpen =
+      now <= paymentConfirmationDeadlineAt && !pool.participantsValidatedAt;
 
     const lotteryTypeRecord = await this.prisma.lotteryGameType.findUnique({
       where: { name: pool.lotteryType },
@@ -607,18 +613,57 @@ export class PoolsService {
       },
     });
 
-    if (
-      existing.status !== PoolStatus.CLOSED &&
-      dto.status === PoolStatus.CLOSED
-    ) {
-      this.sendClosingEmails(id).catch((err) => {
-        this.logger.error(
-          `Erro ao enviar e-mails de fechamento do bolão ${id}: ${err?.message || err}`,
-        );
-      });
+    return updated;
+  }
+
+  async validateParticipants(poolId: string) {
+    const existing = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Bolão não encontrado.');
     }
 
-    return updated;
+    if (
+      existing.status === PoolStatus.CANCELLED ||
+      existing.status === PoolStatus.FINISHED
+    ) {
+      throw new BadRequestException(
+        'Não é possível validar participantes de um bolão finalizado ou cancelado.',
+      );
+    }
+
+    const now = new Date();
+    if (
+      existing.status === PoolStatus.OPEN &&
+      now <= existing.joinDeadlineAt
+    ) {
+      throw new BadRequestException(
+        'Feche o bolão para novas participações antes de validar os participantes.',
+      );
+    }
+
+    // Expira quaisquer pagamentos que ainda tenham ficado pendentes no momento da validação antecipada
+    await this.prisma.poolParticipation.updateMany({
+      where: {
+        poolId,
+        paymentStatus: PaymentStatus.PENDING,
+      },
+      data: {
+        paymentStatus: PaymentStatus.EXPIRED,
+      },
+    });
+
+    return this.prisma.pool.update({
+      where: { id: poolId },
+      data: {
+        status:
+          existing.status === PoolStatus.OPEN
+            ? PoolStatus.CLOSED
+            : existing.status,
+        participantsValidatedAt: now,
+      },
+    });
   }
 
   async sendClosingEmails(poolId: string) {

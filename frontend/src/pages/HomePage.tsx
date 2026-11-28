@@ -21,6 +21,7 @@ import { api } from '../services/api';
 import { EffectivePoolStatus } from '../types';
 import {
   EFFECTIVE_POOL_STATUS_META,
+  formatCompactCurrency,
   formatCurrency,
   formatDateTime,
 } from '../utils/format';
@@ -164,15 +165,18 @@ export function HomePage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+              <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Trophy className="h-4 w-4 text-amber-500 dark:text-gold-400" />
+                  <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
                   Prêmios em Disputa
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-amber-600 dark:text-gold-300">
+                <p
+                  title={formatCurrency(stats?.totalPrizeInPlay ?? 0)}
+                  className="mt-2 break-words font-display text-xl font-extrabold leading-tight text-amber-600 dark:text-gold-300 sm:text-2xl"
+                >
                   {loading
                     ? '—'
-                    : formatCurrency(stats?.totalPrizeInPlay ?? 0)}
+                    : formatCompactCurrency(stats?.totalPrizeInPlay ?? 0)}
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Soma estimada dos bolões ativos
@@ -256,19 +260,22 @@ export function HomePage() {
                       </h3>
 
                       <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Prêmio estimado
                           </p>
-                          <p className="mt-1 font-display text-lg font-extrabold text-amber-600 dark:text-gold-300">
-                            {formatCurrency(pool.prizeAmount)}
+                          <p
+                            title={formatCurrency(pool.prizeAmount)}
+                            className="mt-1 break-words font-display text-base font-extrabold text-amber-600 dark:text-gold-300 sm:text-lg"
+                          >
+                            {formatCompactCurrency(pool.prizeAmount)}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Valor da cota
                           </p>
-                          <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                          <p className="mt-1 break-words font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
                             {formatCurrency(pool.effectiveQuotaPrice)}
                           </p>
                         </div>

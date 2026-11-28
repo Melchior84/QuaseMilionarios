@@ -549,4 +549,66 @@ export class AuthService {
 
     return updated;
   }
+
+  async closeAccount(userId: string, confirmation: string) {
+    if (confirmation.trim().toUpperCase() !== 'ENCERRAR') {
+      throw new BadRequestException(
+        'Para confirmar, digite exatamente a palavra ENCERRAR.',
+      );
+    }
+
+    const user = await this.prisma.appUser.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || user.deletedAt) {
+      throw new BadRequestException('Esta conta já foi encerrada.');
+    }
+
+    if (user.role === UserRole.ADMIN) {
+      const otherAdminsCount = await this.prisma.appUser.count({
+        where: {
+          role: UserRole.ADMIN,
+          deletedAt: null,
+          id: { not: user.id },
+        },
+      });
+      if (otherAdminsCount === 0) {
+        throw new BadRequestException(
+          'Você é o único administrador ativo do sistema. Promova outro administrador antes de encerrar sua conta.',
+        );
+      }
+    }
+
+    const closedAt = new Date();
+
+    // Anonimização definitiva em app_users (registrada automaticamente em audit_logs).
+    // O histórico em pool_participations permanece intacto e a conta compartilhada em `contas` não é removida.
+    await this.prisma.appUser.update({
+      where: { id: user.id },
+      data: {
+        authUserId: `deleted_${user.id}`,
+        name: 'Usuário removido',
+        displayName: null,
+        email: `anonimo_${user.id}@removido.local`,
+        cpf: null,
+        whatsappPhone: null,
+        receiveEmails: false,
+        role: UserRole.USER,
+        isAuditor: false,
+        approvalStatus: ApprovalStatus.REJECTED,
+        deletedAt: closedAt,
+      },
+    });
+
+    await this.prisma.emailVerificationToken.deleteMany({
+      where: { appUserId: user.id },
+    });
+
+    return {
+      closed: true,
+      message:
+        'Seu vínculo com o Quase Milionários foi encerrado e seus dados pessoais foram removidos definitivamente.',
+    };
+  }
 }

@@ -265,11 +265,11 @@ export function OrganizationPage() {
     }
   };
 
-  const handleClosePoolAndEmail = async () => {
+  const handleClosePool = async () => {
     if (!pool) return;
     if (
       !window.confirm(
-        'Deseja fechar este bolão agora e enviar o e-mail de resumo para os participantes confirmados e para o organizador?',
+        'Deseja fechar este bolão para novas participações? Depois de cadastrar todos os jogos, você poderá clicar em "Enviar E-mail de Resumo".',
       )
     ) {
       return;
@@ -280,11 +280,43 @@ export function OrganizationPage() {
     try {
       await api.patch(`/pools/${pool.id}`, { status: 'CLOSED' });
       setFeedback(
-        'Bolão fechado! Os e-mails de resumo estão sendo enviados para os participantes confirmados e para o organizador.',
+        'Bolão fechado para novas participações! Quando todos os jogos estiverem cadastrados, clique em "Enviar E-mail de Resumo" para notificar os participantes e o organizador.',
       );
       await refreshSelected();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao fechar o bolão.'));
+    } finally {
+      setEmailActionLoading(false);
+    }
+  };
+
+  const handleValidateParticipants = async () => {
+    if (!pool) return;
+    const pendingCount = pool.stats.pendingPaymentsCount || 0;
+    const confirmMsg =
+      pendingCount > 0
+        ? `Ainda existem ${pendingCount} pagamento(s) pendente(s) que serão marcados como expirados. Deseja validar os participantes antecipadamente e avançar o bolão para "Aguardando Sorteio"?`
+        : 'Todos os pagamentos estão conferidos! Deseja validar os participantes antecipadamente e avançar o bolão para "Aguardando Sorteio"?';
+
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+    setEmailActionLoading(true);
+    setFeedback('');
+    setError('');
+    try {
+      await api.post(`/pools/${pool.id}/validate-participants`);
+      setFeedback(
+        'Participantes validados com sucesso! O bolão agora está com status "Aguardando Sorteio".',
+      );
+      await refreshSelected();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Erro ao validar participantes antecipadamente.',
+        ),
+      );
     } finally {
       setEmailActionLoading(false);
     }
@@ -659,14 +691,12 @@ export function OrganizationPage() {
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                   {pool.status === 'OPEN' ? (
                     <button
-                      onClick={handleClosePoolAndEmail}
+                      onClick={handleClosePool}
                       disabled={emailActionLoading}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
                     >
                       <Lock className="h-3.5 w-3.5" />
-                      {emailActionLoading
-                        ? 'Fechando...'
-                        : 'Fechar Bolão e Enviar E-mails'}
+                      {emailActionLoading ? 'Fechando...' : 'Fechar Bolão'}
                     </button>
                   ) : (
                     (pool.status === 'CLOSED' || pool.status === 'FINISHED') && (
@@ -678,9 +708,19 @@ export function OrganizationPage() {
                         <Mail className="h-3.5 w-3.5" />
                         {emailActionLoading
                           ? 'Enviando...'
-                          : 'Reenviar E-mail de Resumo'}
+                          : 'Enviar E-mail de Resumo'}
                       </button>
                     )
+                  )}
+                  {pool.effectiveStatus === 'VALIDATING_PARTICIPANTS' && (
+                    <button
+                      onClick={handleValidateParticipants}
+                      disabled={emailActionLoading}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Validar Participantes
+                    </button>
                   )}
                   <button
                     onClick={() => setShowEditModal(true)}

@@ -7,6 +7,27 @@ export function formatCurrency(value: number): string {
   }).format(Number(value) || 0);
 }
 
+export function formatCompactCurrency(value: number): string {
+  const num = Number(value) || 0;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  const fmt = (n: number) =>
+    new Intl.NumberFormat('pt-BR', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(n);
+
+  if (abs >= 1_000_000_000) {
+    const billions = abs / 1_000_000_000;
+    return `${sign}R$ ${fmt(billions)} ${billions === 1 ? 'bilhão' : 'bilhões'}`;
+  }
+  if (abs >= 1_000_000) {
+    const millions = abs / 1_000_000;
+    return `${sign}R$ ${fmt(millions)} ${millions === 1 ? 'milhão' : 'milhões'}`;
+  }
+  return formatCurrency(num);
+}
+
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

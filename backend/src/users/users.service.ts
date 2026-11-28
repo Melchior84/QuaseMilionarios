@@ -178,14 +178,24 @@ export class UsersService {
       type: argon2.argon2id,
     });
 
-    await this.authPrisma.authUser.update({
+    const updatedAuth = await this.authPrisma.authUser.update({
       where: { id: authUser.id },
       data: {
         passwordHash,
         mustChangePass: true,
         emailVerified: true,
       },
+      select: { id: true, email: true, passwordHash: true, mustChangePass: true },
     });
+
+    const verifiedImmediately = await argon2
+      .verify(updatedAuth.passwordHash, temporaryPassword)
+      .catch(() => false);
+    if (!verifiedImmediately) {
+      throw new BadRequestException(
+        'Falha ao validar a gravação da senha provisória no banco de autenticação (possível truncamento da coluna senha_hash).',
+      );
+    }
 
     await this.prisma.auditLog.create({
       data: {

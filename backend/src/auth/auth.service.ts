@@ -279,6 +279,7 @@ export class AuthService {
     });
 
     if (!authUser) {
+      this.logger.warn(`Login falhou: conta não encontrada para ${email}.`);
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 
@@ -290,15 +291,27 @@ export class AuthService {
     if (authUser.passwordHash.startsWith('$argon2')) {
       isPasswordValid = await argon2
         .verify(authUser.passwordHash, dto.password)
-        .catch(() => false);
+        .catch((err) => {
+          this.logger.error(
+            `Erro em argon2.verify para ${email} (hashLen=${authUser.passwordHash.length}): ${err instanceof Error ? err.message : String(err)}`,
+          );
+          return false;
+        });
     } else if (authUser.passwordHash.startsWith('$2')) {
       isPasswordValid = await bcrypt.compare(
         dto.password,
         authUser.passwordHash,
       );
+    } else {
+      this.logger.warn(
+        `Login falhou para ${email}: formato de passwordHash desconhecido (len=${authUser.passwordHash.length}).`,
+      );
     }
 
     if (!isPasswordValid) {
+      this.logger.warn(
+        `Login falhou (senha incorreta) para ${email} (authId=${authUser.id}, hashPrefix=${authUser.passwordHash.slice(0, 7)}, hashLen=${authUser.passwordHash.length}, mustChangePass=${authUser.mustChangePass}).`,
+      );
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 

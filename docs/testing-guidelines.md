@@ -83,6 +83,7 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Restrição +18: faixa e selos **18+** visíveis na Home, Login e rodapé; no cadastro (`POST /api/auth/register`), e-mails fora de `trusted_domains` exigem `confirmAdult = true` (retornando `400 Bad Request` caso omitido) e gravam `isAdultConfirmed` + `adultConfirmedAt` em `app_users` e `audit_logs`.
 - [ ] Recado de Fechamento do Organizador: ao clicar em **Fechar Bolão** em `/organizacao`, abre modal com campo opcional de recado (`closingNotes`); também pode ser editado na aba **Recado Organizador**, aparece em destaque na página do bolão (`/boloes/:id`) e é enviado nos e-mails de resumo (`POST /api/pools/:id/send-closing-emails`).
 - [ ] Bilhetes no Bolão e Anexos no E-mail: ao anexar bilhetes em `/organizacao`, eles passam a aparecer para todos os participantes no card **Bilhetes Registrados** em `/boloes/:id` (com imagem/PDF autenticados via JWT) e são enviados como anexos reais no **E-mail de Resumo** (Brevo API `attachment` em base64 e SMTP Nodemailer `attachments`).
+- [ ] Reset de Senha pelo Admin: `POST /api/users/:id/reset-password` (somente `ADMIN`, bloqueado para a própria conta) gera senha provisória, marca `deve_trocar_senha = true` em `contas` e registra em `audit_logs`; no próximo login, o usuário fica retido em `ForceChangePasswordPage` até concluir `POST /api/auth/change-password` com senha diferente da provisória.
 
 ---
 

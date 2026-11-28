@@ -2,8 +2,10 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -51,5 +53,11 @@ export class UsersController {
     @Body('isAuditor') isAuditor: boolean,
   ) {
     return this.usersService.updateAuditor(id, isAuditor);
+  }
+
+  @HttpCode(200)
+  @Post(':id/reset-password')
+  resetPassword(@Param('id') id: string, @CurrentUser() admin: AppUser) {
+    return this.usersService.resetPassword(id, admin);
   }
 }

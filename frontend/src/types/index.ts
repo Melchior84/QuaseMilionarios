@@ -25,6 +25,7 @@ export interface AppUser {
   approvalStatus: ApprovalStatus;
   themePreference?: ThemePreference;
   receiveEmails?: boolean;
+  mustChangePassword?: boolean;
   approvedAt?: string | null;
   createdAt: string;
 }

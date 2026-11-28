@@ -11,6 +11,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
+import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { HomePage } from './pages/HomePage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
@@ -51,6 +52,10 @@ function AppRoutes() {
         />
       </Routes>
     );
+  }
+
+  if (user.mustChangePassword) {
+    return <ForceChangePasswordPage />;
   }
 
   if (user.approvalStatus !== 'APPROVED') {

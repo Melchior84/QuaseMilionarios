@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { ApprovalStatus, AppUser, ThemePreference, UserRole } from '@prisma/client';
+import {
+  ApprovalStatus,
+  AppUser,
+  AuditAction,
+  ThemePreference,
+  UserRole,
+} from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
@@ -16,6 +22,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { MailService } from '../mail/mail.service';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -309,7 +316,10 @@ export class AuthService {
 
     return {
       accessToken,
-      user: appUser,
+      user: {
+        ...appUser,
+        mustChangePassword: Boolean(authUser.mustChangePass),
+      },
     };
   }
 
@@ -360,7 +370,10 @@ export class AuthService {
     return {
       verified: true,
       accessToken,
-      user: appUser,
+      user: {
+        ...appUser,
+        mustChangePassword: Boolean(updatedAuthUser.mustChangePass),
+      },
       message: 'E-mail confirmado com sucesso!',
     };
   }
@@ -466,14 +479,120 @@ export class AuthService {
 
     return {
       accessToken,
-      user: appUser,
+      user: {
+        ...appUser,
+        mustChangePassword: Boolean(authUser.mustChangePass),
+      },
     };
   }
 
   async me(userId: string) {
-    return this.prisma.appUser.findUniqueOrThrow({
+    const appUser = await this.prisma.appUser.findUniqueOrThrow({
       where: { id: userId },
     });
+
+    const numericAuthId = Number(appUser.authUserId);
+    const authUser =
+      Number.isInteger(numericAuthId) && numericAuthId > 0
+        ? await this.authPrisma.authUser.findUnique({
+            where: { id: numericAuthId },
+            select: { mustChangePass: true },
+          })
+        : null;
+
+    return {
+      ...appUser,
+      mustChangePassword: Boolean(authUser?.mustChangePass),
+    };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const appUser = await this.prisma.appUser.findUniqueOrThrow({
+      where: { id: userId },
+    });
+
+    const numericAuthId = Number(appUser.authUserId);
+    let authUser =
+      Number.isInteger(numericAuthId) && numericAuthId > 0
+        ? await this.authPrisma.authUser.findUnique({
+            where: { id: numericAuthId },
+          })
+        : null;
+
+    if (!authUser) {
+      authUser = await this.authPrisma.authUser.findUnique({
+        where: { email: appUser.email.toLowerCase() },
+      });
+    }
+
+    if (!authUser) {
+      throw new BadRequestException(
+        'Conta de autenticação não encontrada para atualização de senha.',
+      );
+    }
+
+    let isCurrentValid = false;
+    if (authUser.passwordHash.startsWith('$argon2')) {
+      isCurrentValid = await argon2
+        .verify(authUser.passwordHash, dto.currentPassword)
+        .catch(() => false);
+    } else if (authUser.passwordHash.startsWith('$2')) {
+      isCurrentValid = await bcrypt.compare(
+        dto.currentPassword,
+        authUser.passwordHash,
+      );
+    }
+
+    if (!isCurrentValid) {
+      throw new BadRequestException(
+        'A senha atual (ou provisória) informada está incorreta.',
+      );
+    }
+
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException(
+        'A nova senha deve ser diferente da senha atual/provisória.',
+      );
+    }
+
+    const newHash = await argon2.hash(dto.newPassword, {
+      type: argon2.argon2id,
+    });
+
+    await this.authPrisma.authUser.update({
+      where: { id: authUser.id },
+      data: {
+        passwordHash: newHash,
+        mustChangePass: false,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        tableName: 'AppUser',
+        recordId: appUser.id,
+        action: AuditAction.UPDATE,
+        actorId: appUser.id,
+        actorName: appUser.displayName?.trim() || appUser.name,
+        actorEmail: appUser.email,
+        previousData: {
+          mustChangePassword: authUser.mustChangePass,
+        },
+        newData: {
+          mustChangePassword: false,
+          passwordChangedByUser: true,
+        },
+        changedFields: ['passwordHash', 'mustChangePassword'],
+      },
+    });
+
+    return {
+      user: {
+        ...appUser,
+        mustChangePassword: false,
+      },
+      message: 'Senha atualizada com sucesso!',
+    };
   }
 
   async updateThemePreference(userId: string, themePreference: ThemePreference) {

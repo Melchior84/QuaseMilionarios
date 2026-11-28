@@ -1,18 +1,31 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
+import { HomePage } from './pages/HomePage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (location.pathname === '/confirmar-email') {
+    return <VerifyEmailPage />;
+  }
 
   if (loading) {
     return (
@@ -23,7 +36,21 @@ function AppRoutes() {
   }
 
   if (!user) {
-    return <AuthPage />;
+    return (
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<AuthPage />} />
+        <Route
+          path="*"
+          element={
+            <Navigate
+              to={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}
+              replace
+            />
+          }
+        />
+      </Routes>
+    );
   }
 
   if (user.approvalStatus !== 'APPROVED') {

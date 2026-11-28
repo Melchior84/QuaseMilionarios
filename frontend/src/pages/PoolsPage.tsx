@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Bookmark,
   Calendar,
+  CheckCircle2,
   ChevronRight,
   Clock,
   FileText,
@@ -176,6 +177,12 @@ export function PoolsPage() {
               (p) => p.paymentStatus === 'PENDING',
             ).length;
 
+            const isParticipating = myConfirmedQuotas > 0;
+            const isFinished = pool.effectiveStatus === 'FINISHED';
+            const participationRibbonLabel = isFinished
+              ? 'Participou'
+              : 'Participando';
+
             return (
               <Link
                 key={pool.id}
@@ -183,27 +190,58 @@ export function PoolsPage() {
                 className={`group relative flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-sm transition-all hover:border-brand-400 hover:shadow-md dark:bg-slate-900/75 dark:shadow-none dark:hover:border-brand-500/40 dark:hover:bg-slate-900 ${
                   isOrganizer
                     ? 'border-amber-300/80 dark:border-gold-500/35'
-                    : 'border-slate-200 dark:border-slate-800/90'
+                    : isParticipating
+                      ? 'border-brand-300/80 dark:border-brand-500/35'
+                      : 'border-slate-200 dark:border-slate-800/90'
                 }`}
               >
-                {isOrganizer && (
-                  <div
-                    title="Você é o organizador deste bolão"
-                    style={{
-                      clipPath:
-                        'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
-                    }}
-                    className="absolute -top-px right-5 z-10 flex items-center gap-1 bg-gradient-to-b from-amber-400 to-amber-500 px-2.5 pb-3 pt-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-md shadow-amber-500/25 dark:from-gold-400 dark:to-gold-600"
-                  >
-                    <Bookmark className="h-3 w-3 fill-slate-950 stroke-[2.2]" />
-                    <span>Organizador</span>
+                {(isOrganizer || isParticipating) && (
+                  <div className="absolute -top-px right-5 z-10 flex items-start gap-1.5">
+                    {isParticipating && (
+                      <div
+                        title={
+                          isFinished
+                            ? `Você participou com ${myConfirmedQuotas} ${myConfirmedQuotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}`
+                            : `Você está participando com ${myConfirmedQuotas} ${myConfirmedQuotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}`
+                        }
+                        style={{
+                          clipPath:
+                            'polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%)',
+                        }}
+                        className="flex items-center gap-0 bg-gradient-to-b from-brand-500 to-brand-600 px-2 pb-2.5 pt-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-md shadow-brand-600/25 transition-all duration-300 group-hover:gap-1 group-hover:px-2.5 group-hover:pb-4 group-hover:pt-2.5 dark:from-brand-400 dark:to-brand-600 dark:text-slate-950"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" />
+                        <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-[110px] group-hover:opacity-100">
+                          {participationRibbonLabel}
+                        </span>
+                      </div>
+                    )}
+                    {isOrganizer && (
+                      <div
+                        title="Você é o organizador deste bolão"
+                        style={{
+                          clipPath:
+                            'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
+                        }}
+                        className="flex items-center gap-1 bg-gradient-to-b from-amber-400 to-amber-500 px-2.5 pb-3 pt-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-md shadow-amber-500/25 dark:from-gold-400 dark:to-gold-600"
+                      >
+                        <Bookmark className="h-3 w-3 fill-slate-950 stroke-[2.2]" />
+                        <span>Organizador</span>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <div>
                   <div
                     className={`mb-3 flex flex-wrap items-center justify-between gap-2 ${
-                      isOrganizer ? 'pr-28' : ''
+                      isOrganizer && isParticipating
+                        ? 'pr-40'
+                        : isOrganizer
+                          ? 'pr-28'
+                          : isParticipating
+                            ? 'pr-12'
+                            : ''
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -242,8 +280,18 @@ export function PoolsPage() {
                         Valor da cota
                       </p>
                       <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                        {formatCurrency(pool.quotaPrice)}
+                        {formatCurrency(
+                          pool.effectiveQuotaPrice ?? pool.quotaPrice,
+                        )}
                       </p>
+                      {pool.hasServiceFee &&
+                        pool.showServiceFeeToParticipants &&
+                        (pool.serviceFee || 0) > 0 && (
+                          <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                            Cota {formatCurrency(pool.quotaPrice)} + Taxa{' '}
+                            {formatCurrency(pool.serviceFee || 0)}
+                          </p>
+                        )}
                     </div>
                   </div>
 

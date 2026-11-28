@@ -1,34 +1,80 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Clover, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import axios from 'axios';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clover,
+  Lock,
+  Mail,
+  MailCheck,
+  RefreshCw,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { GoogleButton } from '../components/GoogleButton';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
 import { extractErrorMessage } from '../services/api';
 
 export function AuthPage() {
-  const { login, register } = useAuth();
+  const { login, register, resendVerification } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTarget = searchParams.get('redirect');
+  const safeRedirect =
+    redirectTarget &&
+    redirectTarget.startsWith('/') &&
+    !redirectTarget.startsWith('//')
+      ? redirectTarget
+      : '/';
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<
+    string | null
+  >(null);
+  const [pendingRequiresAdminApproval, setPendingRequiresAdminApproval] =
+    useState(false);
+  const [unverifiedLoginEmail, setUnverifiedLoginEmail] = useState<
+    string | null
+  >(null);
+  const [resending, setResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setResendFeedback('');
+    setUnverifiedLoginEmail(null);
     setSubmitting(true);
 
     try {
       if (mode === 'login') {
         await login(email, password);
+        navigate(safeRedirect, { replace: true });
       } else {
-        await register(name, email, password);
+        const res = await register(name, email, password);
+        if (res.requiresEmailVerification) {
+          setPendingVerificationEmail(res.email);
+          setPendingRequiresAdminApproval(Boolean(res.requiresAdminApproval));
+          setPassword('');
+        } else {
+          navigate(safeRedirect, { replace: true });
+        }
       }
-      navigate('/', { replace: true });
     } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const payload = err.response?.data as
+          | { code?: string; email?: string }
+          | undefined;
+        if (payload?.code === 'EMAIL_NOT_VERIFIED') {
+          setUnverifiedLoginEmail(payload.email || email.trim().toLowerCase());
+        }
+      }
       setError(
         extractErrorMessage(
           err,
@@ -42,8 +88,35 @@ export function AuthPage() {
     }
   };
 
+  const handleResend = async (targetEmail: string) => {
+    setResending(true);
+    setResendFeedback('');
+    try {
+      const res = await resendVerification(targetEmail);
+      setResendFeedback(res.message);
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Não foi possível reenviar o e-mail de confirmação.',
+        ),
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 px-4 py-12 transition-colors duration-200 dark:bg-slate-950">
+      <div className="absolute left-4 top-4 z-10 sm:left-6 sm:top-6">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm backdrop-blur transition hover:text-slate-950 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Início</span>
+        </Link>
+      </div>
       <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
@@ -69,42 +142,139 @@ export function AuthPage() {
         </div>
 
         <div className="rounded-3xl border border-slate-200/90 bg-white/90 p-6 shadow-xl shadow-slate-900/5 backdrop-blur dark:border-slate-800/90 dark:bg-slate-900/80 dark:shadow-2xl sm:p-8">
-          <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
-              className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
-                mode === 'login'
-                  ? 'bg-brand-600 text-white shadow dark:bg-brand-500 dark:text-slate-950'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
-              className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
-                mode === 'register'
-                  ? 'bg-brand-600 text-white shadow dark:bg-brand-500 dark:text-slate-950'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              Criar Conta
-            </button>
-          </div>
+          {pendingVerificationEmail ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+                <MailCheck className="h-6 w-6" />
+              </div>
+              <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                Confirme seu e-mail
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Enviamos um link de confirmação para{' '}
+                <strong className="text-slate-900 dark:text-white">
+                  {pendingVerificationEmail}
+                </strong>
+                . Abra sua caixa de entrada (ou spam) e clique no link para
+                ativar sua conta.
+              </p>
 
-          {error && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-              {error}
+              {pendingRequiresAdminApproval && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-left text-xs text-amber-900 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-amber-200">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-gold-400" />
+                  <p>
+                    Como este e-mail está fora dos domínios autorizados, após a
+                    confirmação do e-mail o seu acesso também aguardará a
+                    aprovação de um administrador.
+                  </p>
+                </div>
+              )}
+
+              {resendFeedback && (
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{resendFeedback}</span>
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={() => handleResend(pendingVerificationEmail)}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand-300 bg-brand-50 py-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+                  />
+                  {resending
+                    ? 'Reenviando...'
+                    : 'Reenviar e-mail de confirmação'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingVerificationEmail(null);
+                    setMode('login');
+                    setError('');
+                    setResendFeedback('');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Voltar para o login
+                </button>
+              </div>
             </div>
-          )}
+          ) : (
+            <>
+              <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setUnverifiedLoginEmail(null);
+                    setResendFeedback('');
+                  }}
+                  className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                    mode === 'login'
+                      ? 'bg-brand-600 text-white shadow dark:bg-brand-500 dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  Entrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError('');
+                    setUnverifiedLoginEmail(null);
+                    setResendFeedback('');
+                  }}
+                  className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                    mode === 'register'
+                      ? 'bg-brand-600 text-white shadow dark:bg-brand-500 dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  Criar Conta
+                </button>
+              </div>
+
+              {error && (
+                <div className="mb-4 space-y-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  <p>{error}</p>
+                  {unverifiedLoginEmail && (
+                    <button
+                      type="button"
+                      disabled={resending}
+                      onClick={() => handleResend(unverifiedLoginEmail)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+                      />
+                      {resending
+                        ? 'Reenviando...'
+                        : 'Reenviar e-mail de confirmação'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {resendFeedback && (
+                <div className="mb-4 flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{resendFeedback}</span>
+                </div>
+              )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
@@ -176,17 +346,11 @@ export function AuthPage() {
 
           <GoogleButton
             text={mode === 'register' ? 'signup_with' : 'signin_with'}
-            onSuccess={() => navigate('/', { replace: true })}
+            onSuccess={() => navigate(safeRedirect, { replace: true })}
             onError={(msg) => setError(msg)}
           />
-
-          <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-400">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
-            <p>
-              E-mails fora dos domínios de confiança aguardam aprovação de um
-              administrador para liberar o acesso aos bolões.
-            </p>
-          </div>
+            </>
+          )}
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">

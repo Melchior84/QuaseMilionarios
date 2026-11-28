@@ -23,6 +23,14 @@ function buildFormalInvite(pool: PoolDetail, poolUrl: string): string {
   const quotaRule = pool.allowMultipleQuotas
     ? 'Múltiplas cotas permitidas por participante'
     : 'Cota única (1 cota por participante)';
+  const showTransparentFee = Boolean(
+    pool.hasServiceFee &&
+      pool.showServiceFeeToParticipants &&
+      (pool.serviceFee || 0) > 0,
+  );
+  const feeBreakdown = showTransparentFee
+    ? ` — inclui taxa de serviço de ${formatCurrency(pool.serviceFee || 0)} (Cota ${formatCurrency(pool.quotaPrice)} + Taxa ${formatCurrency(pool.serviceFee || 0)})`
+    : '';
 
   const lines: string[] = [
     `🍀 *CONVITE PARA BOLÃO — ${pool.name.toUpperCase()}*`,
@@ -32,7 +40,7 @@ function buildFormalInvite(pool: PoolDetail, poolUrl: string): string {
     `📌 *INFORMAÇÕES DO BOLÃO*`,
     `• *Modalidade / Concurso:* ${pool.lotteryType} — ${pool.drawReference}`,
     `• *Prêmio estimado:* ${formatCurrency(pool.prizeAmount)}`,
-    `• *Valor da cota:* ${formatCurrency(pool.quotaPrice)} (${quotaRule})`,
+    `• *Valor da cota:* ${formatCurrency(pool.effectiveQuotaPrice ?? pool.quotaPrice)} (${quotaRule}${feeBreakdown})`,
     `• *Data do sorteio:* ${formatDateTime(pool.drawAt)}`,
     `• *Prazo limite para ingresso:* ${formatDateTime(pool.joinDeadlineAt)}`,
     `• *Confirmação do pagamento PIX:* até ${formatDateTime(pool.paymentConfirmationDeadlineAt)} (1h após o encerramento das inscrições)`,
@@ -90,6 +98,14 @@ function buildFunnyInvite(
   const quotaRule = pool.allowMultipleQuotas
     ? 'Pode pegar mais de uma cota (aumenta a fé e a fatia do bolo!)'
     : 'Cota única por pessoa (todo mundo igual na fila do jatinho)';
+  const showTransparentFee = Boolean(
+    pool.hasServiceFee &&
+      pool.showServiceFeeToParticipants &&
+      (pool.serviceFee || 0) > 0,
+  );
+  const feeBreakdown = showTransparentFee
+    ? ` *(Cota ${formatCurrency(pool.quotaPrice)} + Taxa de serviço ${formatCurrency(pool.serviceFee || 0)})*`
+    : '';
 
   const lines: string[] = [
     intro,
@@ -97,7 +113,7 @@ function buildFunnyInvite(
     `🎯 *${pool.name}*`,
     `🎲 *Jogo:* ${pool.lotteryType} — ${pool.drawReference}`,
     `🏆 *Prêmio estimado:* ${formatCurrency(pool.prizeAmount)} *(dá pra pagar todos os boletos e ainda sobra troco!)*`,
-    `💰 *Valor da cota:* ${formatCurrency(pool.quotaPrice)} — ${quotaRule}`,
+    `💰 *Valor da cota:* ${formatCurrency(pool.effectiveQuotaPrice ?? pool.quotaPrice)}${feeBreakdown} — ${quotaRule}`,
     `🗓️ *Sorteio:* ${formatDateTime(pool.drawAt)}`,
     `⏰ *Inscrições abertas até:* ${formatDateTime(pool.joinDeadlineAt)}`,
     `⚡ *Confirmação do PIX:* até ${formatDateTime(pool.paymentConfirmationDeadlineAt)} *(passou disso, ficou só na torcida!)*`,

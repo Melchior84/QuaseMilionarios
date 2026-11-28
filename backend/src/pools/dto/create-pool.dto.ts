@@ -46,6 +46,22 @@ export class CreatePoolDto {
   @Min(0.01, { message: 'O valor da cota deve ser maior que zero.' })
   quotaPrice: number;
 
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  hasServiceFee?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Informe um valor numérico válido para a taxa de serviço.' })
+  @Min(0, { message: 'A taxa de serviço não pode ser negativa.' })
+  serviceFee?: number;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  showServiceFeeToParticipants?: boolean;
+
   @IsString()
   @IsNotEmpty({ message: 'Informe o código PIX Copia e Cola.' })
   pixPayload: string;

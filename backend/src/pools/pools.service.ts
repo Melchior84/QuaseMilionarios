@@ -114,6 +114,118 @@ export class PoolsService {
     }
   }
 
+  private normalizeServiceFee(hasServiceFee: boolean, serviceFee?: number): number {
+    if (!hasServiceFee) return 0;
+    const value = Number(serviceFee ?? 0);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new BadRequestException(
+        'Informe um valor de taxa de serviço maior que zero.',
+      );
+    }
+    return Number(value.toFixed(2));
+  }
+
+  async getPublicOverview() {
+    await this.expireOverduePendingParticipations();
+
+    const pools = await this.prisma.pool.findMany({
+      orderBy: [{ status: 'asc' }, { drawAt: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        lotteryType: true,
+        drawReference: true,
+        drawAt: true,
+        joinDeadlineAt: true,
+        allowMultipleQuotas: true,
+        prizeAmount: true,
+        quotaPrice: true,
+        hasServiceFee: true,
+        serviceFee: true,
+        drawnNumbers: true,
+        status: true,
+        participations: {
+          where: { paymentStatus: PaymentStatus.CONFIRMED },
+          select: {
+            userId: true,
+            quotas: true,
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    const allConfirmedUserIds = new Set<string>();
+    let totalConfirmedQuotas = 0;
+    let activePoolsCount = 0;
+    let openPoolsCount = 0;
+    let totalPrizeInPlay = 0;
+
+    const mapped = pools.map((pool) => {
+      const effectiveStatus = computeEffectivePoolStatus(pool, now);
+      const isActive =
+        effectiveStatus === 'OPEN' ||
+        effectiveStatus === 'VALIDATING_PARTICIPANTS' ||
+        effectiveStatus === 'AWAITING_DRAW' ||
+        effectiveStatus === 'AWAITING_RESULT';
+
+      const poolUserIds = new Set<string>();
+      let confirmedQuotas = 0;
+      for (const p of pool.participations) {
+        poolUserIds.add(p.userId);
+        allConfirmedUserIds.add(p.userId);
+        confirmedQuotas += p.quotas;
+      }
+      totalConfirmedQuotas += confirmedQuotas;
+
+      const prizeAmount = Number(pool.prizeAmount);
+      if (isActive) {
+        activePoolsCount += 1;
+        totalPrizeInPlay += prizeAmount;
+      }
+      if (effectiveStatus === 'OPEN') {
+        openPoolsCount += 1;
+      }
+
+      const quotaPrice = Number(pool.quotaPrice);
+      const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+      const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
+
+      return {
+        id: pool.id,
+        name: pool.name,
+        lotteryType: pool.lotteryType,
+        drawReference: pool.drawReference,
+        drawAt: pool.drawAt.toISOString(),
+        joinDeadlineAt: pool.joinDeadlineAt.toISOString(),
+        allowMultipleQuotas: pool.allowMultipleQuotas,
+        prizeAmount,
+        effectiveQuotaPrice,
+        effectiveStatus,
+        isActive,
+        confirmedParticipantsCount: poolUserIds.size,
+        confirmedQuotas,
+      };
+    });
+
+    const featuredPools = mapped
+      .filter((p) => p.isActive)
+      .slice(0, 4)
+      .map(({ isActive: _ignored, ...rest }) => rest);
+
+    return {
+      stats: {
+        activePoolsCount,
+        openPoolsCount,
+        totalPoolsCount: pools.length,
+        totalConfirmedQuotas,
+        totalParticipantsCount: allConfirmedUserIds.size,
+        totalPrizeInPlay: Number(totalPrizeInPlay.toFixed(2)),
+      },
+      featuredPools,
+    };
+  }
+
   async findAll(currentUser: AppUser, status?: PoolStatus) {
     await this.expireOverduePendingParticipations();
 
@@ -165,12 +277,27 @@ export class PoolsService {
       const isJoinOpen = effectiveStatus === 'OPEN';
 
       const { participations: _ignored, ...rest } = pool;
+      const quotaPrice = Number(pool.quotaPrice);
+      const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+      const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
+      const canSeeFeeDetails =
+        currentUser.role === UserRole.ADMIN ||
+        (pool.hasServiceFee && pool.showServiceFeeToParticipants);
+
+      const totalQuotasAmount = Number((confirmedQuotas * quotaPrice).toFixed(2));
+      const totalServiceFee = Number((confirmedQuotas * serviceFee).toFixed(2));
 
       return {
         ...rest,
         effectiveStatus,
         prizeAmount: Number(pool.prizeAmount),
-        quotaPrice: Number(pool.quotaPrice),
+        quotaPrice: canSeeFeeDetails ? quotaPrice : effectiveQuotaPrice,
+        hasServiceFee: canSeeFeeDetails ? pool.hasServiceFee : false,
+        serviceFee: canSeeFeeDetails ? serviceFee : 0,
+        showServiceFeeToParticipants: pool.hasServiceFee
+          ? pool.showServiceFeeToParticipants
+          : false,
+        effectiveQuotaPrice,
         paymentConfirmationDeadlineAt:
           paymentConfirmationDeadlineAt.toISOString(),
         isJoinOpen,
@@ -179,6 +306,9 @@ export class PoolsService {
           confirmedEntriesCount: confirmed.length,
           confirmedQuotas,
           totalRaised,
+          totalQuotasAmount,
+          totalServiceFee:
+            currentUser.role === UserRole.ADMIN ? totalServiceFee : undefined,
           pendingPaymentsCount:
             currentUser.role === UserRole.ADMIN ? pendingCount : undefined,
           gamesCount: pool._count.games,
@@ -324,12 +454,26 @@ export class PoolsService {
     const { participations: _raw, games: _rawGames, ...poolData } = pool;
     const canSeeGames =
       currentUser.role === UserRole.ADMIN || pool.status !== PoolStatus.OPEN;
+    const quotaPrice = Number(pool.quotaPrice);
+    const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+    const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
+    const totalQuotasAmount = Number((confirmedQuotas * quotaPrice).toFixed(2));
+    const totalServiceFee = Number((confirmedQuotas * serviceFee).toFixed(2));
+    const canSeeFeeDetails =
+      currentUser.role === UserRole.ADMIN ||
+      (pool.hasServiceFee && pool.showServiceFeeToParticipants);
 
     return {
       ...poolData,
       effectiveStatus,
       prizeAmount: Number(pool.prizeAmount),
-      quotaPrice: Number(pool.quotaPrice),
+      quotaPrice: canSeeFeeDetails ? quotaPrice : effectiveQuotaPrice,
+      hasServiceFee: canSeeFeeDetails ? pool.hasServiceFee : false,
+      serviceFee: canSeeFeeDetails ? serviceFee : 0,
+      showServiceFeeToParticipants: pool.hasServiceFee
+        ? pool.showServiceFeeToParticipants
+        : false,
+      effectiveQuotaPrice,
       lotteryTypeConfig,
       drawnNumbersList,
       bestHitsCount: drawnNumbersList.length ? bestHitsCount : null,
@@ -344,6 +488,8 @@ export class PoolsService {
         confirmedEntriesCount: confirmedParticipants.length,
         confirmedQuotas,
         totalRaised,
+        totalQuotasAmount,
+        totalServiceFee,
         pendingPaymentsCount:
           currentUser.role === UserRole.ADMIN
             ? mappedParticipations.filter(
@@ -363,6 +509,12 @@ export class PoolsService {
     const joinDeadlineAt = new Date(dto.joinDeadlineAt);
     this.validateDeadlines(drawAt, joinDeadlineAt);
 
+    const hasServiceFee = Boolean(dto.hasServiceFee);
+    const serviceFee = this.normalizeServiceFee(hasServiceFee, dto.serviceFee);
+    const showServiceFeeToParticipants = hasServiceFee
+      ? Boolean(dto.showServiceFeeToParticipants)
+      : false;
+
     return this.prisma.pool.create({
       data: {
         name: dto.name.trim(),
@@ -373,6 +525,9 @@ export class PoolsService {
         allowMultipleQuotas: dto.allowMultipleQuotas ?? true,
         prizeAmount: dto.prizeAmount,
         quotaPrice: dto.quotaPrice,
+        hasServiceFee,
+        serviceFee,
+        showServiceFeeToParticipants,
         pixPayload: dto.pixPayload.trim(),
         pixReceiverName: dto.pixReceiverName?.trim() || null,
         description: dto.description?.trim() || null,
@@ -392,6 +547,24 @@ export class PoolsService {
       ? new Date(dto.joinDeadlineAt)
       : existing.joinDeadlineAt;
     this.validateDeadlines(nextDrawAt, nextJoinDeadlineAt);
+
+    const hasFeeInput =
+      dto.hasServiceFee !== undefined ||
+      dto.serviceFee !== undefined ||
+      dto.showServiceFeeToParticipants !== undefined;
+    const nextHasServiceFee = dto.hasServiceFee ?? existing.hasServiceFee;
+    const nextServiceFee = hasFeeInput
+      ? this.normalizeServiceFee(
+          nextHasServiceFee,
+          dto.serviceFee ?? Number(existing.serviceFee),
+        )
+      : undefined;
+    const nextShowServiceFee = hasFeeInput
+      ? nextHasServiceFee
+        ? (dto.showServiceFeeToParticipants ??
+          existing.showServiceFeeToParticipants)
+        : false
+      : undefined;
 
     const updated = await this.prisma.pool.update({
       where: { id },
@@ -414,6 +587,13 @@ export class PoolsService {
           ? { prizeAmount: dto.prizeAmount }
           : {}),
         ...(dto.quotaPrice !== undefined ? { quotaPrice: dto.quotaPrice } : {}),
+        ...(hasFeeInput
+          ? {
+              hasServiceFee: nextHasServiceFee,
+              serviceFee: nextServiceFee,
+              showServiceFeeToParticipants: nextShowServiceFee,
+            }
+          : {}),
         ...(dto.pixPayload !== undefined
           ? { pixPayload: dto.pixPayload.trim() }
           : {}),
@@ -574,9 +754,14 @@ export class PoolsService {
             .toFixed(2),
         )
       : null;
+    const quotaPrice = Number(pool.quotaPrice);
+    const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+    const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
+    const totalQuotasAmount = Number((totalQuotas * quotaPrice).toFixed(2));
+    const totalServiceFee = Number((totalQuotas * serviceFee).toFixed(2));
     const balance =
       totalGamesCost !== null
-        ? Number((totalRaised - totalGamesCost).toFixed(2))
+        ? Number((totalQuotasAmount - totalGamesCost).toFixed(2))
         : null;
 
     const resumoBase = {
@@ -590,7 +775,7 @@ export class PoolsService {
         pool.joinDeadlineAt,
       ),
       prizeAmount: Number(pool.prizeAmount),
-      quotaPrice: Number(pool.quotaPrice),
+      quotaPrice: effectiveQuotaPrice,
       allowMultipleQuotas: pool.allowMultipleQuotas,
       description: pool.description,
       totalParticipants: participantesDetalhados.length,
@@ -635,10 +820,15 @@ export class PoolsService {
       .map((part) =>
         this.mailService.enviarFechamentoParticipante({
           ...resumoBase,
+          totalRaised: totalQuotasAmount,
           para: part.email,
           nomeParticipante: part.nomeExibicao,
           minhasCotas: part.cotas,
           meuValorPago: part.valorTotal,
+          showServiceFeeToParticipants:
+            pool.hasServiceFee && pool.showServiceFeeToParticipants,
+          baseQuotaPrice: quotaPrice,
+          serviceFee,
           participantesConfirmados: participantesConfirmadosPublico,
         }),
       );
@@ -649,6 +839,11 @@ export class PoolsService {
           ...resumoBase,
           para: email,
           nomeOrganizador,
+          baseQuotaPrice: quotaPrice,
+          hasServiceFee: pool.hasServiceFee,
+          serviceFee,
+          totalQuotasAmount,
+          totalServiceFee,
           totalGamesCost,
           balance,
           participantesDetalhados,
@@ -985,9 +1180,8 @@ export class PoolsService {
       (sum, p) => sum + p.quotas,
       0,
     );
-    const totalRaised = pool.participations.reduce(
-      (sum, p) => sum + Number(p.totalAmount),
-      0,
+    const totalRaised = Number(
+      (totalQuotas * Number(pool.quotaPrice)).toFixed(2),
     );
 
     // Destinatários: participantes confirmados + organizador/admins que optaram por receber e-mails

@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,16 +11,24 @@ import { JwtService } from '@nestjs/jwt';
 import { ApprovalStatus, AppUser, ThemePreference, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
+import { MailService } from '../mail/mail.service';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
+
+function hashVerificationToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly googleClientId: string | null;
   private readonly googleClient: OAuth2Client | null;
 
@@ -27,6 +37,7 @@ export class AuthService {
     private authPrisma: AuthPrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    private mailService: MailService,
   ) {
     const clientId =
       this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() || null;
@@ -135,6 +146,35 @@ export class AuthService {
     });
   }
 
+  private async createAndSendEmailVerification(
+    appUser: AppUser,
+    email: string,
+  ): Promise<void> {
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = hashVerificationToken(rawToken);
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+
+    await this.prisma.emailVerificationToken.updateMany({
+      where: { email, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    await this.prisma.emailVerificationToken.create({
+      data: {
+        appUserId: appUser.id,
+        email,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await this.mailService.enviarConfirmacaoEmail({
+      para: email,
+      nome: appUser.displayName?.trim() || appUser.name,
+      token: rawToken,
+    });
+  }
+
   async register(dto: RegisterDto) {
     const email = this.normalizeEmail(dto.email);
 
@@ -157,15 +197,27 @@ export class AuthService {
         name: dto.name.trim(),
         email,
         passwordHash,
+        emailVerified: false,
       },
     });
 
     const appUser = await this.syncAppUser(authUser);
-    const accessToken = this.signToken(appUser);
+
+    try {
+      await this.createAndSendEmailVerification(appUser, email);
+    } catch (err) {
+      this.logger.error(
+        `Falha ao enviar e-mail de confirmação para ${email}`,
+        err,
+      );
+    }
 
     return {
-      accessToken,
-      user: appUser,
+      requiresEmailVerification: true,
+      requiresAdminApproval: appUser.approvalStatus === ApprovalStatus.PENDING,
+      email,
+      message:
+        'Cadastro realizado! Enviamos um link de confirmação para o seu e-mail. Confirme para liberar o acesso.',
     };
   }
 
@@ -200,6 +252,15 @@ export class AuthService {
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 
+    if (!authUser.emailVerified) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        email,
+        message:
+          'Seu e-mail ainda não foi confirmado. Verifique sua caixa de entrada (ou spam) e clique no link de confirmação.',
+      });
+    }
+
     const appUser = await this.syncAppUser(authUser);
     const accessToken = this.signToken(appUser);
 
@@ -207,6 +268,86 @@ export class AuthService {
       accessToken,
       user: appUser,
     };
+  }
+
+  async verifyEmail(rawToken: string) {
+    const token = rawToken.trim();
+    if (!token) {
+      throw new BadRequestException('Token de confirmação inválido.');
+    }
+
+    const tokenHash = hashVerificationToken(token);
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException(
+        'Link de confirmação inválido ou expirado. Solicite um novo e-mail de confirmação.',
+      );
+    }
+
+    const authUser = await this.authPrisma.authUser.findUnique({
+      where: { email: record.email },
+    });
+
+    if (!authUser) {
+      throw new BadRequestException('Conta não encontrada para confirmação.');
+    }
+
+    if (!authUser.active) {
+      throw new UnauthorizedException('Esta conta está desativada.');
+    }
+
+    await this.prisma.emailVerificationToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    });
+
+    const updatedAuthUser = authUser.emailVerified
+      ? authUser
+      : await this.authPrisma.authUser.update({
+          where: { id: authUser.id },
+          data: { emailVerified: true },
+        });
+
+    const appUser = await this.syncAppUser(updatedAuthUser);
+    const accessToken = this.signToken(appUser);
+
+    return {
+      verified: true,
+      accessToken,
+      user: appUser,
+      message: 'E-mail confirmado com sucesso!',
+    };
+  }
+
+  async resendVerification(rawEmail: string) {
+    const email = this.normalizeEmail(rawEmail);
+    const genericResponse = {
+      message:
+        'Se o e-mail estiver cadastrado e aguardando confirmação, enviamos um novo link para a sua caixa de entrada.',
+    };
+
+    const authUser = await this.authPrisma.authUser.findUnique({
+      where: { email },
+    });
+
+    if (!authUser || !authUser.active || authUser.emailVerified) {
+      return genericResponse;
+    }
+
+    const appUser = await this.syncAppUser(authUser);
+    try {
+      await this.createAndSendEmailVerification(appUser, email);
+    } catch (err) {
+      this.logger.error(
+        `Falha ao reenviar e-mail de confirmação para ${email}`,
+        err,
+      );
+    }
+
+    return genericResponse;
   }
 
   async loginWithGoogle(credential: string) {

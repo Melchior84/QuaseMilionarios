@@ -124,20 +124,8 @@ export function OrganizationPage() {
   }, []);
 
   useEffect(() => {
-    loadPools().then((list) => {
-      if (!selectedPoolId && list.length > 0) {
-        const firstActive =
-          list.find(
-            (p) =>
-              p.effectiveStatus === 'OPEN' ||
-              p.effectiveStatus === 'VALIDATING_PARTICIPANTS' ||
-              p.effectiveStatus === 'AWAITING_DRAW' ||
-              p.effectiveStatus === 'AWAITING_RESULT',
-          ) || list[0];
-        setSearchParams({ bolao: firstActive.id }, { replace: true });
-      }
-    });
-  }, [loadPools, selectedPoolId, setSearchParams]);
+    loadPools();
+  }, [loadPools]);
 
   useEffect(() => {
     if (selectedPoolId) {
@@ -329,13 +317,9 @@ export function OrganizationPage() {
     setError('');
     try {
       await api.delete(`/pools/${pool.id}`);
-      const remaining = await loadPools();
-      if (remaining.length > 0) {
-        setSearchParams({ bolao: remaining[0].id }, { replace: true });
-      } else {
-        setSearchParams({}, { replace: true });
-        setPool(null);
-      }
+      await loadPools();
+      setSearchParams({}, { replace: true });
+      setPool(null);
       setFeedback('Bolão excluído com sucesso.');
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao excluir bolão.'));
@@ -523,7 +507,13 @@ export function OrganizationPage() {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setFilter(t.id)}
+                  onClick={() => {
+                    setFilter(t.id);
+                    if (selectedPoolId) {
+                      setSearchParams({}, { replace: true });
+                      setPool(null);
+                    }
+                  }}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     filter === t.id
                       ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
@@ -791,6 +781,12 @@ export function OrganizationPage() {
                   </h3>
 
                   {(() => {
+                    const hasFee = Boolean(
+                      pool.hasServiceFee && (pool.serviceFee || 0) > 0,
+                    );
+                    const totalQuotasAmount =
+                      pool.stats.totalQuotasAmount ?? pool.stats.totalRaised;
+                    const totalServiceFee = pool.stats.totalServiceFee ?? 0;
                     const hasGamesCost =
                       pool.totalGamesCost !== null &&
                       pool.totalGamesCost !== undefined;
@@ -799,9 +795,7 @@ export function OrganizationPage() {
                       : null;
                     const balance =
                       totalSpent !== null
-                        ? Number(
-                            (pool.stats.totalRaised - totalSpent).toFixed(2),
-                          )
+                        ? Number((totalQuotasAmount - totalSpent).toFixed(2))
                         : null;
 
                     const balanceStyle =
@@ -822,8 +816,9 @@ export function OrganizationPage() {
                               value: 'text-brand-700 dark:text-brand-300',
                               title: 'Sobrou no Caixa',
                               formatted: `+ ${formatCurrency(balance)}`,
-                              helper:
-                                'Arrecadado acima do valor gasto nos jogos',
+                              helper: hasFee
+                                ? 'Cotas acima do valor gasto nos jogos'
+                                : 'Arrecadado acima do valor gasto nos jogos',
                             }
                           : balance < 0
                             ? {
@@ -832,8 +827,9 @@ export function OrganizationPage() {
                                 value: 'text-rose-700 dark:text-rose-300',
                                 title: 'Faltou no Caixa',
                                 formatted: `- ${formatCurrency(Math.abs(balance))}`,
-                                helper:
-                                  'Valor gasto nos jogos acima do arrecadado',
+                                helper: hasFee
+                                  ? 'Gasto nos jogos acima do valor das cotas'
+                                  : 'Valor gasto nos jogos acima do arrecadado',
                               }
                             : {
                                 card: 'border-brand-200 bg-brand-50/50 dark:border-brand-500/25 dark:bg-brand-500/10',
@@ -841,18 +837,23 @@ export function OrganizationPage() {
                                 value: 'text-brand-700 dark:text-brand-300',
                                 title: 'Caixa Zerado',
                                 formatted: formatCurrency(0),
-                                helper:
-                                  'Arrecadado igual ao valor gasto nos jogos',
+                                helper: hasFee
+                                  ? 'Valor das cotas igual ao gasto nos jogos'
+                                  : 'Arrecadado igual ao valor gasto nos jogos',
                               };
 
                     return (
-                      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+                      <div
+                        className={`mb-6 grid gap-3 ${hasFee ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}
+                      >
                         <div className="rounded-xl border border-brand-200/80 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10">
                           <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
-                            Total Arrecadado (Confirmado)
+                            {hasFee
+                              ? 'Arrecadado (Cotas)'
+                              : 'Total Arrecadado (Confirmado)'}
                           </p>
                           <p className="mt-1 font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
-                            {formatCurrency(pool.stats.totalRaised)}
+                            {formatCurrency(totalQuotasAmount)}
                           </p>
                           <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
                             {pool.stats.confirmedParticipantsCount}{' '}
@@ -860,6 +861,21 @@ export function OrganizationPage() {
                             cota(s)
                           </p>
                         </div>
+
+                        {hasFee && (
+                          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-4 dark:border-indigo-500/25 dark:bg-indigo-500/10">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300">
+                              Taxa de Serviço
+                            </p>
+                            <p className="mt-1 font-display text-xl font-extrabold text-indigo-700 dark:text-indigo-300">
+                              {formatCurrency(totalServiceFee)}
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                              {formatCurrency(pool.serviceFee || 0)}/cota • PIX
+                              total: {formatCurrency(pool.stats.totalRaised)}
+                            </p>
+                          </div>
+                        )}
 
                         <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4 dark:border-gold-500/25 dark:bg-gold-500/10">
                           <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
@@ -908,7 +924,11 @@ export function OrganizationPage() {
                       </p>
                       <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
                         {formatCurrency(pool.prizeAmount)} • Cota:{' '}
-                        {formatCurrency(pool.quotaPrice)} (
+                        {formatCurrency(pool.quotaPrice)}
+                        {pool.hasServiceFee && (pool.serviceFee || 0) > 0
+                          ? ` + Taxa ${formatCurrency(pool.serviceFee || 0)} = ${formatCurrency(pool.effectiveQuotaPrice ?? pool.quotaPrice)}`
+                          : ''}{' '}
+                        (
                         {pool.allowMultipleQuotas
                           ? 'Múltiplas cotas'
                           : 'Cota única'}
@@ -1736,10 +1756,7 @@ export function OrganizationPage() {
         <PoolFormModal
           onClose={() => setShowCreateModal(false)}
           onSaved={async () => {
-            const list = await loadPools();
-            if (list.length > 0 && !selectedPoolId) {
-              setSearchParams({ bolao: list[0].id }, { replace: true });
-            }
+            await loadPools();
           }}
         />
       )}

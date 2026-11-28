@@ -49,6 +49,22 @@ export class UpdatePoolDto {
   quotaPrice?: number;
 
   @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  hasServiceFee?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  serviceFee?: number;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  showServiceFeeToParticipants?: boolean;
+
+  @IsOptional()
   @IsString()
   pixPayload?: string;
 

@@ -120,6 +120,10 @@ export interface PoolSummary {
   isPaymentConfirmationOpen?: boolean;
   prizeAmount: number;
   quotaPrice: number;
+  hasServiceFee?: boolean;
+  serviceFee?: number;
+  showServiceFeeToParticipants?: boolean;
+  effectiveQuotaPrice?: number;
   pixPayload: string;
   pixReceiverName?: string | null;
   description?: string | null;
@@ -136,6 +140,8 @@ export interface PoolSummary {
     confirmedEntriesCount: number;
     confirmedQuotas: number;
     totalRaised: number;
+    totalQuotasAmount?: number;
+    totalServiceFee?: number;
     pendingPaymentsCount?: number;
     gamesCount?: number;
     ticketsCount?: number;

@@ -80,7 +80,22 @@ export class ParticipationsService {
       }
     }
 
-    const totalAmount = Number(pool.quotaPrice) * dto.quotas;
+    const unitFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+    const requiresFeeAck = Boolean(
+      pool.hasServiceFee && pool.showServiceFeeToParticipants && unitFee > 0,
+    );
+    if (requiresFeeAck && !dto.serviceFeeAcknowledged) {
+      throw new BadRequestException(
+        'É obrigatório confirmar ciência da taxa de serviço antes de registrar sua participação.',
+      );
+    }
+
+    const unitPrice = Number((Number(pool.quotaPrice) + unitFee).toFixed(2));
+    const totalAmount = Number((unitPrice * dto.quotas).toFixed(2));
+    const serviceFeeApplied = Number((unitFee * dto.quotas).toFixed(2));
+    const feeAcknowledged = requiresFeeAck
+      ? true
+      : Boolean(dto.serviceFeeAcknowledged);
 
     const participation = await this.prisma.poolParticipation.create({
       data: {
@@ -88,6 +103,9 @@ export class ParticipationsService {
         userId,
         quotas: dto.quotas,
         totalAmount,
+        serviceFeeApplied,
+        serviceFeeAcknowledged: feeAcknowledged,
+        serviceFeeAcknowledgedAt: feeAcknowledged ? now : null,
         notes: dto.notes?.trim() || null,
         receiptUrl: receipt ? `/uploads/receipts/${receipt.filename}` : null,
         paymentStatus: PaymentStatus.PENDING,
@@ -100,6 +118,7 @@ export class ParticipationsService {
     return {
       ...participation,
       totalAmount: Number(participation.totalAmount),
+      serviceFeeApplied: Number(participation.serviceFeeApplied),
     };
   }
 

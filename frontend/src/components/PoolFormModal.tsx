@@ -36,6 +36,14 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   const [quotaPrice, setQuotaPrice] = useState(
     pool ? String(pool.quotaPrice) : '',
   );
+  const [hasServiceFee, setHasServiceFee] = useState(
+    pool ? Boolean(pool.hasServiceFee) : false,
+  );
+  const [serviceFee, setServiceFee] = useState(
+    pool?.hasServiceFee && pool.serviceFee ? String(pool.serviceFee) : '',
+  );
+  const [showServiceFeeToParticipants, setShowServiceFeeToParticipants] =
+    useState(pool ? Boolean(pool.showServiceFeeToParticipants) : false);
   const [pixPayload, setPixPayload] = useState(pool?.pixPayload || '');
   const [pixReceiverName, setPixReceiverName] = useState(
     pool?.pixReceiverName || '',
@@ -89,6 +97,11 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
         allowMultipleQuotas,
         prizeAmount: Number(prizeAmount),
         quotaPrice: Number(quotaPrice),
+        hasServiceFee,
+        serviceFee: hasServiceFee ? Number(serviceFee) : 0,
+        showServiceFeeToParticipants: hasServiceFee
+          ? showServiceFeeToParticipants
+          : false,
         pixPayload,
         pixReceiverName: pixReceiverName || undefined,
         description: description || undefined,
@@ -285,6 +298,124 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
               />
             </div>
 
+            <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70">
+              <label className={labelClass}>Taxa de Serviço (Opcional)</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasServiceFee(false);
+                    setServiceFee('');
+                    setShowServiceFeeToParticipants(false);
+                  }}
+                  className={`rounded-xl border px-3.5 py-2 text-left transition-colors ${
+                    !hasServiceFee
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">Sem taxa</span>
+                  <span className="block text-[11px] opacity-80">
+                    Participante paga apenas o valor da cota
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHasServiceFee(true)}
+                  className={`rounded-xl border px-3.5 py-2 text-left transition-colors ${
+                    hasServiceFee
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">
+                    Com taxa de serviço
+                  </span>
+                  <span className="block text-[11px] opacity-80">
+                    Soma automática ao valor pago pelo participante
+                  </span>
+                </button>
+              </div>
+
+              {hasServiceFee && (
+                <div className="mt-3 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                    <div>
+                      <label className={labelClass}>
+                        Valor da Taxa de Serviço por Cota (R$) *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        value={serviceFee}
+                        onChange={(e) => setServiceFee(e.target.value)}
+                        placeholder="Ex: 3.00"
+                        className={inputClass}
+                      />
+                    </div>
+                    {Number(quotaPrice) > 0 && Number(serviceFee) > 0 && (
+                      <div className="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide opacity-80">
+                          Valor único para o participante
+                        </span>
+                        <strong className="font-display text-base">
+                          {formatCurrency(
+                            Number(quotaPrice) + Number(serviceFee),
+                          )}
+                        </strong>{' '}
+                        <span className="text-[11px] opacity-85">
+                          (Cota {formatCurrency(Number(quotaPrice))} + Taxa{' '}
+                          {formatCurrency(Number(serviceFee))})
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      Exibição da Taxa para os Participantes
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowServiceFeeToParticipants(false)}
+                        className={`rounded-xl border px-3.5 py-2 text-left transition-colors ${
+                          !showServiceFeeToParticipants
+                            ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                            : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="block text-xs font-bold">
+                          Valor único (embutido)
+                        </span>
+                        <span className="block text-[11px] opacity-80">
+                          Exibe apenas o valor total da cota
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowServiceFeeToParticipants(true)}
+                        className={`rounded-xl border px-3.5 py-2 text-left transition-colors ${
+                          showServiceFeeToParticipants
+                            ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                            : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="block text-xs font-bold">
+                          Transparente (detalhar taxa)
+                        </span>
+                        <span className="block text-[11px] opacity-80">
+                          Informa claramente Cota + Taxa de serviço
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="sm:col-span-2">
               <label className={labelClass}>
                 Código PIX Copia e Cola * (QR Code gerado automaticamente)
@@ -334,7 +465,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
               <PixQrCard
                 pixPayload={pixPayload}
                 receiverName={pixReceiverName}
-                amount={quotaPrice ? Number(quotaPrice) : undefined}
+                amount={
+                  quotaPrice
+                    ? Number(quotaPrice) +
+                      (hasServiceFee && serviceFee ? Number(serviceFee) : 0)
+                    : undefined
+                }
                 compact
               />
             </div>

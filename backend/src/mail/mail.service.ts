@@ -62,12 +62,20 @@ export interface EmailFechamentoParticipanteParams extends BolaoEmailResumoBase 
   nomeParticipante: string;
   minhasCotas: number;
   meuValorPago: number;
+  showServiceFeeToParticipants?: boolean;
+  baseQuotaPrice?: number;
+  serviceFee?: number;
   participantesConfirmados: BolaoEmailParticipantePublico[];
 }
 
 export interface EmailFechamentoOrganizadorParams extends BolaoEmailResumoBase {
   para: string;
   nomeOrganizador: string;
+  baseQuotaPrice?: number;
+  hasServiceFee?: boolean;
+  serviceFee?: number;
+  totalQuotasAmount?: number;
+  totalServiceFee?: number;
   totalGamesCost: number | null;
   balance: number | null;
   participantesDetalhados: BolaoEmailParticipanteDetalhado[];
@@ -268,6 +276,37 @@ export class MailService {
     return games.map((g) => `- ${g.label}: ${g.numbers}`).join('\n');
   }
 
+  async enviarConfirmacaoEmail(params: {
+    para: string;
+    nome: string;
+    token: string;
+  }): Promise<void> {
+    const link = `${this.frontendUrl}/confirmar-email?token=${encodeURIComponent(params.token)}`;
+
+    await this.enviar({
+      para: params.para,
+      assunto: 'Confirme seu e-mail — Quase Milionários',
+      linkDestaque: link,
+      texto:
+        `Olá ${params.nome}!\n\n` +
+        `Recebemos seu cadastro no Quase Milionários.\n` +
+        `Para confirmar que este e-mail pertence a você e liberar o acesso à sua conta, clique no link abaixo:\n\n` +
+        `${link}\n\n` +
+        `Este link é válido por 24 horas.\n` +
+        `Se você não solicitou este cadastro, basta ignorar esta mensagem.`,
+      html: `
+        <p>Olá, <strong>${escapeHtml(params.nome)}</strong>!</p>
+        <p>Recebemos seu cadastro no <strong>Quase Milionários</strong>.</p>
+        <p>Para confirmar que este e-mail pertence a você e liberar o acesso à sua conta, clique no botão abaixo:</p>
+        <p style="margin:22px 0">
+          <a href="${link}" style="display:inline-block;padding:12px 22px;background:#059669;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:bold;font-size:14px">Confirmar meu e-mail</a>
+        </p>
+        <p style="font-size:12px;color:#64748b">Se o botão não funcionar, copie e cole este link no seu navegador:<br/><a href="${link}" style="color:#047857;word-break:break-all">${link}</a></p>
+        <p style="font-size:12px;color:#64748b;margin-top:16px">Este link é válido por <strong>24 horas</strong>. Caso você não tenha realizado este cadastro, ignore este e-mail.</p>
+      `,
+    });
+  }
+
   async enviarFechamentoParticipante(
     p: EmailFechamentoParticipanteParams,
   ): Promise<void> {
@@ -302,6 +341,15 @@ export class MailService {
         </table>`
       : '<p><em>Nenhum participante confirmado.</em></p>';
 
+    const showTransparentFee = Boolean(
+      p.showServiceFeeToParticipants &&
+        (p.serviceFee ?? 0) > 0 &&
+        p.baseQuotaPrice !== undefined,
+    );
+    const feeDetailTxt = showTransparentFee
+      ? ` — Cota ${brl(p.baseQuotaPrice!)} + Taxa de serviço ${brl(p.serviceFee!)}`
+      : '';
+
     await this.enviar({
       para: p.para,
       assunto: `🍀 Bolão fechado: ${p.poolName} (${p.lotteryType}) — Quase Milionários`,
@@ -315,7 +363,7 @@ export class MailService {
         `INFORMAÇÕES DO BOLÃO:\n` +
         `- Sorteio: ${fmtDate(p.drawAt)}\n` +
         `- Prêmio estimado: ${brl(p.prizeAmount)}\n` +
-        `- Valor da cota: ${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})\n` +
+        `- Valor da cota: ${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'}${feeDetailTxt})\n` +
         `- Total de participantes confirmados: ${p.totalParticipants}\n` +
         `- Total de cotas confirmadas: ${p.totalQuotas}\n` +
         `- Valor total arrecadado: ${brl(p.totalRaised)}\n` +
@@ -341,7 +389,7 @@ export class MailService {
         <table style="border-collapse:collapse;width:100%;font-size:13px">
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Data do Sorteio</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${fmtDate(p.drawAt)}</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Prêmio Estimado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#b45309">${brl(p.prizeAmount)}</strong></td></tr>
-          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'})</td></tr>
+          <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'}${escapeHtml(feeDetailTxt)})</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Participantes Confirmados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.totalParticipants} participante(s) • ${p.totalQuotas} cota(s)</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor Total Arrecadado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#047857">${brl(p.totalRaised)}</strong></td></tr>
           ${p.ticketsCount > 0 ? `<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Bilhetes Registrados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.ticketsCount} anexo(s) disponível(is) no site</td></tr>` : ''}
@@ -494,6 +542,9 @@ export class MailService {
                 color: '#15803d',
               };
 
+    const totalQuotasAmount = p.totalQuotasAmount ?? p.totalRaised;
+    const totalServiceFee = p.totalServiceFee ?? 0;
+    const hasServiceFee = Boolean(p.hasServiceFee && (p.serviceFee ?? 0) > 0);
     const totalGastoTxt =
       p.totalGamesCost !== null
         ? brl(p.totalGamesCost)
@@ -504,20 +555,29 @@ export class MailService {
         <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#334155;margin-bottom:10px">Contabilidade do Organizador</div>
         <table style="border-collapse:collapse;width:100%;font-size:13px">
           <tr>
-            <td style="padding:10px;border:1px solid #d1fae5;background:#ecfdf5;width:33.33%;vertical-align:top">
-              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#065f46">Total Arrecadado</div>
-              <div style="font-size:16px;font-weight:bold;color:#047857;margin-top:4px">${brl(p.totalRaised)}</div>
+            <td style="padding:10px;border:1px solid #d1fae5;background:#ecfdf5;width:${hasServiceFee ? '25%' : '33.33%'};vertical-align:top">
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#065f46">${hasServiceFee ? 'Arrecadado (Cotas)' : 'Total Arrecadado'}</div>
+              <div style="font-size:16px;font-weight:bold;color:#047857;margin-top:4px">${brl(totalQuotasAmount)}</div>
               <div style="font-size:11px;color:#065f46;margin-top:2px">${p.totalQuotas} cota(s) confirmada(s)</div>
             </td>
-            <td style="padding:10px;border:1px solid #fde68a;background:#fffbeb;width:33.33%;vertical-align:top">
+            ${
+              hasServiceFee
+                ? `<td style="padding:10px;border:1px solid #c7d2fe;background:#eef2ff;width:25%;vertical-align:top">
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#3730a3">Taxa de Serviço</div>
+              <div style="font-size:16px;font-weight:bold;color:#4338ca;margin-top:4px">${brl(totalServiceFee)}</div>
+              <div style="font-size:11px;color:#3730a3;margin-top:2px">${brl(p.serviceFee || 0)} por cota</div>
+            </td>`
+                : ''
+            }
+            <td style="padding:10px;border:1px solid #fde68a;background:#fffbeb;width:${hasServiceFee ? '25%' : '33.33%'};vertical-align:top">
               <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#92400e">Total Gasto (Jogos)</div>
               <div style="font-size:16px;font-weight:bold;color:#b45309;margin-top:4px">${p.totalGamesCost !== null ? brl(p.totalGamesCost) : '—'}</div>
               <div style="font-size:11px;color:#92400e;margin-top:2px">${p.games.length} jogo(s) cadastrado(s)</div>
             </td>
-            <td style="padding:10px;border:1px solid ${accountingStatus.border};background:${accountingStatus.bg};width:33.33%;vertical-align:top">
+            <td style="padding:10px;border:1px solid ${accountingStatus.border};background:${accountingStatus.bg};width:${hasServiceFee ? '25%' : '33.33%'};vertical-align:top">
               <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:${accountingStatus.color}">${accountingStatus.label}</div>
               <div style="font-size:16px;font-weight:bold;color:${accountingStatus.color};margin-top:4px">${accountingStatus.valueText}</div>
-              <div style="font-size:11px;color:${accountingStatus.color};margin-top:2px">Arrecadado − Gasto</div>
+              <div style="font-size:11px;color:${accountingStatus.color};margin-top:2px">${hasServiceFee ? 'Cotas − Gasto' : 'Arrecadado − Gasto'}</div>
             </td>
           </tr>
         </table>
@@ -532,7 +592,11 @@ export class MailService {
         `Olá ${p.nomeOrganizador}!\n\n` +
         `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
         `CONTABILIDADE DO ORGANIZADOR:\n` +
-        `- Total arrecadado (confirmado): ${brl(p.totalRaised)} (${p.totalParticipants} participante(s) | ${p.totalQuotas} cota(s))\n` +
+        `- Total pago pelos participantes (PIX): ${brl(p.totalRaised)} (${p.totalParticipants} participante(s) | ${p.totalQuotas} cota(s))\n` +
+        (hasServiceFee
+          ? `- Valor destinado aos jogos (cotas): ${brl(totalQuotasAmount)}\n` +
+            `- Taxa de serviço arrecadada: ${brl(totalServiceFee)} (${brl(p.serviceFee || 0)}/cota)\n`
+          : '') +
         `- Total gasto nos jogos: ${totalGastoTxt} (${p.games.length} jogo(s))\n` +
         `- Resultado do caixa: ${accountingStatus.plainText}\n\n` +
         `RESUMO DO SORTEIO:\n` +

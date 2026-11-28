@@ -90,6 +90,9 @@ model Pool {
   allowMultipleQuotas Boolean    @default(true) @map("allow_multiple_quotas")
   prizeAmount         Decimal    @map("prize_amount") @db.Decimal(14, 2)
   quotaPrice          Decimal    @map("quota_price") @db.Decimal(10, 2)
+  hasServiceFee                Boolean    @default(false) @map("has_service_fee")
+  serviceFee                   Decimal    @default(0) @map("service_fee") @db.Decimal(10, 2)
+  showServiceFeeToParticipants Boolean    @default(false) @map("show_service_fee_to_participants")
   pixPayload          String     @map("pix_payload") @db.Text
   pixReceiverName     String?    @map("pix_receiver_name")
   description         String?    @db.Text
@@ -114,9 +117,12 @@ model PoolParticipation {
   id            String        @id @default(cuid())
   poolId        String        @map("pool_id")
   userId        String        @map("user_id")
-  quotas        Int           @default(1)
-  totalAmount   Decimal       @map("total_amount") @db.Decimal(10, 2)
-  receiptUrl    String?       @map("receipt_url")
+  quotas                   Int           @default(1)
+  totalAmount              Decimal       @map("total_amount") @db.Decimal(10, 2)
+  serviceFeeApplied        Decimal       @default(0) @map("service_fee_applied") @db.Decimal(10, 2)
+  serviceFeeAcknowledged   Boolean       @default(false) @map("service_fee_acknowledged")
+  serviceFeeAcknowledgedAt DateTime?     @map("service_fee_acknowledged_at")
+  receiptUrl               String?       @map("receipt_url")
   notes         String?       @db.VarChar(500)
   paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
   confirmedById String?       @map("confirmed_by_id")
@@ -195,4 +201,19 @@ model AuditLog {
   @@index([action])
   @@index([actorId])
   @@map("audit_logs")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  appUserId String    @map("app_user_id")
+  email     String    @db.VarChar(180)
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([appUserId])
+  @@index([email])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
 }

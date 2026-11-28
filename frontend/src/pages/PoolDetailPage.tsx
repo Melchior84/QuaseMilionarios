@@ -34,6 +34,7 @@ export function PoolDetailPage() {
   const [quotas, setQuotas] = useState(1);
   const [notes, setNotes] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [feeAcknowledged, setFeeAcknowledged] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState('');
   const [gamesExpanded, setGamesExpanded] = useState(true);
@@ -71,6 +72,7 @@ export function PoolDetailPage() {
       );
       if (notes.trim()) formData.append('notes', notes.trim());
       if (receiptFile) formData.append('receipt', receiptFile);
+      formData.append('serviceFeeAcknowledged', String(feeAcknowledged));
 
       await api.post(`/pools/${pool.id}/participations`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -79,6 +81,7 @@ export function PoolDetailPage() {
       setQuotas(1);
       setNotes('');
       setReceiptFile(null);
+      setFeeAcknowledged(false);
       setJoinFeedback(
         'Solicitação registrada! Assim que o organizador confirmar seu pagamento PIX, seu nome aparecerá na lista oficial de participantes.',
       );
@@ -118,8 +121,14 @@ export function PoolDetailPage() {
   }
 
   const statusMeta = EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
+  const unitQuotaPrice = pool.effectiveQuotaPrice ?? pool.quotaPrice;
+  const showTransparentFee = Boolean(
+    pool.hasServiceFee &&
+      pool.showServiceFeeToParticipants &&
+      (pool.serviceFee || 0) > 0,
+  );
   const effectiveQuotas = pool.allowMultipleQuotas ? quotas : 1;
-  const totalForSelectedQuotas = effectiveQuotas * pool.quotaPrice;
+  const totalForSelectedQuotas = effectiveQuotas * unitQuotaPrice;
   const hasActiveSingleQuotaParticipation =
     !pool.allowMultipleQuotas &&
     pool.myParticipations.some(
@@ -202,8 +211,14 @@ export function PoolDetailPage() {
               Valor da Cota
             </p>
             <p className="mt-1.5 font-display text-xl font-extrabold text-slate-900 dark:text-white">
-              {formatCurrency(pool.quotaPrice)}
+              {formatCurrency(unitQuotaPrice)}
             </p>
+            {showTransparentFee && (
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Cota {formatCurrency(pool.quotaPrice)} + Taxa de serviço{' '}
+                {formatCurrency(pool.serviceFee || 0)}
+              </p>
+            )}
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
             <p className="flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
@@ -220,7 +235,9 @@ export function PoolDetailPage() {
               Arrecadado (Confirmado)
             </p>
             <p className="mt-1.5 font-display text-xl font-extrabold text-slate-900 dark:text-white">
-              {formatCurrency(pool.stats.totalRaised)}
+              {formatCurrency(
+                pool.stats.totalQuotasAmount ?? pool.stats.totalRaised,
+              )}
             </p>
           </div>
         </div>
@@ -510,12 +527,65 @@ export function PoolDetailPage() {
                 )}
               </div>
 
+              {showTransparentFee && (
+                <div className="mt-4 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 dark:border-gold-500/40 dark:bg-gold-500/10 dark:text-amber-100">
+                  <p className="font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
+                    Aviso sobre Taxa de Serviço
+                  </p>
+                  <p className="leading-relaxed">
+                    Este bolão possui uma{' '}
+                    <strong>
+                      taxa de serviço de {formatCurrency(pool.serviceFee || 0)}{' '}
+                      por cota
+                    </strong>
+                    . Composição:{' '}
+                    <strong>{formatCurrency(pool.quotaPrice)}</strong> (cota do
+                    bolão) +{' '}
+                    <strong>{formatCurrency(pool.serviceFee || 0)}</strong>{' '}
+                    (taxa de serviço) ={' '}
+                    <strong>{formatCurrency(unitQuotaPrice)}</strong> por cota.
+                    {effectiveQuotas > 1 && (
+                      <>
+                        {' '}
+                        Para {effectiveQuotas} cotas, o PIX total será de{' '}
+                        <strong>
+                          {formatCurrency(totalForSelectedQuotas)}
+                        </strong>
+                        .
+                      </>
+                    )}{' '}
+                    O valor exibido em <em>Arrecadado</em> considera apenas o
+                    valor das cotas destinadas aos jogos.
+                  </p>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-amber-300/80 bg-white/80 p-2.5 font-semibold text-slate-800 dark:border-gold-500/30 dark:bg-slate-950/60 dark:text-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={feeAcknowledged}
+                      onChange={(e) => setFeeAcknowledged(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500"
+                    />
+                    <span>
+                      Estou ciente da taxa de serviço de{' '}
+                      {formatCurrency(pool.serviceFee || 0)} por cota incluída
+                      no pagamento PIX e desejo continuar.
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <div className="mt-4">
-                <PixQrCard
-                  pixPayload={pool.pixPayload}
-                  receiverName={pool.pixReceiverName}
-                  amount={totalForSelectedQuotas}
-                />
+                {showTransparentFee && !feeAcknowledged ? (
+                  <div className="rounded-xl border border-dashed border-amber-300 bg-slate-50 px-4 py-6 text-center text-xs text-slate-600 dark:border-gold-500/30 dark:bg-slate-950/60 dark:text-slate-400">
+                    Confirme acima que está ciente da taxa de serviço para
+                    visualizar o QR Code e o código PIX Copia e Cola.
+                  </div>
+                ) : (
+                  <PixQrCard
+                    pixPayload={pool.pixPayload}
+                    receiverName={pool.pixReceiverName}
+                    amount={totalForSelectedQuotas}
+                  />
+                )}
               </div>
 
               {joinFeedback && (
@@ -565,7 +635,7 @@ export function PoolDetailPage() {
 
                 <button
                   type="submit"
-                  disabled={joining}
+                  disabled={joining || (showTransparentFee && !feeAcknowledged)}
                   className="w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:brightness-105 disabled:opacity-60 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950 dark:shadow-brand-500/20"
                 >
                   {joining
@@ -585,22 +655,40 @@ export function PoolDetailPage() {
               <div className="space-y-2.5">
                 {pool.myParticipations.map((p) => {
                   const meta = PAYMENT_STATUS_META[p.paymentStatus];
+                  const feePart = showTransparentFee
+                    ? Number((p.quotas * (pool.serviceFee || 0)).toFixed(2))
+                    : 0;
+                  const gamesPart = showTransparentFee
+                    ? Math.max(0, Number((p.totalAmount - feePart).toFixed(2)))
+                    : p.totalAmount;
                   return (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
+                      className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
                     >
-                      <div>
+                      <div className="space-y-0.5">
                         <p className="text-sm font-bold text-slate-900 dark:text-white">
                           {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'} •{' '}
                           {formatCurrency(p.totalAmount)}
                         </p>
+                        {showTransparentFee && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300">
+                            Valor para os jogos:{' '}
+                            <strong className="text-brand-700 dark:text-brand-300">
+                              {formatCurrency(gamesPart)}
+                            </strong>{' '}
+                            • Taxa de serviço:{' '}
+                            <strong className="text-slate-800 dark:text-slate-100">
+                              {formatCurrency(feePart)}
+                            </strong>
+                          </p>
+                        )}
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
                           Enviado em {formatDateTime(p.createdAt)}
                         </p>
                       </div>
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
                       >
                         {meta.label}
                       </span>

@@ -15,6 +15,7 @@ import {
   Ticket,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../services/api';
@@ -54,6 +55,7 @@ interface PublicOverviewResponse {
 export function HomePage() {
   const [overview, setOverview] = useState<PublicOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showAgeBanner, setShowAgeBanner] = useState(true);
 
   useEffect(() => {
     api
@@ -63,11 +65,48 @@ export function HomePage() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (!showAgeBanner) return;
+    const timer = window.setTimeout(() => {
+      setShowAgeBanner(false);
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [showAgeBanner]);
+
   const stats = overview?.stats;
   const featuredPools = overview?.featuredPools || [];
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
+      {/* Faixa ostensiva +18 (auto-oculta após 10s ou ao fechar) */}
+      <div
+        className={`grid transition-all duration-500 ease-in-out ${
+          showAgeBanner
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'grid-rows-[0fr] opacity-0'
+        }`}
+        aria-hidden={!showAgeBanner}
+      >
+        <div className="overflow-hidden">
+          <div className="relative border-b border-rose-500/30 bg-rose-600 px-10 py-2 text-center text-xs font-bold text-white dark:bg-rose-700">
+            <span className="mr-2 inline-flex items-center justify-center rounded-full bg-white px-2 py-0.5 font-display text-[11px] font-extrabold text-rose-700">
+              18+
+            </span>
+            Participação permitida exclusivamente para maiores de 18 anos.
+            Proibido para menores de 18 anos.
+            <button
+              type="button"
+              onClick={() => setShowAgeBanner(false)}
+              title="Fechar aviso"
+              aria-label="Fechar aviso de maioridade"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Cabeçalho Público */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/85">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
@@ -421,16 +460,56 @@ export function HomePage() {
               </p>
             </div>
           </div>
+
+          {/* Regras — Rateio de Custos Operacionais */}
+          <div
+            id="regras-rateio"
+            className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-7"
+          >
+            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Rateio de Custos Operacionais
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+              Além do valor destinado integralmente às apostas oficiais, poderá
+              ser acrescida uma pequena contribuição para rateio de custos
+              operacionais da plataforma e da logística do bolão. Esse valor não
+              possui fins lucrativos e serve exclusivamente para cobrir despesas
+              como:
+            </p>
+            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+              <li>
+                Hospedagem do servidor, domínio e manutenção técnica do sistema;
+              </li>
+              <li>
+                Deslocamento até a casa lotérica para registro presencial das
+                apostas;
+              </li>
+              <li>
+                Eventuais custos de comunicação ou taxas bancárias de
+                movimentação.
+              </li>
+            </ul>
+            <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200 sm:text-sm">
+              O valor exato do rateio por cota será sempre informado de forma
+              separada e transparente antes da confirmação da participação.
+            </p>
+          </div>
         </section>
       </main>
 
       <footer className="border-t border-slate-200 bg-white/80 py-6 dark:border-slate-900 dark:bg-slate-950/90">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 sm:flex-row sm:px-6 sm:text-left">
-          <p>
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              Quase Milionários
-            </span>{' '}
-            — Organização de bolões entre amigos.
+          <p className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+            <span className="inline-flex items-center rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+              18+
+            </span>
+            <span>
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Quase Milionários
+              </span>{' '}
+              — Organização de bolões entre amigos. Proibido para menores de 18
+              anos.
+            </span>
           </p>
           <p>
             Desenvolvido por{' '}

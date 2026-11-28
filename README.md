@@ -41,17 +41,17 @@ Plataforma web completa para organização transparente de bolões de loteria en
   - **Números Escolhidos**: ocultos para participantes enquanto o bolão está `OPEN` (permitindo rascunhos/testes do organizador) e exibidos automaticamente no card **Números Escolhidos** ao lado dos participantes confirmados assim que o bolão é fechado (`CLOSED`/`FINISHED`), com destaque automático de acertos após o resultado.
 - **Meu Perfil (`/perfil`)**: edição de Nome de Exibição (preservando nome original de cadastro), CPF validado, Celular/WhatsApp, Tema Claro/Escuro e opção para **habilitar/desabilitar o recebimento de e-mails dos bolões** (`receiveEmails`).
 
-### 4. Taxa de Serviço e Monetização Transparente
-- Na criação/edição do bolão, o organizador define se há **Taxa de Serviço** (`hasServiceFee`), o valor por cota (`serviceFee`) e o modo de exibição (`showServiceFeeToParticipants`):
-  - **Embutido**: participante visualiza e paga unicamente `Cota + Taxa`.
-  - **Transparente**: participante vê a composição clara `Cota + Taxa de serviço` nos cards, página do bolão, convite, e-mail e em **Minhas cotas neste bolão** (`Valor para os jogos` + `Taxa de serviço`), e precisa marcar ciência obrigatória antes da liberação do QR Code PIX.
+### 4. Rateio de Custos Operacionais (Sem Fins Lucrativos)
+- Na criação/edição do bolão, o organizador define se há **Rateio de Custos Operacionais** (`hasServiceFee`), o valor por cota (`serviceFee`) e o modo de exibição (`showServiceFeeToParticipants`) — destinado exclusivamente a cobrir despesas operacionais diretas (servidor, domínio, deslocamento até a casa lotérica, comunicação e eventuais taxas bancárias):
+  - **Embutido**: participante visualiza e paga unicamente `Cota do Jogo + Rateio de Custos`.
+  - **Transparente**: participante vê a composição clara `Cota do Jogo + Rateio de Custos` nos cards, página do bolão, tela de pagamento PIX, convite, e-mail e em **Minhas cotas neste bolão**, e precisa marcar ciência obrigatória antes da liberação do QR Code PIX.
 - **Prova Auditável do Aceite**: o backend valida `serviceFeeAcknowledged = true` e grava `serviceFeeApplied`, `serviceFeeAcknowledged` e `serviceFeeAcknowledgedAt` em `pool_participations` (registrados automaticamente em `audit_logs`).
-- **Arrecadado Líquido**: no Painel do Participante e nos e-mails dos participantes, o valor **Arrecadado (Confirmado)** considera exclusivamente o valor das cotas destinadas aos jogos (sem a taxa).
+- **Arrecadado Líquido**: no Painel do Participante e nos e-mails dos participantes, o valor **Arrecadado (Confirmado)** considera exclusivamente o valor das cotas destinadas aos jogos (sem o rateio de custos).
 
 ### 5. Painel Exclusivo de Organização (`/organizacao`)
 Central dedicada a administradores, separada da tela pública do bolão:
-- Abertura, edição, fechamento (com disparo automático de e-mails) e exclusão de bolões.
-- **Contabilidade do Bolão**: cards de **Arrecadado (Cotas)**, **Taxa de Serviço** (quando ativa), **Total Gasto nos Jogos** e **Saldo do Caixa** (**Sobrou**, **Faltou** ou **Caixa Zerado**), também enviados no e-mail do organizador.
+- Abertura, edição, fechamento (sem envio automático de e-mail, permitindo cadastrar os jogos antes de enviar o resumo) e exclusão de bolões.
+- **Contabilidade do Bolão**: cards de **Arrecadado (Cotas)**, **Rateio de Custos** (quando ativo), **Total Gasto nos Jogos** e **Saldo do Caixa** (**Sobrou**, **Faltou** ou **Caixa Zerado**), também enviados no e-mail do organizador.
 - **Gerador de Convite para Divulgação** (recolhível/expansível): gera textos formatados compatíveis com WhatsApp nos modos **Formal** e **Engraçado** (3 variações), com cópia em 1 clique e botão **Abrir no WhatsApp**.
 - **Participantes**: lista oficial detalhada em ordem alfabética (contatos, cotas, valores).
 - **Pagamentos**: conferência manual de PIX, visualização autenticada de comprovantes, confirmação, recusa e reversão.

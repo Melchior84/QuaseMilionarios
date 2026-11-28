@@ -151,11 +151,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <footer className="border-t border-slate-200 bg-white/80 py-6 dark:border-slate-900 dark:bg-slate-950/90">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 sm:flex-row sm:px-6 sm:text-left">
-          <p>
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              Quase Milionários
-            </span>{' '}
-            — Organização de bolões entre amigos.
+          <p className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+            <span className="inline-flex items-center rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+              18+
+            </span>
+            <span>
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Quase Milionários
+              </span>{' '}
+              — Somente maiores de 18 anos.
+            </span>
           </p>
           <p>
             Desenvolvido por{' '}

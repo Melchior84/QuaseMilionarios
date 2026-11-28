@@ -127,6 +127,7 @@ export interface PoolSummary {
   pixPayload: string;
   pixReceiverName?: string | null;
   description?: string | null;
+  closingNotes?: string | null;
   status: PoolStatus;
   effectiveStatus: EffectivePoolStatus;
   createdAt: string;

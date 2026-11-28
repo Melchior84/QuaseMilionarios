@@ -29,7 +29,7 @@ function buildFormalInvite(pool: PoolDetail, poolUrl: string): string {
       (pool.serviceFee || 0) > 0,
   );
   const feeBreakdown = showTransparentFee
-    ? ` — inclui taxa de serviço de ${formatCurrency(pool.serviceFee || 0)} (Cota ${formatCurrency(pool.quotaPrice)} + Taxa ${formatCurrency(pool.serviceFee || 0)})`
+    ? ` — inclui rateio de custos operacionais de ${formatCurrency(pool.serviceFee || 0)} (Cota do Jogo ${formatCurrency(pool.quotaPrice)} + Rateio de Custos ${formatCurrency(pool.serviceFee || 0)})`
     : '';
 
   const lines: string[] = [
@@ -104,7 +104,7 @@ function buildFunnyInvite(
       (pool.serviceFee || 0) > 0,
   );
   const feeBreakdown = showTransparentFee
-    ? ` *(Cota ${formatCurrency(pool.quotaPrice)} + Taxa de serviço ${formatCurrency(pool.serviceFee || 0)})*`
+    ? ` *(Cota do Jogo ${formatCurrency(pool.quotaPrice)} + Rateio de Custos ${formatCurrency(pool.serviceFee || 0)})*`
     : '';
 
   const lines: string[] = [

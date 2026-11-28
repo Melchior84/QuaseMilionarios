@@ -8,6 +8,7 @@ import {
   toDatetimeLocalValue,
 } from '../utils/format';
 import { PixQrCard } from './PixQrCard';
+import { CostSharingTooltip } from './CostSharingTooltip';
 
 interface PoolFormModalProps {
   pool?: PoolSummary | null;
@@ -299,7 +300,10 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
             </div>
 
             <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70">
-              <label className={labelClass}>Taxa de Serviço (Opcional)</label>
+              <label className={`${labelClass} inline-flex items-center`}>
+                Rateio de Custos Operacionais (Opcional)
+                <CostSharingTooltip align="left" />
+              </label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -314,9 +318,9 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                       : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <span className="block text-xs font-bold">Sem taxa</span>
+                  <span className="block text-xs font-bold">Sem rateio</span>
                   <span className="block text-[11px] opacity-80">
-                    Participante paga apenas o valor da cota
+                    Participante paga apenas o valor da cota do jogo
                   </span>
                 </button>
                 <button
@@ -329,10 +333,11 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                   }`}
                 >
                   <span className="block text-xs font-bold">
-                    Com taxa de serviço
+                    Com rateio de custos
                   </span>
                   <span className="block text-[11px] opacity-80">
-                    Soma automática ao valor pago pelo participante
+                    Cobre servidor, domínio, deslocamento até a lotérica e taxas
+                    bancárias
                   </span>
                 </button>
               </div>
@@ -342,7 +347,7 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                   <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
                     <div>
                       <label className={labelClass}>
-                        Valor da Taxa de Serviço por Cota (R$) *
+                        Valor do Rateio de Custos por Cota (R$) *
                       </label>
                       <input
                         type="number"
@@ -358,7 +363,7 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                     {Number(quotaPrice) > 0 && Number(serviceFee) > 0 && (
                       <div className="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
                         <span className="block text-[10px] font-bold uppercase tracking-wide opacity-80">
-                          Valor único para o participante
+                          Valor total por cota para o participante
                         </span>
                         <strong className="font-display text-base">
                           {formatCurrency(
@@ -366,16 +371,23 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                           )}
                         </strong>{' '}
                         <span className="text-[11px] opacity-85">
-                          (Cota {formatCurrency(Number(quotaPrice))} + Taxa{' '}
-                          {formatCurrency(Number(serviceFee))})
+                          (Cota do Jogo {formatCurrency(Number(quotaPrice))} +
+                          Rateio de Custos {formatCurrency(Number(serviceFee))})
                         </span>
                       </div>
                     )}
                   </div>
 
+                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Mantenha o valor coerente com os custos operacionais diretos
+                    do bolão (hospedagem, domínio, deslocamento até a casa
+                    lotérica, internet e eventuais taxas bancárias), sem fins
+                    lucrativos.
+                  </p>
+
                   <div>
                     <label className={labelClass}>
-                      Exibição da Taxa para os Participantes
+                      Exibição do Rateio de Custos para os Participantes
                     </label>
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
@@ -404,10 +416,10 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                         }`}
                       >
                         <span className="block text-xs font-bold">
-                          Transparente (detalhar taxa)
+                          Transparente (detalhar rateio)
                         </span>
                         <span className="block text-[11px] opacity-80">
-                          Informa claramente Cota + Taxa de serviço
+                          Informa claramente Cota do Jogo + Rateio de Custos
                         </span>
                       </button>
                     </div>

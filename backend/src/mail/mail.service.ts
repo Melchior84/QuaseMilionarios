@@ -3,12 +3,18 @@ import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface EnvioEmail {
   para: string;
   assunto: string;
   texto: string;
   html: string;
   linkDestaque?: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface BolaoEmailJogo {
@@ -50,11 +56,13 @@ export interface BolaoEmailResumoBase {
   quotaPrice: number;
   allowMultipleQuotas: boolean;
   description?: string | null;
+  closingNotes?: string | null;
   totalParticipants: number;
   totalQuotas: number;
   totalRaised: number;
   games: BolaoEmailJogo[];
   ticketsCount: number;
+  attachments?: EmailAttachment[];
 }
 
 export interface EmailFechamentoParticipanteParams extends BolaoEmailResumoBase {
@@ -191,7 +199,25 @@ export class MailService {
       `<p style="font-size:11px;color:#64748b">Quase Milionários · Desenvolvido por <strong>Studios Melk</strong></p>` +
       `</div>`;
 
+    const validAttachments = (email.attachments || []).filter(
+      (a) => a.filename && a.content && a.content.length > 0,
+    );
+
     if (this.brevoApiKey) {
+      const payload: Record<string, unknown> = {
+        sender: { name: this.senderName, email: this.senderEmail },
+        to: [{ email: destinatarioFinal }],
+        subject: assuntoFinal,
+        htmlContent: htmlComRodape,
+        textContent: textoFinal,
+      };
+      if (validAttachments.length > 0) {
+        payload.attachment = validAttachments.map((a) => ({
+          name: a.filename,
+          content: a.content.toString('base64'),
+        }));
+      }
+
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
@@ -199,13 +225,7 @@ export class MailService {
           'content-type': 'application/json',
           accept: 'application/json',
         },
-        body: JSON.stringify({
-          sender: { name: this.senderName, email: this.senderEmail },
-          to: [{ email: destinatarioFinal }],
-          subject: assuntoFinal,
-          htmlContent: htmlComRodape,
-          textContent: textoFinal,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const detalhe = await res.text();
@@ -213,7 +233,7 @@ export class MailService {
         throw new Error(`Falha ao enviar e-mail via Brevo (${res.status}).`);
       }
       this.logger.log(
-        `E-mail enviado via Brevo API para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}.`,
+        `E-mail enviado via Brevo API para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}${validAttachments.length > 0 ? ` (${validAttachments.length} anexo(s))` : ''}.`,
       );
       return;
     }
@@ -225,6 +245,9 @@ export class MailService {
           `Para:    ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}`,
           `Assunto: ${assuntoFinal}`,
           email.linkDestaque ? `Link:    ${email.linkDestaque}` : null,
+          validAttachments.length > 0
+            ? `Anexos:  ${validAttachments.map((a) => `${a.filename} (${Math.round(a.content.length / 1024)} KB)`).join(', ')}`
+            : null,
           `Corpo:\n${textoFinal}`,
           '===============================================================',
         ]
@@ -240,9 +263,17 @@ export class MailService {
       subject: assuntoFinal,
       text: textoFinal,
       html: htmlComRodape,
+      ...(validAttachments.length > 0
+        ? {
+            attachments: validAttachments.map((a) => ({
+              filename: a.filename,
+              content: a.content,
+            })),
+          }
+        : {}),
     });
     this.logger.log(
-      `E-mail enviado via SMTP para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}.`,
+      `E-mail enviado via SMTP para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}${validAttachments.length > 0 ? ` (${validAttachments.length} anexo(s))` : ''}.`,
     );
   }
 
@@ -347,16 +378,27 @@ export class MailService {
         p.baseQuotaPrice !== undefined,
     );
     const feeDetailTxt = showTransparentFee
-      ? ` — Cota ${brl(p.baseQuotaPrice!)} + Taxa de serviço ${brl(p.serviceFee!)}`
+      ? ` — Cota do Jogo ${brl(p.baseQuotaPrice!)} + Rateio de Custos ${brl(p.serviceFee!)}`
+      : '';
+    const closingNotesClean = p.closingNotes?.trim() || '';
+    const closingNotesHtml = closingNotesClean
+      ? `<div style="margin:14px 0;padding:14px 16px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px">
+          <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#1d4ed8">Recado do Organizador</div>
+          <p style="margin:6px 0 0 0;font-size:13px;line-height:1.55;color:#1e3a8a">${escapeHtml(closingNotesClean).replace(/\n/g, '<br/>')}</p>
+        </div>`
       : '';
 
     await this.enviar({
       para: p.para,
       assunto: `🍀 Bolão fechado: ${p.poolName} (${p.lotteryType}) — Quase Milionários`,
       linkDestaque: linkBolao,
+      attachments: p.attachments,
       texto:
         `Olá ${p.nomeParticipante}!\n\n` +
         `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
+        (closingNotesClean
+          ? `RECADO DO ORGANIZADOR:\n${closingNotesClean}\n\n`
+          : '') +
         `SUA PARTICIPAÇÃO:\n` +
         `- Cotas confirmadas: ${p.minhasCotas}\n` +
         `- Valor pago: ${brl(p.meuValorPago)}\n\n` +
@@ -368,7 +410,7 @@ export class MailService {
         `- Total de cotas confirmadas: ${p.totalQuotas}\n` +
         `- Valor total arrecadado: ${brl(p.totalRaised)}\n` +
         (p.ticketsCount > 0
-          ? `- Bilhetes anexados: ${p.ticketsCount} (disponíveis no site)\n`
+          ? `- Bilhetes anexados: ${p.ticketsCount} (enviados em anexo neste e-mail e disponíveis no site)\n`
           : '') +
         (p.description ? `- Observações: ${p.description}\n` : '') +
         `\nJOGOS REALIZADOS:\n${this.renderGamesText(p.games)}\n\n` +
@@ -385,6 +427,8 @@ export class MailService {
           </p>
         </div>
 
+        ${closingNotesHtml}
+
         <h3 style="margin:18px 0 8px 0;color:#065f46">Resumo do Bolão</h3>
         <table style="border-collapse:collapse;width:100%;font-size:13px">
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Data do Sorteio</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${fmtDate(p.drawAt)}</td></tr>
@@ -392,7 +436,7 @@ export class MailService {
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor da Cota</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${brl(p.quotaPrice)} (${p.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'}${escapeHtml(feeDetailTxt)})</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Participantes Confirmados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.totalParticipants} participante(s) • ${p.totalQuotas} cota(s)</td></tr>
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Valor Total Arrecadado</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0"><strong style="color:#047857">${brl(p.totalRaised)}</strong></td></tr>
-          ${p.ticketsCount > 0 ? `<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Bilhetes Registrados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.ticketsCount} anexo(s) disponível(is) no site</td></tr>` : ''}
+          ${p.ticketsCount > 0 ? `<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Bilhetes Registrados</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${p.ticketsCount} anexo(s) enviado(s) neste e-mail e disponível(is) no site</td></tr>` : ''}
         </table>
 
         ${p.description ? `<p style="margin-top:10px;font-size:13px;color:#475569"><strong>Observações:</strong> ${escapeHtml(p.description)}</p>` : ''}
@@ -563,7 +607,7 @@ export class MailService {
             ${
               hasServiceFee
                 ? `<td style="padding:10px;border:1px solid #c7d2fe;background:#eef2ff;width:25%;vertical-align:top">
-              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#3730a3">Taxa de Serviço</div>
+              <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#3730a3">Rateio de Custos</div>
               <div style="font-size:16px;font-weight:bold;color:#4338ca;margin-top:4px">${brl(totalServiceFee)}</div>
               <div style="font-size:11px;color:#3730a3;margin-top:2px">${brl(p.serviceFee || 0)} por cota</div>
             </td>`
@@ -584,18 +628,30 @@ export class MailService {
       </div>
     `;
 
+    const closingNotesClean = p.closingNotes?.trim() || '';
+    const closingNotesHtml = closingNotesClean
+      ? `<div style="margin:14px 0;padding:14px 16px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px">
+          <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#1d4ed8">Recado do Organizador (enviado aos participantes)</div>
+          <p style="margin:6px 0 0 0;font-size:13px;line-height:1.55;color:#1e3a8a">${escapeHtml(closingNotesClean).replace(/\n/g, '<br/>')}</p>
+        </div>`
+      : '';
+
     await this.enviar({
       para: p.para,
       assunto: `[Organizador] Bolão fechado: ${p.poolName} (${brl(p.totalRaised)}) — Quase Milionários`,
       linkDestaque: linkBolao,
+      attachments: p.attachments,
       texto:
         `Olá ${p.nomeOrganizador}!\n\n` +
         `O bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi fechado.\n\n` +
+        (closingNotesClean
+          ? `RECADO DO ORGANIZADOR:\n${closingNotesClean}\n\n`
+          : '') +
         `CONTABILIDADE DO ORGANIZADOR:\n` +
         `- Total pago pelos participantes (PIX): ${brl(p.totalRaised)} (${p.totalParticipants} participante(s) | ${p.totalQuotas} cota(s))\n` +
         (hasServiceFee
           ? `- Valor destinado aos jogos (cotas): ${brl(totalQuotasAmount)}\n` +
-            `- Taxa de serviço arrecadada: ${brl(totalServiceFee)} (${brl(p.serviceFee || 0)}/cota)\n`
+            `- Rateio de custos operacionais: ${brl(totalServiceFee)} (${brl(p.serviceFee || 0)}/cota)\n`
           : '') +
         `- Total gasto nos jogos: ${totalGastoTxt} (${p.games.length} jogo(s))\n` +
         `- Resultado do caixa: ${accountingStatus.plainText}\n\n` +
@@ -614,6 +670,8 @@ export class MailService {
         <p>O bolão <strong>${escapeHtml(p.poolName)}</strong> foi fechado. Segue o relatório completo do organizador:</p>
 
         ${contabilidadeHtml}
+
+        ${closingNotesHtml}
 
         <table style="border-collapse:collapse;width:100%;font-size:13px;margin:12px 0">
           <tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc"><strong>Loteria / Concurso</strong></td><td style="padding:6px 8px;border:1px solid #e2e8f0">${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}</td></tr>

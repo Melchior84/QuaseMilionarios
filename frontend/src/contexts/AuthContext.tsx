@@ -23,6 +23,7 @@ interface AuthContextValue {
     name: string,
     email: string,
     password: string,
+    confirmAdult?: boolean,
   ) => Promise<RegisterResult>;
   loginWithGoogle: (credential: string) => Promise<void>;
   verifyEmail: (token: string) => Promise<{ message: string }>;
@@ -74,11 +75,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     name: string,
     email: string,
     password: string,
+    confirmAdult?: boolean,
   ): Promise<RegisterResult> => {
     const { data } = await api.post<RegisterResult>('/auth/register', {
       name,
       email,
       password,
+      ...(confirmAdult !== undefined ? { confirmAdult } : {}),
     });
     return data;
   };

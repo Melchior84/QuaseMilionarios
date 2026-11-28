@@ -9,6 +9,7 @@ import {
   FileImage,
   Lock,
   Mail,
+  MessageSquareText,
   Pencil,
   Plus,
   Receipt,
@@ -19,9 +20,11 @@ import {
   Trophy,
   Upload,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
+import { CostSharingTooltip } from '../components/CostSharingTooltip';
 import { PoolFormModal } from '../components/PoolFormModal';
 import { PoolInviteGenerator } from '../components/PoolInviteGenerator';
 import {
@@ -46,6 +49,7 @@ type OrgTab =
   | 'payments'
   | 'games'
   | 'tickets'
+  | 'message'
   | 'result';
 
 export function OrganizationPage() {
@@ -79,6 +83,9 @@ export function OrganizationPage() {
 
   // Fechamento / e-mails
   const [emailActionLoading, setEmailActionLoading] = useState(false);
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [closingNotesInput, setClosingNotesInput] = useState('');
+  const [savingClosingNotes, setSavingClosingNotes] = useState(false);
 
   // Resultado do Sorteio
   const [drawnNumbersInput, setDrawnNumbersInput] = useState('');
@@ -110,6 +117,7 @@ export function OrganizationPage() {
     try {
       const { data } = await api.get<PoolDetail>(`/pools/${poolId}`);
       setPool(data);
+      setClosingNotesInput(data.closingNotes || '');
       setDrawnNumbersInput(data.drawnNumbers || '');
       setResultNotesInput(data.resultNotes || '');
       setError('');
@@ -265,20 +273,24 @@ export function OrganizationPage() {
     }
   };
 
-  const handleClosePool = async () => {
+  const handleClosePool = () => {
     if (!pool) return;
-    if (
-      !window.confirm(
-        'Deseja fechar este bolão para novas participações? Depois de cadastrar todos os jogos, você poderá clicar em "Enviar E-mail de Resumo".',
-      )
-    ) {
-      return;
-    }
+    setClosingNotesInput(pool.closingNotes || '');
+    setShowCloseModal(true);
+  };
+
+  const handleConfirmClosePool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool) return;
     setEmailActionLoading(true);
     setFeedback('');
     setError('');
     try {
-      await api.patch(`/pools/${pool.id}`, { status: 'CLOSED' });
+      await api.patch(`/pools/${pool.id}`, {
+        status: 'CLOSED',
+        closingNotes: closingNotesInput.trim(),
+      });
+      setShowCloseModal(false);
       setFeedback(
         'Bolão fechado para novas participações! Quando todos os jogos estiverem cadastrados, clique em "Enviar E-mail de Resumo" para notificar os participantes e o organizador.',
       );
@@ -287,6 +299,29 @@ export function OrganizationPage() {
       setError(extractErrorMessage(err, 'Erro ao fechar o bolão.'));
     } finally {
       setEmailActionLoading(false);
+    }
+  };
+
+  const handleSaveClosingNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool) return;
+    setSavingClosingNotes(true);
+    setFeedback('');
+    setError('');
+    try {
+      await api.patch(`/pools/${pool.id}`, {
+        closingNotes: closingNotesInput.trim(),
+      });
+      setFeedback(
+        'Recado de fechamento salvo! Ele aparecerá na tela do bolão e será incluído no E-mail de Resumo.',
+      );
+      await refreshSelected();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao salvar o recado de fechamento.'),
+      );
+    } finally {
+      setSavingClosingNotes(false);
     }
   };
 
@@ -774,6 +809,11 @@ export function OrganizationPage() {
                       badge: pool.tickets.length,
                     },
                     {
+                      id: 'message',
+                      label: 'Recado Organizador',
+                      icon: MessageSquareText,
+                    },
+                    {
                       id: 'result',
                       label: 'Resultado',
                       icon: Trophy,
@@ -904,8 +944,9 @@ export function OrganizationPage() {
 
                         {hasFee && (
                           <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-4 dark:border-indigo-500/25 dark:bg-indigo-500/10">
-                            <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300">
-                              Taxa de Serviço
+                            <p className="inline-flex items-center text-[11px] font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300">
+                              Rateio de Custos
+                              <CostSharingTooltip align="center" />
                             </p>
                             <p className="mt-1 font-display text-xl font-extrabold text-indigo-700 dark:text-indigo-300">
                               {formatCurrency(totalServiceFee)}
@@ -965,9 +1006,17 @@ export function OrganizationPage() {
                       <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
                         {formatCurrency(pool.prizeAmount)} • Cota:{' '}
                         {formatCurrency(pool.quotaPrice)}
-                        {pool.hasServiceFee && (pool.serviceFee || 0) > 0
-                          ? ` + Taxa ${formatCurrency(pool.serviceFee || 0)} = ${formatCurrency(pool.effectiveQuotaPrice ?? pool.quotaPrice)}`
-                          : ''}{' '}
+                        {pool.hasServiceFee && (pool.serviceFee || 0) > 0 && (
+                          <>
+                            {' + Rateio de Custos '}
+                            {formatCurrency(pool.serviceFee || 0)}
+                            <CostSharingTooltip align="center" />
+                            {' = '}
+                            {formatCurrency(
+                              pool.effectiveQuotaPrice ?? pool.quotaPrice,
+                            )}
+                          </>
+                        )}{' '}
                         (
                         {pool.allowMultipleQuotas
                           ? 'Múltiplas cotas'
@@ -1612,6 +1661,79 @@ export function OrganizationPage() {
                 </section>
               )}
 
+              {/* ABA: RECADO DO ORGANIZADOR */}
+              {activeTab === 'message' && (
+                <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <div>
+                    <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
+                      <MessageSquareText className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      Recado do Organizador
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Escreva informações importantes sobre o bolão (registro
+                      das apostas, sobra de caixa, orientações ou mensagem de
+                      boa sorte). O texto aparece em destaque na tela do bolão e
+                      segue automaticamente no <strong>E-mail de Resumo</strong>
+                      .
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleSaveClosingNotes} className="space-y-4">
+                    <textarea
+                      rows={5}
+                      value={closingNotesInput}
+                      onChange={(e) => setClosingNotesInput(e.target.value)}
+                      placeholder="Ex.: Jogos registrados na lotérica central. Sobrou R$ 10,00 que ficará de crédito para o próximo bolão. Boa sorte a todos!"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {closingNotesInput.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setClosingNotesInput('')}
+                          disabled={savingClosingNotes}
+                          className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          Limpar texto
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={savingClosingNotes}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                      >
+                        <MessageSquareText className="h-3.5 w-3.5" />
+                        {savingClosingNotes ? 'Salvando...' : 'Salvar Recado'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {closingNotesInput.trim() && (
+                    <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        Prévia na tela do bolão
+                      </p>
+                      <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-500/30 dark:bg-sky-500/10">
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                            <MessageSquareText className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display text-xs font-bold uppercase tracking-wide text-sky-900 dark:text-sky-200">
+                              Recado do Organizador
+                            </p>
+                            <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-sky-950 dark:text-sky-100">
+                              {closingNotesInput.trim()}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
               {/* ABA 5: RESULTADO */}
               {activeTab === 'result' && (
                 <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/30 dark:bg-slate-900/80 dark:shadow-none">
@@ -1807,6 +1929,81 @@ export function OrganizationPage() {
           onClose={() => setShowEditModal(false)}
           onSaved={refreshSelected}
         />
+      )}
+
+      {showCloseModal && pool && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-gold-500/15 dark:text-gold-300">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Fechar Bolão para Novas Apostas
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {pool.name} • {pool.lotteryType}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCloseModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmClosePool} className="mt-4 space-y-4">
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Ao fechar o bolão, não serão aceitas novas participações. Nenhum
+                e-mail será enviado agora — após cadastrar todos os jogos, você
+                poderá clicar em <strong>Enviar E-mail de Resumo</strong>.
+              </p>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <MessageSquareText className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                  Recado / Aviso do Organizador (opcional)
+                </label>
+                <textarea
+                  rows={4}
+                  value={closingNotesInput}
+                  onChange={(e) => setClosingNotesInput(e.target.value)}
+                  placeholder="Escreva algo importante para os participantes (ex.: onde os jogos foram registrados, sobra de caixa, orientações ou uma mensagem de boa sorte)..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
+                />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Esse texto aparecerá em destaque na tela do bolão e será
+                  enviado junto no E-mail de Resumo (você também poderá editá-lo
+                  depois antes de enviar o e-mail).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowCloseModal(false)}
+                  disabled={emailActionLoading}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={emailActionLoading}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  {emailActionLoading ? 'Fechando...' : 'Confirmar Fechamento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

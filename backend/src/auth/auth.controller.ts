@@ -5,6 +5,7 @@ import {
   HttpCode,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -28,6 +29,12 @@ export class AuthController {
   @Get('config')
   config() {
     return this.authService.getPublicConfig();
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Get('check-domain')
+  checkDomain(@Query('email') email?: string) {
+    return this.authService.checkDomainTrusted(email);
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 10 } })

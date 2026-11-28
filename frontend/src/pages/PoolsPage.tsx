@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { CostSharingTooltip } from '../components/CostSharingTooltip';
 import { api, extractErrorMessage } from '../services/api';
 import { PoolSummary } from '../types';
 import {
@@ -288,8 +289,9 @@ export function PoolsPage() {
                         pool.showServiceFeeToParticipants &&
                         (pool.serviceFee || 0) > 0 && (
                           <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                            Cota {formatCurrency(pool.quotaPrice)} + Taxa{' '}
-                            {formatCurrency(pool.serviceFee || 0)}
+                            Cota do Jogo {formatCurrency(pool.quotaPrice)} +
+                            Rateio {formatCurrency(pool.serviceFee || 0)}
+                            <CostSharingTooltip align="right" />
                           </p>
                         )}
                     </div>

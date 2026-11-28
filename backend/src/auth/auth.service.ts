@@ -49,6 +49,31 @@ export class AuthService {
     return { googleClientId: this.googleClientId };
   }
 
+  async isEmailDomainTrusted(rawEmail: string): Promise<boolean> {
+    const email = this.normalizeEmail(rawEmail);
+    const adminEmails = this.getAdminEmails();
+    if (adminEmails.includes(email)) return true;
+
+    const domain = email.split('@')[1] || '';
+    if (!domain) return false;
+
+    const trusted = await this.prisma.trustedDomain.findFirst({
+      where: {
+        domain: domain.toLowerCase(),
+        active: true,
+      },
+    });
+    return Boolean(trusted);
+  }
+
+  async checkDomainTrusted(rawEmail?: string) {
+    if (!rawEmail || !rawEmail.includes('@')) {
+      return { trusted: false };
+    }
+    const trusted = await this.isEmailDomainTrusted(rawEmail);
+    return { trusted };
+  }
+
   private normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
   }
@@ -178,6 +203,15 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const email = this.normalizeEmail(dto.email);
 
+    const isTrustedDomain = await this.isEmailDomainTrusted(email);
+    if (!isTrustedDomain && !dto.confirmAdult) {
+      throw new BadRequestException({
+        code: 'ADULT_CONFIRMATION_REQUIRED',
+        message:
+          'Para cadastros com e-mail fora dos domínios autorizados, é obrigatório declarar expressamente que você possui 18 anos ou mais.',
+      });
+    }
+
     const existingAuthUser = await this.authPrisma.authUser.findUnique({
       where: { email },
     });
@@ -201,7 +235,16 @@ export class AuthService {
       },
     });
 
-    const appUser = await this.syncAppUser(authUser);
+    let appUser = await this.syncAppUser(authUser);
+    if (dto.confirmAdult) {
+      appUser = await this.prisma.appUser.update({
+        where: { id: appUser.id },
+        data: {
+          isAdultConfirmed: true,
+          adultConfirmedAt: new Date(),
+        },
+      });
+    }
 
     try {
       await this.createAndSendEmailVerification(appUser, email);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -15,7 +15,7 @@ import {
 import { GoogleButton } from '../components/GoogleButton';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
-import { extractErrorMessage } from '../services/api';
+import { api, extractErrorMessage } from '../services/api';
 
 export function AuthPage() {
   const { login, register, resendVerification } = useAuth();
@@ -44,12 +44,61 @@ export function AuthPage() {
   >(null);
   const [resending, setResending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState('');
+  const [domainTrusted, setDomainTrusted] = useState<boolean | null>(null);
+  const [confirmAdult, setConfirmAdult] = useState(false);
+
+  useEffect(() => {
+    if (mode !== 'register') {
+      setDomainTrusted(null);
+      setConfirmAdult(false);
+      return;
+    }
+    const trimmed = email.trim().toLowerCase();
+    const atIdx = trimmed.indexOf('@');
+    if (atIdx <= 0 || !trimmed.slice(atIdx + 1).includes('.')) {
+      setDomainTrusted(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .get<{ trusted: boolean }>('/auth/check-domain', {
+          params: { email: trimmed },
+        })
+        .then(({ data }) => {
+          if (!cancelled) {
+            setDomainTrusted(Boolean(data.trusted));
+            if (data.trusted) setConfirmAdult(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setDomainTrusted(false);
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [email, mode]);
+
+  const requiresAdultDeclaration =
+    mode === 'register' && domainTrusted === false;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setResendFeedback('');
     setUnverifiedLoginEmail(null);
+
+    if (requiresAdultDeclaration && !confirmAdult) {
+      setError(
+        'Para concluir o cadastro, declare expressamente que você possui 18 anos ou mais.',
+      );
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -57,7 +106,12 @@ export function AuthPage() {
         await login(email, password);
         navigate(safeRedirect, { replace: true });
       } else {
-        const res = await register(name, email, password);
+        const res = await register(
+          name,
+          email,
+          password,
+          requiresAdultDeclaration ? confirmAdult : undefined,
+        );
         if (res.requiresEmailVerification) {
           setPendingVerificationEmail(res.email);
           setPendingRequiresAdminApproval(Boolean(res.requiresAdminApproval));
@@ -73,6 +127,8 @@ export function AuthPage() {
           | undefined;
         if (payload?.code === 'EMAIL_NOT_VERIFIED') {
           setUnverifiedLoginEmail(payload.email || email.trim().toLowerCase());
+        } else if (payload?.code === 'ADULT_CONFIRMATION_REQUIRED') {
+          setDomainTrusted(false);
         }
       }
       setError(
@@ -139,6 +195,12 @@ export function AuthPage() {
             Organize bolões de loteria entre amigos com controle total de cotas,
             PIX e bilhetes.
           </p>
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-rose-300 bg-rose-50 px-3.5 py-1 text-xs font-bold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              18+
+            </span>
+            <span>Proibido para menores de 18 anos</span>
+          </div>
         </div>
 
         <div className="rounded-3xl border border-slate-200/90 bg-white/90 p-6 shadow-xl shadow-slate-900/5 backdrop-blur dark:border-slate-800/90 dark:bg-slate-900/80 dark:shadow-2xl sm:p-8">
@@ -331,9 +393,29 @@ export function AuthPage() {
               </div>
             </div>
 
+            {requiresAdultDeclaration && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50/90 p-3 text-xs text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
+                <input
+                  type="checkbox"
+                  required
+                  checked={confirmAdult}
+                  onChange={(e) => setConfirmAdult(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-rose-400 text-rose-600 focus:ring-rose-500"
+                />
+                <span className="leading-relaxed">
+                  <strong>Declaração obrigatória (+18):</strong> Declaro
+                  expressamente que possuo <strong>18 anos ou mais</strong> e
+                  estou ciente de que a participação em bolões de loteria é
+                  proibida para menores de 18 anos.
+                </span>
+              </label>
+            )}
+
             <button
               type="submit"
-              disabled={submitting}
+              disabled={
+                submitting || (requiresAdultDeclaration && !confirmAdult)
+              }
               className="mt-2 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 py-3 text-sm font-bold text-white shadow-lg shadow-brand-500/20 transition hover:brightness-105 disabled:opacity-60 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950"
             >
               {submitting

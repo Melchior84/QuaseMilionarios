@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Copy, QrCode } from 'lucide-react';
 import { formatCurrency } from '../utils/format';
+import { CostSharingTooltip } from './CostSharingTooltip';
 
 interface PixQrCardProps {
   pixPayload: string;
   receiverName?: string | null;
   amount?: number;
+  breakdown?: {
+    quotaAmount: number;
+    costSharingAmount: number;
+  };
   compact?: boolean;
 }
 
@@ -14,6 +19,7 @@ export function PixQrCard({
   pixPayload,
   receiverName,
   amount,
+  breakdown,
   compact = false,
 }: PixQrCardProps) {
   const [copied, setCopied] = useState(false);
@@ -54,6 +60,25 @@ export function PixQrCard({
           </span>
         )}
       </div>
+
+      {breakdown && breakdown.costSharingAmount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200/80 bg-white/85 px-3.5 py-2 text-xs text-slate-700 dark:border-slate-700/80 dark:bg-slate-950/70 dark:text-slate-300">
+          <span>
+            Cota do Jogo:{' '}
+            <strong className="text-brand-700 dark:text-brand-300">
+              {formatCurrency(breakdown.quotaAmount)}
+            </strong>
+          </span>
+          <span className="text-slate-400">+</span>
+          <span className="inline-flex items-center">
+            Rateio de Custos:{' '}
+            <strong className="ml-1 text-slate-900 dark:text-white">
+              {formatCurrency(breakdown.costSharingAmount)}
+            </strong>
+            <CostSharingTooltip align="right" />
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-col items-center gap-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg shadow-slate-900/10 dark:border-transparent dark:shadow-black/40">

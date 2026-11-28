@@ -7,14 +7,24 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  ExternalLink,
+  FileImage,
+  FileText,
+  MessageSquareText,
   Minus,
   Plus,
   Sparkles,
   Trophy,
   Users,
 } from 'lucide-react';
+import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
-import { api, extractErrorMessage } from '../services/api';
+import { CostSharingTooltip } from '../components/CostSharingTooltip';
+import {
+  api,
+  extractErrorMessage,
+  openAuthenticatedFile,
+} from '../services/api';
 import { PoolDetail } from '../types';
 import {
   EFFECTIVE_POOL_STATUS_META,
@@ -38,6 +48,8 @@ export function PoolDetailPage() {
   const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState('');
   const [gamesExpanded, setGamesExpanded] = useState(true);
+  const [ticketsExpanded, setTicketsExpanded] = useState(true);
+  const [newQuotasExpanded, setNewQuotasExpanded] = useState(false);
 
 
   const loadPool = useCallback(async () => {
@@ -82,6 +94,7 @@ export function PoolDetailPage() {
       setNotes('');
       setReceiptFile(null);
       setFeeAcknowledged(false);
+      setNewQuotasExpanded(false);
       setJoinFeedback(
         'Solicitação registrada! Assim que o organizador confirmar seu pagamento PIX, seu nome aparecerá na lista oficial de participantes.',
       );
@@ -134,6 +147,13 @@ export function PoolDetailPage() {
     pool.myParticipations.some(
       (p) => p.paymentStatus === 'PENDING' || p.paymentStatus === 'CONFIRMED',
     );
+  const hasExistingMultipleQuotasParticipation =
+    pool.allowMultipleQuotas &&
+    pool.myParticipations.some(
+      (p) => p.paymentStatus === 'PENDING' || p.paymentStatus === 'CONFIRMED',
+    );
+  const isJoinFormVisible =
+    !hasExistingMultipleQuotasParticipation || newQuotasExpanded;
   const sortedConfirmedParticipants = [...pool.confirmedParticipants].sort(
     (a, b) =>
       getUserDisplayName(a.user).localeCompare(
@@ -215,8 +235,9 @@ export function PoolDetailPage() {
             </p>
             {showTransparentFee && (
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Cota {formatCurrency(pool.quotaPrice)} + Taxa de serviço{' '}
-                {formatCurrency(pool.serviceFee || 0)}
+                Cota do Jogo {formatCurrency(pool.quotaPrice)} + Rateio de
+                Custos {formatCurrency(pool.serviceFee || 0)}
+                <CostSharingTooltip align="center" />
               </p>
             )}
           </div>
@@ -242,6 +263,24 @@ export function PoolDetailPage() {
           </div>
         </div>
       </section>
+
+      {pool.closingNotes?.trim() && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/80 p-5 shadow-sm dark:border-sky-500/30 dark:bg-sky-500/10 dark:shadow-none">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+              <MessageSquareText className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-sm font-bold uppercase tracking-wide text-sky-900 dark:text-sky-200">
+                Recado do Organizador
+              </h2>
+              <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-sky-950 dark:text-sky-100">
+                {pool.closingNotes.trim()}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Coluna Esquerda: Lista Oficial de Participantes */}
@@ -449,6 +488,165 @@ export function PoolDetailPage() {
             </section>
           )}
 
+          {/* Bilhetes Registrados (quando o organizador anexar bilhetes) */}
+          {pool.tickets.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+              <button
+                type="button"
+                onClick={() => setTicketsExpanded((prev) => !prev)}
+                className={`flex w-full items-center justify-between gap-2 text-left ${
+                  ticketsExpanded ? 'mb-4' : ''
+                }`}
+              >
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+                    <FileImage className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+                    Bilhetes Registrados
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Comprovantes oficiais das apostas anexados pelo organizador.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                    {pool.tickets.length}{' '}
+                    {pool.tickets.length === 1 ? 'bilhete' : 'bilhetes'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {ticketsExpanded ? (
+                      <>
+                        Recolher
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Expandir
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </span>
+                </div>
+              </button>
+
+              {ticketsExpanded && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {pool.tickets.map((ticket) => {
+                    const isPdf = ticket.fileUrl
+                      .toLowerCase()
+                      .endsWith('.pdf');
+                    return (
+                      <div
+                        key={ticket.id}
+                        className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openAuthenticatedFile(ticket.fileUrl)}
+                          className="group relative block h-36 w-full overflow-hidden bg-slate-200/70 dark:bg-slate-900"
+                          title="Clique para abrir o bilhete em tela cheia"
+                        >
+                          {isPdf ? (
+                            <div className="flex h-full flex-col items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300">
+                              <FileText className="h-9 w-9 text-rose-500" />
+                              <span className="text-[11px] font-semibold">
+                                Documento PDF
+                              </span>
+                            </div>
+                          ) : (
+                            <AuthenticatedImage
+                              filePath={ticket.fileUrl}
+                              alt={ticket.title}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                          )}
+                        </button>
+                        <div className="flex items-center justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                              {ticket.title}
+                            </p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {formatDateTime(ticket.createdAt)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openAuthenticatedFile(ticket.fileUrl)
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700 transition hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Abrir
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Minhas Solicitações neste Bolão (sempre acima de novas cotas) */}
+          {pool.myParticipations.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+              <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+                Minhas cotas neste bolão
+              </h3>
+              {joinFeedback && (
+                <div className="mb-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                  {joinFeedback}
+                </div>
+              )}
+              <div className="space-y-2.5">
+                {pool.myParticipations.map((p) => {
+                  const meta = PAYMENT_STATUS_META[p.paymentStatus];
+                  const feePart = showTransparentFee
+                    ? Number((p.quotas * (pool.serviceFee || 0)).toFixed(2))
+                    : 0;
+                  const gamesPart = showTransparentFee
+                    ? Math.max(0, Number((p.totalAmount - feePart).toFixed(2)))
+                    : p.totalAmount;
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">
+                          {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'} •{' '}
+                          {formatCurrency(p.totalAmount)}
+                        </p>
+                        {showTransparentFee && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300">
+                            Cota do Jogo:{' '}
+                            <strong className="text-brand-700 dark:text-brand-300">
+                              {formatCurrency(gamesPart)}
+                            </strong>{' '}
+                            • Rateio de Custos:{' '}
+                            <strong className="text-slate-800 dark:text-slate-100">
+                              {formatCurrency(feePart)}
+                            </strong>
+                            <CostSharingTooltip align="right" />
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Enviado em {formatDateTime(p.createdAt)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {!pool.isJoinOpen ? (
             <section className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
               <Clock className="mx-auto mb-2 h-8 w-8 text-amber-500 dark:text-amber-400" />
@@ -476,25 +674,56 @@ export function PoolDetailPage() {
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Este bolão permite apenas 1 cota por participante e você já
-                possui uma participação ativa ou em análise abaixo.
+                possui uma participação ativa ou em análise acima.
               </p>
             </section>
           ) : (
             <section className="rounded-2xl border border-brand-200 bg-white p-6 shadow-sm dark:border-brand-500/25 dark:bg-slate-900/80 dark:shadow-none">
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                Garantir minha cota
-              </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Ingresso aberto até{' '}
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {formatDateTime(pool.joinDeadlineAt)}
-                </span>
-                . O pagamento PIX precisa ser confirmado até{' '}
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {formatDateTime(pool.paymentConfirmationDeadlineAt)}
-                </span>{' '}
-                (1h após o fechamento), senão não participa do bolão.
-              </p>
+              {hasExistingMultipleQuotasParticipation ? (
+                <button
+                  type="button"
+                  onClick={() => setNewQuotasExpanded((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-3 text-left"
+                >
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                      {newQuotasExpanded
+                        ? 'Garantir minha cota'
+                        : 'Novas cotas'}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {newQuotasExpanded
+                        ? 'Clique para recolher o formulário de novas cotas'
+                        : 'Você já possui cotas neste bolão. Clique aqui se desejar adquirir novas cotas.'}
+                    </p>
+                  </div>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+                    {newQuotasExpanded ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </span>
+                </button>
+              ) : (
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Garantir minha cota
+                </h2>
+              )}
+
+              {isJoinFormVisible && (
+                <>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    Ingresso aberto até{' '}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {formatDateTime(pool.joinDeadlineAt)}
+                    </span>
+                    . O pagamento PIX precisa ser confirmado até{' '}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {formatDateTime(pool.paymentConfirmationDeadlineAt)}
+                    </span>{' '}
+                    (1h após o fechamento), senão não participa do bolão.
+                  </p>
 
               <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
                 <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
@@ -529,31 +758,40 @@ export function PoolDetailPage() {
 
               {showTransparentFee && (
                 <div className="mt-4 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 dark:border-gold-500/40 dark:bg-gold-500/10 dark:text-amber-100">
-                  <p className="font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
-                    Aviso sobre Taxa de Serviço
+                  <p className="inline-flex items-center font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
+                    Rateio de Custos Operacionais
+                    <CostSharingTooltip align="left" />
                   </p>
                   <p className="leading-relaxed">
-                    Este bolão possui uma{' '}
+                    Além do valor destinado integralmente às apostas oficiais,
+                    este bolão inclui um{' '}
                     <strong>
-                      taxa de serviço de {formatCurrency(pool.serviceFee || 0)}{' '}
+                      rateio de custos de {formatCurrency(pool.serviceFee || 0)}{' '}
                       por cota
-                    </strong>
-                    . Composição:{' '}
-                    <strong>{formatCurrency(pool.quotaPrice)}</strong> (cota do
-                    bolão) +{' '}
-                    <strong>{formatCurrency(pool.serviceFee || 0)}</strong>{' '}
-                    (taxa de serviço) ={' '}
-                    <strong>{formatCurrency(unitQuotaPrice)}</strong> por cota.
+                    </strong>{' '}
+                    (sem fins lucrativos), destinado exclusivamente a cobrir
+                    despesas operacionais como hospedagem do servidor, domínio,
+                    deslocamento até a casa lotérica, comunicação e eventuais
+                    taxas bancárias.
+                  </p>
+                  <div className="rounded-lg border border-amber-300/70 bg-white/75 px-3 py-2 text-xs text-slate-800 dark:border-gold-500/25 dark:bg-slate-950/60 dark:text-slate-200">
+                    <strong>Composição por cota:</strong> Cota do Jogo:{' '}
+                    <strong>{formatCurrency(pool.quotaPrice)}</strong> + Rateio
+                    de Custos:{' '}
+                    <strong>{formatCurrency(pool.serviceFee || 0)}</strong> ={' '}
+                    <strong>{formatCurrency(unitQuotaPrice)}</strong>
                     {effectiveQuotas > 1 && (
                       <>
                         {' '}
-                        Para {effectiveQuotas} cotas, o PIX total será de{' '}
+                        • Para {effectiveQuotas} cotas:{' '}
                         <strong>
                           {formatCurrency(totalForSelectedQuotas)}
                         </strong>
-                        .
                       </>
-                    )}{' '}
+                    )}
+                    .
+                  </div>
+                  <p className="text-[11px] opacity-90">
                     O valor exibido em <em>Arrecadado</em> considera apenas o
                     valor das cotas destinadas aos jogos.
                   </p>
@@ -565,8 +803,8 @@ export function PoolDetailPage() {
                       className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500"
                     />
                     <span>
-                      Estou ciente da taxa de serviço de{' '}
-                      {formatCurrency(pool.serviceFee || 0)} por cota incluída
+                      Estou ciente do rateio de custos operacionais de{' '}
+                      {formatCurrency(pool.serviceFee || 0)} por cota incluído
                       no pagamento PIX e desejo continuar.
                     </span>
                   </label>
@@ -576,19 +814,34 @@ export function PoolDetailPage() {
               <div className="mt-4">
                 {showTransparentFee && !feeAcknowledged ? (
                   <div className="rounded-xl border border-dashed border-amber-300 bg-slate-50 px-4 py-6 text-center text-xs text-slate-600 dark:border-gold-500/30 dark:bg-slate-950/60 dark:text-slate-400">
-                    Confirme acima que está ciente da taxa de serviço para
-                    visualizar o QR Code e o código PIX Copia e Cola.
+                    Confirme acima que está ciente do rateio de custos
+                    operacionais para visualizar o QR Code e o código PIX Copia
+                    e Cola.
                   </div>
                 ) : (
                   <PixQrCard
                     pixPayload={pool.pixPayload}
                     receiverName={pool.pixReceiverName}
                     amount={totalForSelectedQuotas}
+                    breakdown={
+                      showTransparentFee
+                        ? {
+                            quotaAmount: Number(
+                              (pool.quotaPrice * effectiveQuotas).toFixed(2),
+                            ),
+                            costSharingAmount: Number(
+                              (
+                                (pool.serviceFee || 0) * effectiveQuotas
+                              ).toFixed(2),
+                            ),
+                          }
+                        : undefined
+                    }
                   />
                 )}
               </div>
 
-              {joinFeedback && (
+              {joinFeedback && pool.myParticipations.length === 0 && (
                 <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
                   {joinFeedback}
                 </div>
@@ -643,59 +896,8 @@ export function PoolDetailPage() {
                     : `Já fiz o PIX (${formatCurrency(totalForSelectedQuotas)})`}
                 </button>
               </form>
-            </section>
-          )}
-
-          {/* Minhas Solicitações neste Bolão */}
-          {pool.myParticipations.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-              <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                Minhas cotas neste bolão
-              </h3>
-              <div className="space-y-2.5">
-                {pool.myParticipations.map((p) => {
-                  const meta = PAYMENT_STATUS_META[p.paymentStatus];
-                  const feePart = showTransparentFee
-                    ? Number((p.quotas * (pool.serviceFee || 0)).toFixed(2))
-                    : 0;
-                  const gamesPart = showTransparentFee
-                    ? Math.max(0, Number((p.totalAmount - feePart).toFixed(2)))
-                    : p.totalAmount;
-                  return (
-                    <div
-                      key={p.id}
-                      className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
-                    >
-                      <div className="space-y-0.5">
-                        <p className="text-sm font-bold text-slate-900 dark:text-white">
-                          {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'} •{' '}
-                          {formatCurrency(p.totalAmount)}
-                        </p>
-                        {showTransparentFee && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300">
-                            Valor para os jogos:{' '}
-                            <strong className="text-brand-700 dark:text-brand-300">
-                              {formatCurrency(gamesPart)}
-                            </strong>{' '}
-                            • Taxa de serviço:{' '}
-                            <strong className="text-slate-800 dark:text-slate-100">
-                              {formatCurrency(feePart)}
-                            </strong>
-                          </p>
-                        )}
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Enviado em {formatDateTime(p.createdAt)}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
-                      >
-                        {meta.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                </>
+              )}
             </section>
           )}
         </div>

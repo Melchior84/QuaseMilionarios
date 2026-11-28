@@ -56,8 +56,10 @@ model AppUser {
   isAuditor       Boolean         @default(false) @map("is_auditor")
   approvalStatus  ApprovalStatus  @default(PENDING) @map("approval_status")
   themePreference ThemePreference @default(DARK) @map("theme_preference")
-  receiveEmails   Boolean         @default(true) @map("receive_emails")
-  approvedById    String?         @map("approved_by_id")
+  receiveEmails    Boolean         @default(true) @map("receive_emails")
+  isAdultConfirmed Boolean         @default(false) @map("is_adult_confirmed")
+  adultConfirmedAt DateTime?       @map("adult_confirmed_at")
+  approvedById     String?         @map("approved_by_id")
   approvedAt      DateTime?       @map("approved_at")
   deletedAt       DateTime?       @map("deleted_at")
   createdAt       DateTime        @default(now()) @map("created_at")
@@ -97,6 +99,7 @@ model Pool {
   pixPayload          String     @map("pix_payload") @db.Text
   pixReceiverName     String?    @map("pix_receiver_name")
   description         String?    @db.Text
+  closingNotes                 String?    @map("closing_notes") @db.Text
   drawnNumbers                 String?    @map("drawn_numbers") @db.VarChar(255)
   resultNotes                  String?    @map("result_notes") @db.Text
   resultRecordedAt             DateTime?  @map("result_recorded_at")

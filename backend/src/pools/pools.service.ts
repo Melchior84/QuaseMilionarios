@@ -5,8 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
+import * as fs from 'fs';
+import * as path from 'path';
+import { getUploadsRoot } from '../common/multer.config';
 import { calculateCombinations } from '../lottery-types/lottery-types.service';
-import { MailService } from '../mail/mail.service';
+import { EmailAttachment, MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
@@ -123,7 +126,7 @@ export class PoolsService {
     const value = Number(serviceFee ?? 0);
     if (!Number.isFinite(value) || value <= 0) {
       throw new BadRequestException(
-        'Informe um valor de taxa de serviço maior que zero.',
+        'Informe um valor de rateio de custos maior que zero.',
       );
     }
     return Number(value.toFixed(2));
@@ -609,6 +612,9 @@ export class PoolsService {
         ...(dto.description !== undefined
           ? { description: dto.description.trim() || null }
           : {}),
+        ...(dto.closingNotes !== undefined
+          ? { closingNotes: dto.closingNotes.trim() || null }
+          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
       },
     });
@@ -682,7 +688,10 @@ export class PoolsService {
           },
         },
         games: { orderBy: { createdAt: 'asc' } },
-        tickets: { select: { id: true } },
+        tickets: {
+          select: { id: true, title: true, fileUrl: true },
+          orderBy: { createdAt: 'asc' },
+        },
         participations: {
           include: {
             user: {
@@ -809,6 +818,47 @@ export class PoolsService {
         ? Number((totalQuotasAmount - totalGamesCost).toFixed(2))
         : null;
 
+    const ticketsDir = path.resolve(getUploadsRoot(), 'tickets');
+    const usedAttachmentNames = new Set<string>();
+    const ticketAttachments: EmailAttachment[] = [];
+
+    for (let i = 0; i < pool.tickets.length; i += 1) {
+      const ticket = pool.tickets[i];
+      const safeFileName = path.basename(ticket.fileUrl || '');
+      if (!safeFileName) continue;
+      const fullPath = path.resolve(ticketsDir, safeFileName);
+      if (!fullPath.startsWith(ticketsDir + path.sep)) continue;
+      if (!fs.existsSync(fullPath)) continue;
+
+      try {
+        const content = fs.readFileSync(fullPath);
+        const ext = path.extname(safeFileName).toLowerCase() || '.jpg';
+        const rawBase = (ticket.title || `bilhete-${i + 1}`)
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9._-]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 60);
+        const baseName = rawBase || `bilhete-${i + 1}`;
+        const baseWithoutExt = baseName.toLowerCase().endsWith(ext)
+          ? baseName.slice(0, -ext.length)
+          : baseName;
+
+        let candidate = `${baseWithoutExt}${ext}`;
+        let suffix = 2;
+        while (usedAttachmentNames.has(candidate.toLowerCase())) {
+          candidate = `${baseWithoutExt}_${suffix}${ext}`;
+          suffix += 1;
+        }
+        usedAttachmentNames.add(candidate.toLowerCase());
+        ticketAttachments.push({ filename: candidate, content });
+      } catch (err) {
+        this.logger.warn(
+          `Não foi possível ler o bilhete ${safeFileName} para anexar ao e-mail: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     const resumoBase = {
       poolId: pool.id,
       poolName: pool.name,
@@ -823,6 +873,7 @@ export class PoolsService {
       quotaPrice: effectiveQuotaPrice,
       allowMultipleQuotas: pool.allowMultipleQuotas,
       description: pool.description,
+      closingNotes: pool.closingNotes,
       totalParticipants: participantesDetalhados.length,
       totalQuotas,
       totalRaised,
@@ -838,6 +889,7 @@ export class PoolsService {
         .sort((a, b) => b.count - a.count)
         .map(({ label, numbers }) => ({ label, numbers })),
       ticketsCount: pool.tickets.length,
+      attachments: ticketAttachments,
     };
 
     const admins = await this.prisma.appUser.findMany({

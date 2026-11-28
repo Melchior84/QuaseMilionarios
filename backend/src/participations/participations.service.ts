@@ -86,7 +86,7 @@ export class ParticipationsService {
     );
     if (requiresFeeAck && !dto.serviceFeeAcknowledged) {
       throw new BadRequestException(
-        'É obrigatório confirmar ciência da taxa de serviço antes de registrar sua participação.',
+        'É obrigatório confirmar ciência do rateio de custos operacionais antes de registrar sua participação.',
       );
     }
 

@@ -77,6 +77,10 @@ export class UpdatePoolDto {
   description?: string;
 
   @IsOptional()
+  @IsString()
+  closingNotes?: string;
+
+  @IsOptional()
   @IsEnum(PoolStatus)
   status?: PoolStatus;
 }

@@ -53,8 +53,8 @@ export class CreatePoolDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({}, { message: 'Informe um valor numérico válido para a taxa de serviço.' })
-  @Min(0, { message: 'A taxa de serviço não pode ser negativa.' })
+  @IsNumber({}, { message: 'Informe um valor numérico válido para o rateio de custos.' })
+  @Min(0, { message: 'O rateio de custos não pode ser negativo.' })
   serviceFee?: number;
 
   @IsOptional()

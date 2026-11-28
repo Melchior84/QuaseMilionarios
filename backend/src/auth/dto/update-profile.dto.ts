@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -15,4 +15,8 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(20)
   whatsappPhone?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'A preferência de recebimento de e-mails deve ser verdadeira ou falsa.' })
+  receiveEmails?: boolean;
 }

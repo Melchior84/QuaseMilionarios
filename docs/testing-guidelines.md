@@ -71,6 +71,10 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 - [ ] Contabilidade do Organizador: o Painel do Organizador na página do bolão e o e-mail de fechamento do organizador exibem corretamente Total Arrecadado (Confirmado), Total Gasto nos Jogos e o Saldo do Caixa (Sobrou, Faltou ou Caixa Zerado).
 - [ ] Validação de Resultado: `PATCH /api/pools/:id/result` e a UI rejeitam dezenas repetidas, dezenas fora do volante `[numberRangeMin, numberRangeMax]` da modalidade ou quantidade diferente de `drawnNumbersCount` (ex.: 6 na Mega-Sena, 5 na Quina, 15 na Lotofácil).
 - [ ] Gerador de Convite (Organizador): no Painel do Organizador, gerar convite nos modos **Formal** e **Engraçado** produz texto formatado com modalidade, concurso, prêmio, valor/regra de cotas, prazos de ingresso/PIX/sorteio e link direto, permitindo copiar ou abrir no WhatsApp.
+- [ ] Painel de Organização (`/organizacao`): acessível exclusivamente a `ADMIN`; centraliza abertura/edição/fechamento/exclusão de bolões, contabilidade, convite, confirmação de pagamentos PIX, jogos, bilhetes e resultado. A página do bolão (`/boloes/:id`) não exibe Jogos, Bilhetes, Resultado nem controles de organizador, e o card do bolão mantém o selo **Organizador** para o criador.
+- [ ] Ordenação de Jogos & Favicon: jogos são exibidos ordenados da maior quantidade de dezenas para a menor tanto na API/painel quanto nos e-mails de fechamento e resultado; o navegador exibe o favicon de trevo da sorte (`/favicon.svg`).
+- [ ] Visibilidade dos Números Escolhidos: enquanto `status = OPEN`, participantes comuns não veem jogos rascunho na API nem na tela do bolão; após o organizador fechar o bolão (`CLOSED`/`FINISHED`), o card **Números Escolhidos** aparece ao lado de **Participantes Confirmados** com os jogos ordenados da maior para a menor quantidade de dezenas.
+- [ ] Preferência de E-mails (`/perfil`): desmarcar "Receber e-mails dos bolões" salva `receiveEmails = false` via `PATCH /api/auth/profile` e impede o envio de e-mails de fechamento e resultado para aquele usuário, mantendo-o normalmente na lista oficial do bolão.
 
 ---
 

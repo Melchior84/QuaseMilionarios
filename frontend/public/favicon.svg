@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="cloverGreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="55%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+  </defs>
+  <!-- Caule verde -->
+  <path
+    d="M32 34 C31 45, 34 53, 42 59"
+    fill="none"
+    stroke="#059669"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+  <!-- Folha superior -->
+  <path
+    d="M32 31 C24 22, 18 11, 26 7 C30 5, 32 9, 32 12 C32 9, 34 5, 38 7 C46 11, 40 22, 32 31 Z"
+    fill="url(#cloverGreen)"
+    stroke="#065f46"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Folha inferior -->
+  <path
+    d="M32 33 C24 42, 18 53, 26 57 C30 59, 32 55, 32 52 C32 55, 34 59, 38 57 C46 53, 40 42, 32 33 Z"
+    fill="url(#cloverGreen)"
+    stroke="#065f46"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Folha esquerda -->
+  <path
+    d="M31 32 C22 24, 11 18, 7 26 C5 30, 9 32, 12 32 C9 32, 5 34, 7 38 C11 46, 22 40, 31 32 Z"
+    fill="url(#cloverGreen)"
+    stroke="#065f46"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Folha direita -->
+  <path
+    d="M33 32 C42 24, 53 18, 57 26 C59 30, 55 32, 52 32 C55 32, 59 34, 57 38 C53 46, 42 40, 33 32 Z"
+    fill="url(#cloverGreen)"
+    stroke="#065f46"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Centro do trevo -->
+  <circle cx="32" cy="32" r="3" fill="#065f46" />
+</svg>

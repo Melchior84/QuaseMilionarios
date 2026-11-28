@@ -5,6 +5,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
+import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
@@ -35,6 +36,16 @@ function AppRoutes() {
         <Route path="/" element={<PoolsPage />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
         <Route path="/perfil" element={<ProfilePage />} />
+        <Route
+          path="/organizacao"
+          element={
+            user.role === 'ADMIN' ? (
+              <OrganizationPage />
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
         <Route
           path="/admin"
           element={

@@ -1,0 +1,1756 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  ExternalLink,
+  FileImage,
+  Lock,
+  Mail,
+  Pencil,
+  Plus,
+  Receipt,
+  RotateCcw,
+  Sparkles,
+  Ticket,
+  Trash2,
+  Trophy,
+  Upload,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { AuthenticatedImage } from '../components/AuthenticatedImage';
+import { PoolFormModal } from '../components/PoolFormModal';
+import { PoolInviteGenerator } from '../components/PoolInviteGenerator';
+import {
+  api,
+  extractErrorMessage,
+  openAuthenticatedFile,
+} from '../services/api';
+import { PoolDetail, PoolSummary } from '../types';
+import {
+  calculateCombinations,
+  EFFECTIVE_POOL_STATUS_META,
+  formatCurrency,
+  formatDateTime,
+  getUserDisplayName,
+  parseNumbersInput,
+  PAYMENT_STATUS_META,
+} from '../utils/format';
+
+type OrgTab =
+  | 'overview'
+  | 'participants'
+  | 'payments'
+  | 'games'
+  | 'tickets'
+  | 'result';
+
+export function OrganizationPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedPoolId = searchParams.get('bolao') || '';
+
+  const [pools, setPools] = useState<PoolSummary[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
+
+  const [pool, setPool] = useState<PoolDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [activeTab, setActiveTab] = useState<OrgTab>('overview');
+
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+
+  // Jogos
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const [gameLabel, setGameLabel] = useState('');
+  const [gameNumbers, setGameNumbers] = useState('');
+  const [savingGame, setSavingGame] = useState(false);
+
+  // Bilhetes
+  const [ticketTitle, setTicketTitle] = useState('');
+  const [ticketFile, setTicketFile] = useState<File | null>(null);
+  const [savingTicket, setSavingTicket] = useState(false);
+
+  // Fechamento / e-mails
+  const [emailActionLoading, setEmailActionLoading] = useState(false);
+
+  // Resultado do Sorteio
+  const [drawnNumbersInput, setDrawnNumbersInput] = useState('');
+  const [resultNotesInput, setResultNotesInput] = useState('');
+  const [markAsFinished, setMarkAsFinished] = useState(true);
+  const [savingResult, setSavingResult] = useState(false);
+  const [sendingResultEmail, setSendingResultEmail] = useState(false);
+
+  const loadPools = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const { data } = await api.get<PoolSummary[]>('/pools');
+      setPools(data);
+      return data;
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao carregar os bolões.'));
+      return [] as PoolSummary[];
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  const loadPoolDetail = useCallback(async (poolId: string) => {
+    if (!poolId) {
+      setPool(null);
+      return;
+    }
+    setLoadingDetail(true);
+    try {
+      const { data } = await api.get<PoolDetail>(`/pools/${poolId}`);
+      setPool(data);
+      setDrawnNumbersInput(data.drawnNumbers || '');
+      setResultNotesInput(data.resultNotes || '');
+      setError('');
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Não foi possível carregar os dados do bolão.'),
+      );
+      setPool(null);
+    } finally {
+      setLoadingDetail(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPools().then((list) => {
+      if (!selectedPoolId && list.length > 0) {
+        const firstActive =
+          list.find(
+            (p) =>
+              p.effectiveStatus === 'OPEN' ||
+              p.effectiveStatus === 'VALIDATING_PARTICIPANTS' ||
+              p.effectiveStatus === 'AWAITING_DRAW' ||
+              p.effectiveStatus === 'AWAITING_RESULT',
+          ) || list[0];
+        setSearchParams({ bolao: firstActive.id }, { replace: true });
+      }
+    });
+  }, [loadPools, selectedPoolId, setSearchParams]);
+
+  useEffect(() => {
+    if (selectedPoolId) {
+      setEditingGameId(null);
+      setGameLabel('');
+      setGameNumbers('');
+      setTicketTitle('');
+      setTicketFile(null);
+      setFeedback('');
+      loadPoolDetail(selectedPoolId);
+    } else {
+      setPool(null);
+    }
+  }, [selectedPoolId, loadPoolDetail]);
+
+  const refreshSelected = async () => {
+    await Promise.all([
+      loadPools(),
+      selectedPoolId ? loadPoolDetail(selectedPoolId) : Promise.resolve(),
+    ]);
+  };
+
+  const handleSelectPool = (id: string) => {
+    setSearchParams({ bolao: id });
+  };
+
+  const handlePaymentAction = async (
+    participationId: string,
+    action: 'confirm' | 'reject' | 'revert',
+  ) => {
+    setError('');
+    setFeedback('');
+    try {
+      await api.patch(`/participations/${participationId}/${action}`);
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao atualizar pagamento.'));
+    }
+  };
+
+  const handleStartEditGame = (game: {
+    id: string;
+    label: string;
+    numbers: string;
+  }) => {
+    setEditingGameId(game.id);
+    setGameLabel(game.label);
+    setGameNumbers(game.numbers);
+    setError('');
+  };
+
+  const handleCancelEditGame = () => {
+    setEditingGameId(null);
+    setGameLabel('');
+    setGameNumbers('');
+  };
+
+  const handleSaveGame = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool) return;
+    setSavingGame(true);
+    setError('');
+    setFeedback('');
+    try {
+      const payload = {
+        label:
+          gameLabel.trim() ||
+          `Jogo ${String(pool.games.length + 1).padStart(2, '0')}`,
+        numbers: gameNumbers,
+      };
+      if (editingGameId) {
+        await api.patch(`/pools/${pool.id}/games/${editingGameId}`, payload);
+        setFeedback('Jogo atualizado com sucesso.');
+      } else {
+        await api.post(`/pools/${pool.id}/games`, payload);
+        setFeedback('Jogo cadastrado com sucesso.');
+      }
+      handleCancelEditGame();
+      await refreshSelected();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          editingGameId ? 'Erro ao atualizar jogo.' : 'Erro ao adicionar jogo.',
+        ),
+      );
+    } finally {
+      setSavingGame(false);
+    }
+  };
+
+  const handleRemoveGame = async (gameId: string) => {
+    if (!pool) return;
+    if (!window.confirm('Tem certeza que deseja excluir este jogo?')) return;
+    setError('');
+    try {
+      await api.delete(`/pools/${pool.id}/games/${gameId}`);
+      if (editingGameId === gameId) handleCancelEditGame();
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao remover jogo.'));
+    }
+  };
+
+  const handleUploadTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool || !ticketFile) return;
+    setSavingTicket(true);
+    setError('');
+    setFeedback('');
+    try {
+      const formData = new FormData();
+      formData.append('title', ticketTitle.trim() || ticketFile.name);
+      formData.append('file', ticketFile);
+      await api.post(`/pools/${pool.id}/tickets`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setTicketTitle('');
+      setTicketFile(null);
+      setFeedback('Bilhete anexado com sucesso.');
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao enviar bilhete.'));
+    } finally {
+      setSavingTicket(false);
+    }
+  };
+
+  const handleRemoveTicket = async (ticketId: string) => {
+    if (!pool) return;
+    setError('');
+    try {
+      await api.delete(`/pools/${pool.id}/tickets/${ticketId}`);
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao remover bilhete.'));
+    }
+  };
+
+  const handleClosePoolAndEmail = async () => {
+    if (!pool) return;
+    if (
+      !window.confirm(
+        'Deseja fechar este bolão agora e enviar o e-mail de resumo para os participantes confirmados e para o organizador?',
+      )
+    ) {
+      return;
+    }
+    setEmailActionLoading(true);
+    setFeedback('');
+    setError('');
+    try {
+      await api.patch(`/pools/${pool.id}`, { status: 'CLOSED' });
+      setFeedback(
+        'Bolão fechado! Os e-mails de resumo estão sendo enviados para os participantes confirmados e para o organizador.',
+      );
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao fechar o bolão.'));
+    } finally {
+      setEmailActionLoading(false);
+    }
+  };
+
+  const handleResendClosingEmails = async () => {
+    if (!pool) return;
+    setEmailActionLoading(true);
+    setFeedback('');
+    setError('');
+    try {
+      const { data } = await api.post<{
+        sentParticipants: number;
+        sentOrganizers: number;
+        failed: number;
+      }>(`/pools/${pool.id}/send-closing-emails`);
+      setFeedback(
+        `E-mails enviados: ${data.sentParticipants} participante(s) e ${data.sentOrganizers} organizador(es)${data.failed > 0 ? ` (${data.failed} falha(s))` : ''}.`,
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao enviar e-mails de resumo.'));
+    } finally {
+      setEmailActionLoading(false);
+    }
+  };
+
+  const handleDeletePool = async () => {
+    if (!pool) return;
+    if (!window.confirm('Tem certeza que deseja excluir este bolão?')) return;
+    setError('');
+    try {
+      await api.delete(`/pools/${pool.id}`);
+      const remaining = await loadPools();
+      if (remaining.length > 0) {
+        setSearchParams({ bolao: remaining[0].id }, { replace: true });
+      } else {
+        setSearchParams({}, { replace: true });
+        setPool(null);
+      }
+      setFeedback('Bolão excluído com sucesso.');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao excluir bolão.'));
+    }
+  };
+
+  const handleSaveResult = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool) return;
+    setSavingResult(true);
+    setFeedback('');
+    setError('');
+    try {
+      await api.patch(`/pools/${pool.id}/result`, {
+        drawnNumbers: drawnNumbersInput,
+        resultNotes: resultNotesInput || undefined,
+        markAsFinished,
+      });
+      setFeedback(
+        'Resultado registrado! Os acertos de cada jogo foram conferidos automaticamente.',
+      );
+      await refreshSelected();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao registrar resultado.'));
+    } finally {
+      setSavingResult(false);
+    }
+  };
+
+  const handleSendResultEmails = async () => {
+    if (!pool) return;
+    if (
+      !window.confirm(
+        'Deseja enviar o e-mail com o resultado e a conferência de acertos para todos os participantes confirmados e organizadores?',
+      )
+    ) {
+      return;
+    }
+    setSendingResultEmail(true);
+    setFeedback('');
+    setError('');
+    try {
+      const { data } = await api.post<{ sent: number; failed: number }>(
+        `/pools/${pool.id}/send-result-emails`,
+      );
+      setFeedback(
+        `E-mail de resultado enviado para ${data.sent} destinatário(s)${data.failed > 0 ? ` (${data.failed} falha(s))` : ''}.`,
+      );
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao enviar e-mails de resultado.'),
+      );
+    } finally {
+      setSendingResultEmail(false);
+    }
+  };
+
+  const filteredPools = pools.filter((item) => {
+    const st = item.effectiveStatus;
+    if (filter === 'ACTIVE') {
+      return (
+        st === 'OPEN' ||
+        st === 'VALIDATING_PARTICIPANTS' ||
+        st === 'AWAITING_DRAW' ||
+        st === 'AWAITING_RESULT'
+      );
+    }
+    if (filter === 'FINISHED') {
+      return st === 'FINISHED' || st === 'CANCELLED';
+    }
+    return true;
+  });
+
+  // Validações ao vivo do bolão selecionado
+  const ltConfig = pool?.lotteryTypeConfig ?? null;
+  const parsedGameInput = parseNumbersInput(gameNumbers);
+  const gameCount = parsedGameInput.unique.length;
+  const isGameCountBelowMin = Boolean(
+    ltConfig && gameCount > 0 && gameCount < ltConfig.minNumbers,
+  );
+  const isGameCountAboveMax = Boolean(
+    ltConfig && gameCount > ltConfig.maxNumbers,
+  );
+  const invalidRangeNumbers = ltConfig
+    ? parsedGameInput.unique.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return val < ltConfig.numberRangeMin || val > ltConfig.numberRangeMax;
+      })
+    : [];
+  const isGameInputValid =
+    gameCount > 0 &&
+    !parsedGameInput.hasDuplicates &&
+    !isGameCountBelowMin &&
+    !isGameCountAboveMax &&
+    invalidRangeNumbers.length === 0;
+  const liveCombinations =
+    ltConfig && isGameInputValid
+      ? calculateCombinations(gameCount, ltConfig.minNumbers)
+      : 0;
+  const liveGameCost =
+    ltConfig && liveCombinations > 0
+      ? liveCombinations * ltConfig.betPrice
+      : null;
+
+  const parsedResultInput = parseNumbersInput(drawnNumbersInput);
+  const resultCount = parsedResultInput.unique.length;
+  const resultInvalidRangeNumbers = ltConfig
+    ? parsedResultInput.unique.filter((token) => {
+        if (!/^\d+$/.test(token)) return true;
+        const val = Number(token);
+        return val < ltConfig.numberRangeMin || val > ltConfig.numberRangeMax;
+      })
+    : [];
+  const isResultCountMismatch = Boolean(
+    ltConfig && resultCount > 0 && resultCount !== ltConfig.drawnNumbersCount,
+  );
+  const isResultInputValid =
+    resultCount > 0 &&
+    !parsedResultInput.hasDuplicates &&
+    !isResultCountMismatch &&
+    resultInvalidRangeNumbers.length === 0;
+
+  const isPaymentConfirmationOpen = pool?.isPaymentConfirmationOpen ?? true;
+  const statusMeta = pool
+    ? EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus]
+    : null;
+
+  return (
+    <div className="space-y-6">
+      {/* Cabeçalho do Painel de Organização */}
+      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-amber-200/80 bg-gradient-to-br from-white via-white to-amber-50/60 p-6 shadow-sm dark:border-gold-500/25 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/20 dark:shadow-none sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 dark:bg-gold-500 dark:text-slate-950">
+            <ClipboardList className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+              Painel de Organização
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
+              Central exclusiva do organizador: abra bolões, confira pagamentos
+              PIX, cadastre jogos, anexe bilhetes, acompanhe a contabilidade e
+              divulgue resultados.
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
+        >
+          <Plus className="h-5 w-5" />
+          <span>Abrir Novo Bolão</span>
+        </button>
+      </section>
+
+      {feedback && (
+        <div className="rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+          {feedback}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Coluna Esquerda: Lista de Bolões para gerenciar */}
+        <aside className="space-y-3 lg:col-span-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              Bolões ({filteredPools.length})
+            </h2>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
+              {(
+                [
+                  { id: 'ACTIVE', label: 'Ativos' },
+                  { id: 'ALL', label: 'Todos' },
+                  { id: 'FINISHED', label: 'Encerr.' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFilter(t.id)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    filter === t.id
+                      ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loadingList ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60"
+                />
+              ))}
+            </div>
+          ) : filteredPools.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-6 text-center dark:border-slate-800 dark:bg-slate-900/40">
+              <Ticket className="mx-auto mb-2 h-8 w-8 text-slate-400 dark:text-slate-600" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                Nenhum bolão nesta categoria
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Clique em "Abrir Novo Bolão" para criar o próximo sorteio.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredPools.map((item) => {
+                const isSelected = item.id === selectedPoolId;
+                const itemStatus =
+                  EFFECTIVE_POOL_STATUS_META[item.effectiveStatus];
+                const pendingCount = item.stats.pendingPaymentsCount || 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectPool(item.id)}
+                    className={`w-full rounded-2xl border p-4 text-left transition-all ${
+                      isSelected
+                        ? 'border-brand-500 bg-brand-50/70 shadow-sm dark:border-brand-400 dark:bg-brand-500/10'
+                        : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-bold text-brand-700 dark:text-brand-300">
+                        {item.lotteryType} • {item.drawReference}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${itemStatus.className}`}
+                      >
+                        {itemStatus.label}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-display text-sm font-bold text-slate-900 dark:text-white">
+                      {item.name}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>
+                        {item.stats.confirmedQuotas} cota(s) •{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">
+                          {formatCurrency(item.stats.totalRaised)}
+                        </strong>
+                      </span>
+                      {pendingCount > 0 && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
+                          {pendingCount} pendente(s)
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </aside>
+
+        {/* Coluna Direita: Gestão Completa do Bolão Selecionado */}
+        <div className="lg:col-span-8">
+          {loadingDetail ? (
+            <div className="space-y-4">
+              <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70" />
+              <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70" />
+            </div>
+          ) : !pool ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-800 dark:bg-slate-900/50">
+              <ClipboardList className="mx-auto mb-3 h-10 w-10 text-slate-400 dark:text-slate-600" />
+              <h2 className="font-display text-lg font-bold text-slate-800 dark:text-slate-200">
+                Selecione um bolão ao lado
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Escolha um bolão para gerenciar pagamentos, jogos, bilhetes,
+                convites e resultado, ou abra um novo bolão.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Cabeçalho e Ações Rápidas do Bolão */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                        {pool.lotteryType} • {pool.drawReference}
+                      </span>
+                      {statusMeta && (
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="mt-2 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                      {pool.name}
+                    </h2>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        Sorteio: {formatDateTime(pool.drawAt)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5" />
+                        Ingresso até {formatDateTime(pool.joinDeadlineAt)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <Link
+                    to={`/boloes/${pool.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <span>Ver como participante</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  {pool.status === 'OPEN' ? (
+                    <button
+                      onClick={handleClosePoolAndEmail}
+                      disabled={emailActionLoading}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      {emailActionLoading
+                        ? 'Fechando...'
+                        : 'Fechar Bolão e Enviar E-mails'}
+                    </button>
+                  ) : (
+                    (pool.status === 'CLOSED' || pool.status === 'FINISHED') && (
+                      <button
+                        onClick={handleResendClosingEmails}
+                        disabled={emailActionLoading}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-brand-300 bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        {emailActionLoading
+                          ? 'Enviando...'
+                          : 'Reenviar E-mail de Resumo'}
+                      </button>
+                    )
+                  )}
+                  <button
+                    onClick={() => setShowEditModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar Bolão
+                  </button>
+                  <button
+                    onClick={handleDeletePool}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Excluir
+                  </button>
+                </div>
+              </section>
+
+              {/* Navegação por Abas do Bolão */}
+              <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                {(
+                  [
+                    {
+                      id: 'overview',
+                      label: 'Contabilidade & Convite',
+                      icon: ClipboardList,
+                    },
+                    {
+                      id: 'participants',
+                      label: 'Participantes',
+                      icon: Users,
+                      badge: pool.stats.confirmedParticipantsCount,
+                    },
+                    {
+                      id: 'payments',
+                      label: 'Pagamentos',
+                      icon: Receipt,
+                      badge: pool.stats.pendingPaymentsCount || 0,
+                      badgeWarn: true,
+                    },
+                    {
+                      id: 'games',
+                      label: 'Jogos',
+                      icon: Sparkles,
+                      badge: pool.games.length,
+                    },
+                    {
+                      id: 'tickets',
+                      label: 'Bilhetes',
+                      icon: FileImage,
+                      badge: pool.tickets.length,
+                    },
+                    {
+                      id: 'result',
+                      label: 'Resultado',
+                      icon: Trophy,
+                    },
+                  ] as const
+                ).map((t) => {
+                  const Icon = t.icon;
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveTab(t.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{t.label}</span>
+                      {'badge' in t && t.badge > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            active
+                              ? 'bg-black/15 text-white dark:bg-slate-950/25 dark:text-slate-950'
+                              : 'badgeWarn' in t && t.badgeWarn
+                                ? 'bg-amber-100 text-amber-800 dark:bg-gold-500/20 dark:text-gold-300'
+                                : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {t.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* ABA 1: CONTABILIDADE & CONVITE */}
+              {activeTab === 'overview' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <h3 className="mb-4 font-display text-base font-bold text-slate-900 dark:text-white">
+                    Contabilidade do Bolão
+                  </h3>
+
+                  {(() => {
+                    const hasGamesCost =
+                      pool.totalGamesCost !== null &&
+                      pool.totalGamesCost !== undefined;
+                    const totalSpent = hasGamesCost
+                      ? pool.totalGamesCost!
+                      : null;
+                    const balance =
+                      totalSpent !== null
+                        ? Number(
+                            (pool.stats.totalRaised - totalSpent).toFixed(2),
+                          )
+                        : null;
+
+                    const balanceStyle =
+                      balance === null
+                        ? {
+                            card: 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70',
+                            label: 'text-slate-500 dark:text-slate-400',
+                            value: 'text-slate-700 dark:text-slate-300',
+                            title: 'Saldo do Caixa',
+                            formatted: '—',
+                            helper:
+                              'Cadastre o valor da aposta em Tipos de Jogos',
+                          }
+                        : balance > 0
+                          ? {
+                              card: 'border-brand-200 bg-brand-50/70 dark:border-brand-500/30 dark:bg-brand-500/10',
+                              label: 'text-brand-700 dark:text-brand-300',
+                              value: 'text-brand-700 dark:text-brand-300',
+                              title: 'Sobrou no Caixa',
+                              formatted: `+ ${formatCurrency(balance)}`,
+                              helper:
+                                'Arrecadado acima do valor gasto nos jogos',
+                            }
+                          : balance < 0
+                            ? {
+                                card: 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10',
+                                label: 'text-rose-700 dark:text-rose-300',
+                                value: 'text-rose-700 dark:text-rose-300',
+                                title: 'Faltou no Caixa',
+                                formatted: `- ${formatCurrency(Math.abs(balance))}`,
+                                helper:
+                                  'Valor gasto nos jogos acima do arrecadado',
+                              }
+                            : {
+                                card: 'border-brand-200 bg-brand-50/50 dark:border-brand-500/25 dark:bg-brand-500/10',
+                                label: 'text-brand-700 dark:text-brand-300',
+                                value: 'text-brand-700 dark:text-brand-300',
+                                title: 'Caixa Zerado',
+                                formatted: formatCurrency(0),
+                                helper:
+                                  'Arrecadado igual ao valor gasto nos jogos',
+                              };
+
+                    return (
+                      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-brand-200/80 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10">
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                            Total Arrecadado (Confirmado)
+                          </p>
+                          <p className="mt-1 font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
+                            {formatCurrency(pool.stats.totalRaised)}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                            {pool.stats.confirmedParticipantsCount}{' '}
+                            participante(s) • {pool.stats.confirmedQuotas}{' '}
+                            cota(s)
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4 dark:border-gold-500/25 dark:bg-gold-500/10">
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
+                            Total Gasto nos Jogos
+                          </p>
+                          <p className="mt-1 font-display text-xl font-extrabold text-amber-700 dark:text-gold-300">
+                            {totalSpent !== null
+                              ? formatCurrency(totalSpent)
+                              : '—'}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                            {pool.games.length}{' '}
+                            {pool.games.length === 1
+                              ? 'jogo registrado'
+                              : 'jogos registrados'}
+                          </p>
+                        </div>
+
+                        <div
+                          className={`rounded-xl border p-4 ${balanceStyle.card}`}
+                        >
+                          <p
+                            className={`text-[11px] font-bold uppercase tracking-wide ${balanceStyle.label}`}
+                          >
+                            {balanceStyle.title}
+                          </p>
+                          <p
+                            className={`mt-1 font-display text-xl font-extrabold ${balanceStyle.value}`}
+                          >
+                            {balanceStyle.formatted}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                            {balanceStyle.helper}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <PoolInviteGenerator pool={pool} />
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/70">
+                      <p className="font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        Prêmio Estimado / Cota
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                        {formatCurrency(pool.prizeAmount)} • Cota:{' '}
+                        {formatCurrency(pool.quotaPrice)} (
+                        {pool.allowMultipleQuotas
+                          ? 'Múltiplas cotas'
+                          : 'Cota única'}
+                        )
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/70">
+                      <p className="font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        Prazo Confirmação PIX (+1h)
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                        {formatDateTime(pool.paymentConfirmationDeadlineAt)}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* ABA 2: PARTICIPANTES CONFIRMADOS */}
+              {activeTab === 'participants' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        Participantes Confirmados (Ordem Alfabética)
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Lista oficial dos participantes com pagamento PIX
+                        confirmado neste bolão.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                      {pool.stats.confirmedParticipantsCount} amigo(s) •{' '}
+                      {pool.stats.confirmedQuotas} cota(s)
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const confirmedList = (pool.allParticipations || [])
+                      .filter((p) => p.paymentStatus === 'CONFIRMED')
+                      .sort((a, b) =>
+                        getUserDisplayName(a.user).localeCompare(
+                          getUserDisplayName(b.user),
+                          'pt-BR',
+                          { sensitivity: 'base' },
+                        ),
+                      );
+
+                    if (confirmedList.length === 0) {
+                      return (
+                        <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                          Nenhum participante confirmado ainda. Confirme os
+                          pagamentos PIX na aba Pagamentos.
+                        </p>
+                      );
+                    }
+
+                    return (
+                      <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/70 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/60">
+                        {confirmedList.map((p, idx) => (
+                          <div
+                            key={p.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                                {idx + 1}
+                              </span>
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-sm font-bold text-slate-900 dark:text-white">
+                                    {getUserDisplayName(p.user)}
+                                  </span>
+                                  {p.user?.displayName &&
+                                    p.user.displayName !== p.user.name && (
+                                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                                        [{p.user.name}]
+                                      </span>
+                                    )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                  {p.user?.email && <span>{p.user.email}</span>}
+                                  {p.user?.whatsappPhone && (
+                                    <span className="font-medium text-brand-700 dark:text-brand-300">
+                                      • WhatsApp: {p.user.whatsappPhone}
+                                    </span>
+                                  )}
+                                  <span>
+                                    • Confirmado em{' '}
+                                    {p.confirmedAt
+                                      ? formatDateTime(p.confirmedAt)
+                                      : '—'}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <span className="inline-block rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                                {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'}
+                              </span>
+                              <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                {formatCurrency(p.totalAmount)}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </section>
+              )}
+
+              {/* ABA 3: PAGAMENTOS */}
+              {activeTab === 'payments' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        Confirmação Manual de Pagamentos PIX
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Prazo limite:{' '}
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          {formatDateTime(pool.paymentConfirmationDeadlineAt)}
+                        </span>{' '}
+                        (1h após o fechamento).
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                      {pool.stats.pendingPaymentsCount || 0} pendente(s)
+                    </span>
+                  </div>
+
+                  {!pool.allParticipations ||
+                  pool.allParticipations.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      Nenhuma solicitação de participação registrada neste bolão
+                      ainda.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {pool.allParticipations.map((p) => {
+                        const meta = PAYMENT_STATUS_META[p.paymentStatus];
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/75 sm:flex-row sm:items-center"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-bold text-slate-900 dark:text-white">
+                                  {getUserDisplayName(p.user)}
+                                </span>
+                                {p.user?.displayName &&
+                                  p.user.displayName !== p.user.name && (
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                                      [{p.user.name}]
+                                    </span>
+                                  )}
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                  ({p.user?.email})
+                                </span>
+                                {p.user?.whatsappPhone && (
+                                  <span className="text-xs font-medium text-brand-700 dark:text-brand-300">
+                                    • WhatsApp: {p.user.whatsappPhone}
+                                  </span>
+                                )}
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                                >
+                                  {meta.label}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-600 dark:text-slate-300">
+                                <span className="font-bold text-brand-700 dark:text-brand-300">
+                                  {p.quotas}{' '}
+                                  {p.quotas === 1 ? 'cota' : 'cotas'}
+                                </span>{' '}
+                                • Total:{' '}
+                                <span className="font-bold">
+                                  {formatCurrency(p.totalAmount)}
+                                </span>{' '}
+                                • Solicitado em {formatDateTime(p.createdAt)}
+                              </p>
+                              {p.notes && (
+                                <p className="text-xs italic text-slate-500 dark:text-slate-400">
+                                  Obs: "{p.notes}"
+                                </p>
+                              )}
+                              {p.receiptUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openAuthenticatedFile(p.receiptUrl!).catch(
+                                      (err) =>
+                                        setError(
+                                          extractErrorMessage(
+                                            err,
+                                            'Não foi possível abrir o comprovante.',
+                                          ),
+                                        ),
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                                >
+                                  <Receipt className="h-3.5 w-3.5" />
+                                  Ver comprovante anexado
+                                  <ExternalLink className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {p.paymentStatus !== 'CONFIRMED' &&
+                                isPaymentConfirmationOpen && (
+                                  <button
+                                    onClick={() =>
+                                      handlePaymentAction(p.id, 'confirm')
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                                  >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Confirmar PIX
+                                  </button>
+                                )}
+                              {p.paymentStatus !== 'REJECTED' &&
+                                p.paymentStatus !== 'EXPIRED' && (
+                                  <button
+                                    onClick={() =>
+                                      handlePaymentAction(p.id, 'reject')
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                                  >
+                                    <XCircle className="h-4 w-4" />
+                                    Recusar
+                                  </button>
+                                )}
+                              {p.paymentStatus !== 'PENDING' &&
+                                isPaymentConfirmationOpen && (
+                                  <button
+                                    onClick={() =>
+                                      handlePaymentAction(p.id, 'revert')
+                                    }
+                                    title="Voltar para pendente"
+                                    className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ABA 3: JOGOS */}
+              {activeTab === 'games' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Jogos / Dezenas Apostadas ({pool.games.length})
+                    </h3>
+                    {pool.totalGamesCost !== null &&
+                      pool.totalGamesCost !== undefined &&
+                      pool.games.length > 0 && (
+                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                          Custo total: {formatCurrency(pool.totalGamesCost)}
+                        </span>
+                      )}
+                  </div>
+
+                  <form
+                    onSubmit={handleSaveGame}
+                    className="mb-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
+                  >
+                    {editingGameId && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-amber-700 dark:text-gold-300">
+                          Editando jogo selecionado
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCancelEditGame}
+                          className="font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        >
+                          Cancelar edição
+                        </button>
+                      </div>
+                    )}
+
+                    {ltConfig && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                        <span>
+                          Regra de <strong>{ltConfig.name}</strong>:{' '}
+                          {ltConfig.minNumbers === ltConfig.maxNumbers
+                            ? `exatamente ${ltConfig.minNumbers} dezenas`
+                            : `${ltConfig.minNumbers} a ${ltConfig.maxNumbers} dezenas`}{' '}
+                          (do{' '}
+                          <strong>
+                            {String(ltConfig.numberRangeMin).padStart(2, '0')}
+                          </strong>{' '}
+                          ao{' '}
+                          <strong>
+                            {String(ltConfig.numberRangeMax).padStart(2, '0')}
+                          </strong>
+                          ) • Aposta simples:{' '}
+                          <strong>{formatCurrency(ltConfig.betPrice)}</strong>
+                        </span>
+                        {gameCount > 0 && (
+                          <span
+                            className={`font-bold ${
+                              isGameInputValid
+                                ? 'text-brand-700 dark:text-brand-300'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {gameCount} dezena(s) digitada(s)
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        value={gameLabel}
+                        onChange={(e) => setGameLabel(e.target.value)}
+                        placeholder={`Ex: Jogo ${String(pool.games.length + 1).padStart(2, '0')}`}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-4"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={gameNumbers}
+                        onChange={(e) => setGameNumbers(e.target.value)}
+                        placeholder="Dezenas: 04 12 23 38 45 59"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-5"
+                      />
+                      <button
+                        type="submit"
+                        disabled={
+                          savingGame || (gameCount > 0 && !isGameInputValid)
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400 sm:col-span-3"
+                      >
+                        <Plus className="h-4 w-4" />
+                        {editingGameId ? 'Salvar Jogo' : 'Adicionar'}
+                      </button>
+                    </div>
+
+                    {invalidRangeNumbers.length > 0 && ltConfig && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Dezena(s) fora do volante de {ltConfig.name}:{' '}
+                        <strong>{invalidRangeNumbers.join(', ')}</strong>.
+                        Permitido apenas do{' '}
+                        {String(ltConfig.numberRangeMin).padStart(2, '0')} ao{' '}
+                        {String(ltConfig.numberRangeMax).padStart(2, '0')}.
+                      </p>
+                    )}
+                    {parsedGameInput.hasDuplicates && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Atenção: há dezenas repetidas neste jogo. Remova as
+                        duplicadas.
+                      </p>
+                    )}
+                    {ltConfig && isGameCountBelowMin && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Informe pelo menos {ltConfig.minNumbers} dezenas
+                        distintas para {ltConfig.name} (faltam{' '}
+                        {ltConfig.minNumbers - gameCount}).
+                      </p>
+                    )}
+                    {ltConfig && isGameCountAboveMax && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        O máximo permitido para {ltConfig.name} são{' '}
+                        {ltConfig.maxNumbers} dezenas (você informou {gameCount}
+                        ).
+                      </p>
+                    )}
+                    {ltConfig && liveGameCost !== null && (
+                      <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-200">
+                        <strong>{gameCount} dezenas</strong> em {ltConfig.name}{' '}
+                        equivalem a{' '}
+                        <strong>
+                          {liveCombinations.toLocaleString('pt-BR')}{' '}
+                          {liveCombinations === 1
+                            ? 'jogo simples'
+                            : 'jogos simples'}
+                        </strong>{' '}
+                        × {formatCurrency(ltConfig.betPrice)} ={' '}
+                        <strong className="text-brand-700 dark:text-gold-300">
+                          {formatCurrency(liveGameCost)}
+                        </strong>
+                      </div>
+                    )}
+                  </form>
+
+                  {pool.games.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+                      Nenhum jogo cadastrado neste bolão ainda.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {pool.games.map((game) => {
+                        const hasResult = Boolean(
+                          pool.drawnNumbersList &&
+                            pool.drawnNumbersList.length > 0,
+                        );
+                        const balls =
+                          game.numbersList && game.numbersList.length > 0
+                            ? game.numbersList
+                            : game.numbers.split(/[\s,;|-]+/).filter(Boolean);
+                        const matchedSet = new Set(game.matchedNumbers || []);
+                        const hits = game.hitsCount ?? 0;
+
+                        return (
+                          <div
+                            key={game.id}
+                            className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70 sm:flex-row sm:items-center"
+                          >
+                            <div>
+                              <div className="mb-2 flex flex-wrap items-center gap-2">
+                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                  {game.label}
+                                </p>
+                                <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  {balls.length} dezenas
+                                </span>
+                                {game.gameCost !== null &&
+                                  game.gameCost !== undefined && (
+                                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                                      {game.combinationsCount &&
+                                      game.combinationsCount > 1
+                                        ? `${game.combinationsCount.toLocaleString('pt-BR')} jogos × ${formatCurrency(ltConfig?.betPrice || 0)} = `
+                                        : ''}
+                                      {formatCurrency(game.gameCost)}
+                                    </span>
+                                  )}
+                                {hasResult && (
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                      hits > 0
+                                        ? 'bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300'
+                                        : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                    }`}
+                                  >
+                                    {hits} {hits === 1 ? 'acerto' : 'acertos'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {balls.map((num, i) => {
+                                  const isHit =
+                                    hasResult && matchedSet.has(num);
+                                  return (
+                                    <span
+                                      key={`${game.id}-${i}`}
+                                      className={
+                                        !hasResult
+                                          ? 'lottery-ball'
+                                          : isHit
+                                            ? 'inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-display text-sm font-extrabold text-white shadow-md shadow-brand-500/40 ring-2 ring-amber-400 dark:from-brand-400 dark:to-brand-600 dark:text-slate-950'
+                                            : 'inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-slate-200/70 font-display text-sm font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500'
+                                      }
+                                    >
+                                      {num}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 self-end sm:self-center">
+                              <button
+                                onClick={() => handleStartEditGame(game)}
+                                title="Editar jogo"
+                                className="rounded-lg p-2 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-white"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => handleRemoveGame(game.id)}
+                                title="Remover jogo"
+                                className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ABA 4: BILHETES */}
+              {activeTab === 'tickets' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
+                  <h3 className="mb-4 font-display text-base font-bold text-slate-900 dark:text-white">
+                    Bilhetes Registrados ({pool.tickets.length})
+                  </h3>
+
+                  <form
+                    onSubmit={handleUploadTicket}
+                    className="mb-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                      Anexar foto ou PDF do bilhete (máx. 500 KB)
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        value={ticketTitle}
+                        onChange={(e) => setTicketTitle(e.target.value)}
+                        placeholder="Título (ex: Bilhete Lotérica #1)"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-5"
+                      />
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                        required
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          if (file && file.size > 500 * 1024) {
+                            setError(
+                              'O bilhete excede o limite máximo de 500 KB.',
+                            );
+                            e.target.value = '';
+                            setTicketFile(null);
+                            return;
+                          }
+                          setError('');
+                          setTicketFile(file);
+                        }}
+                        className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-white sm:col-span-4"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingTicket || !ticketFile}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400 sm:col-span-3"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {savingTicket ? 'Enviando...' : 'Anexar'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {pool.tickets.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+                      Nenhum bilhete anexado ainda.
+                    </p>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {pool.tickets.map((ticket) => {
+                        const isImage = ticket.mimeType.startsWith('image/');
+                        return (
+                          <div
+                            key={ticket.id}
+                            className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/80"
+                          >
+                            {isImage ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openAuthenticatedFile(ticket.fileUrl).catch(
+                                    (err) =>
+                                      setError(
+                                        extractErrorMessage(
+                                          err,
+                                          'Não foi possível abrir o bilhete.',
+                                        ),
+                                      ),
+                                  )
+                                }
+                                className="block w-full text-left"
+                              >
+                                <AuthenticatedImage
+                                  filePath={ticket.fileUrl}
+                                  alt={ticket.title}
+                                  className="h-40 w-full object-cover transition hover:opacity-90"
+                                />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openAuthenticatedFile(ticket.fileUrl).catch(
+                                    (err) =>
+                                      setError(
+                                        extractErrorMessage(
+                                          err,
+                                          'Não foi possível abrir o PDF do bilhete.',
+                                        ),
+                                      ),
+                                  )
+                                }
+                                className="flex h-40 w-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white"
+                              >
+                                <Receipt className="h-10 w-10 text-amber-500 dark:text-gold-400" />
+                                <span className="text-xs font-semibold">
+                                  Abrir PDF do Bilhete
+                                </span>
+                              </button>
+                            )}
+                            <div className="flex items-center justify-between gap-2 p-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openAuthenticatedFile(ticket.fileUrl).catch(
+                                    (err) =>
+                                      setError(
+                                        extractErrorMessage(
+                                          err,
+                                          'Não foi possível abrir o bilhete.',
+                                        ),
+                                      ),
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-slate-700 hover:text-brand-600 dark:text-slate-200 dark:hover:text-brand-300"
+                              >
+                                <span className="truncate">{ticket.title}</span>
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                              </button>
+                              <button
+                                onClick={() => handleRemoveTicket(ticket.id)}
+                                title="Remover bilhete"
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ABA 5: RESULTADO */}
+              {activeTab === 'result' && (
+                <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/30 dark:bg-slate-900/80 dark:shadow-none">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Resultado do Sorteio e Conferência
+                    </h3>
+                    {pool.drawnNumbersList &&
+                      pool.drawnNumbersList.length > 0 && (
+                        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
+                          Maior pontuação: {pool.bestHitsCount ?? 0}{' '}
+                          {(pool.bestHitsCount ?? 0) === 1
+                            ? 'acerto'
+                            : 'acertos'}
+                        </span>
+                      )}
+                  </div>
+
+                  {pool.drawnNumbersList &&
+                  pool.drawnNumbersList.length > 0 ? (
+                    <div className="mb-5 space-y-3">
+                      <div className="flex flex-wrap gap-2">
+                        {pool.drawnNumbersList.map((num, idx) => (
+                          <span
+                            key={`drawn-${idx}`}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-amber-600 font-display text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/25 ring-2 ring-amber-300/60"
+                          >
+                            {num}
+                          </span>
+                        ))}
+                      </div>
+                      {pool.resultNotes && (
+                        <p className="rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-2.5 text-xs text-brand-900 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-200">
+                          <strong>Observações:</strong> {pool.resultNotes}
+                        </p>
+                      )}
+                      {pool.resultRecordedAt && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Registrado em {formatDateTime(pool.resultRecordedAt)}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+                      Nenhum resultado registrado ainda. Preencha as dezenas
+                      sorteadas abaixo para conferir automaticamente os acertos
+                      de cada jogo.
+                    </p>
+                  )}
+
+                  <form
+                    onSubmit={handleSaveResult}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                        {pool.drawnNumbers
+                          ? 'Atualizar Resultado do Sorteio'
+                          : 'Registrar Resultado do Sorteio'}
+                      </p>
+                      {ltConfig && resultCount > 0 && (
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isResultInputValid
+                              ? 'text-brand-700 dark:text-brand-300'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {resultCount} / {ltConfig.drawnNumbersCount} dezena(s)
+                        </span>
+                      )}
+                    </div>
+                    {ltConfig && (
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Regra de <strong>{ltConfig.name}</strong>: exatamente{' '}
+                        <strong>
+                          {ltConfig.drawnNumbersCount}{' '}
+                          {ltConfig.drawnNumbersCount === 1
+                            ? 'número sorteado'
+                            : 'números sorteados'}
+                        </strong>{' '}
+                        (do{' '}
+                        <strong>
+                          {String(ltConfig.numberRangeMin).padStart(2, '0')}
+                        </strong>{' '}
+                        ao{' '}
+                        <strong>
+                          {String(ltConfig.numberRangeMax).padStart(2, '0')}
+                        </strong>
+                        ).
+                      </p>
+                    )}
+                    <input
+                      type="text"
+                      required
+                      value={drawnNumbersInput}
+                      onChange={(e) => setDrawnNumbersInput(e.target.value)}
+                      placeholder={
+                        ltConfig
+                          ? `Informe exatamente ${ltConfig.drawnNumbersCount} dezenas (${String(ltConfig.numberRangeMin).padStart(2, '0')} a ${String(ltConfig.numberRangeMax).padStart(2, '0')})`
+                          : 'Dezenas sorteadas (ex: 04 12 23 38 45 59)'
+                      }
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                    />
+                    {resultInvalidRangeNumbers.length > 0 && ltConfig && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Dezena(s) fora do volante de {ltConfig.name}:{' '}
+                        <strong>{resultInvalidRangeNumbers.join(', ')}</strong>.
+                        Permitido apenas do{' '}
+                        {String(ltConfig.numberRangeMin).padStart(2, '0')} ao{' '}
+                        {String(ltConfig.numberRangeMax).padStart(2, '0')}.
+                      </p>
+                    )}
+                    {parsedResultInput.hasDuplicates && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Atenção: há dezenas repetidas no resultado. Remova as
+                        duplicadas.
+                      </p>
+                    )}
+                    {ltConfig && isResultCountMismatch && (
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Para {ltConfig.name}, o resultado deve conter exatamente{' '}
+                        <strong>{ltConfig.drawnNumbersCount}</strong> dezenas
+                        distintas (você informou {resultCount}).
+                      </p>
+                    )}
+                    <input
+                      type="text"
+                      value={resultNotesInput}
+                      onChange={(e) => setResultNotesInput(e.target.value)}
+                      placeholder="Observações / Premiação (opcional, ex: Acertamos 1 quadra!)"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                        <input
+                          type="checkbox"
+                          checked={markAsFinished}
+                          onChange={(e) => setMarkAsFinished(e.target.checked)}
+                          className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                        />
+                        <span>Marcar bolão como Encerrado</span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={
+                            savingResult ||
+                            (resultCount > 0 && !isResultInputValid)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+                        >
+                          <Trophy className="h-3.5 w-3.5" />
+                          {savingResult ? 'Salvando...' : 'Salvar Resultado'}
+                        </button>
+
+                        {pool.drawnNumbers && (
+                          <button
+                            type="button"
+                            onClick={handleSendResultEmails}
+                            disabled={sendingResultEmail}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                            {sendingResultEmail
+                              ? 'Enviando...'
+                              : 'Enviar E-mail com Resultado'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </form>
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showCreateModal && (
+        <PoolFormModal
+          onClose={() => setShowCreateModal(false)}
+          onSaved={async () => {
+            const list = await loadPools();
+            if (list.length > 0 && !selectedPoolId) {
+              setSearchParams({ bolao: list[0].id }, { replace: true });
+            }
+          }}
+        />
+      )}
+
+      {showEditModal && pool && (
+        <PoolFormModal
+          pool={pool}
+          onClose={() => setShowEditModal(false)}
+          onSaved={refreshSelected}
+        />
+      )}
+    </div>
+  );
+}

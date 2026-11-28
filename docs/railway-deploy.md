@@ -39,6 +39,7 @@ O arquivo `backend/railway.json` já define:
 | `GOOGLE_CLIENT_ID` | `xxxx.apps.googleusercontent.com` | Opcional: Client ID OAuth 2.0 do Google para ativar o botão "Entrar com o Google" na tela de login |
 | `UPLOADS_DIR` | `/app/uploads` | Caminho do Volume persistente para comprovantes e bilhetes |
 | `BREVO_API_KEY` | *(chave API Brevo)* | Recomendado no Railway (HTTPS porta 443) para envio dos e-mails de fechamento |
+| `MAIL_REDIRECT_TO` | `seu-email@gmail.com` | **Opcional (Homologação)**: redireciona todos os e-mails para um único endereço de teste (deixe vazio em produção) |
 | `SMTP_FROM` | `Quase Milionários <no-reply@seudominio.com.br>` | Remetente exibido nos e-mails (usado com Brevo ou SMTP) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | *(opcional)* | Alternativa SMTP tradicional caso não use `BREVO_API_KEY` |
 

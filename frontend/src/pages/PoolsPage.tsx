@@ -6,13 +6,11 @@ import {
   ChevronRight,
   Clock,
   FileText,
-  Plus,
   Sparkles,
   Ticket,
   Trophy,
   Users,
 } from 'lucide-react';
-import { PoolFormModal } from '../components/PoolFormModal';
 import { useAuth } from '../contexts/AuthContext';
 import { api, extractErrorMessage } from '../services/api';
 import { PoolSummary } from '../types';
@@ -28,7 +26,6 @@ export function PoolsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
-  const [showCreateModal, setShowCreateModal] = useState(false);
 
   const loadPools = useCallback(async () => {
     setLoading(true);
@@ -105,16 +102,6 @@ export function PoolsPage() {
               participantes.
             </p>
           </div>
-
-          {user?.role === 'ADMIN' && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
-            >
-              <Plus className="h-5 w-5" />
-              <span>Novo Bolão</span>
-            </button>
-          )}
         </div>
       </section>
 
@@ -173,8 +160,8 @@ export function PoolsPage() {
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {user?.role === 'ADMIN'
-              ? 'Clique em "Novo Bolão" para abrir o próximo sorteio com a galera.'
-              : 'Assim que um administrador abrir um bolão, ele aparecerá aqui.'}
+              ? 'Acesse o painel Organização no menu superior para abrir o próximo bolão.'
+              : 'Assim que um organizador abrir um bolão, ele aparecerá aqui.'}
           </p>
         </div>
       ) : (
@@ -298,13 +285,6 @@ export function PoolsPage() {
                         Pagamento em análise
                       </span>
                     )}
-                    {user?.role === 'ADMIN' &&
-                      (pool.stats.pendingPaymentsCount || 0) > 0 && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
-                          {pool.stats.pendingPaymentsCount} pendente(s) p/
-                          confirmar
-                        </span>
-                      )}
                   </div>
 
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400">
@@ -316,13 +296,6 @@ export function PoolsPage() {
             );
           })}
         </div>
-      )}
-
-      {showCreateModal && (
-        <PoolFormModal
-          onClose={() => setShowCreateModal(false)}
-          onSaved={loadPools}
-        />
       )}
     </div>
   );

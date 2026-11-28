@@ -24,6 +24,7 @@ export interface AppUser {
   isAuditor?: boolean;
   approvalStatus: ApprovalStatus;
   themePreference?: ThemePreference;
+  receiveEmails?: boolean;
   approvedAt?: string | null;
   createdAt: string;
 }

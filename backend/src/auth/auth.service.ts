@@ -346,6 +346,7 @@ export class AuthService {
       displayName?: string | null;
       cpf?: string | null;
       whatsappPhone?: string | null;
+      receiveEmails?: boolean;
     } = {};
 
     if (dto.displayName !== undefined) {
@@ -382,6 +383,10 @@ export class AuthService {
         }
         data.whatsappPhone = this.formatPhone(digits);
       }
+    }
+
+    if (dto.receiveEmails !== undefined) {
+      data.receiveEmails = dto.receiveEmails;
     }
 
     const updated = await this.prisma.appUser.update({

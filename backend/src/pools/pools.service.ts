@@ -308,7 +308,7 @@ export class PoolsService {
         combinationsCount,
         gameCost,
       };
-    });
+    }).sort((a, b) => b.numbersList.length - a.numbersList.length);
     const bestHitsCount = enrichedGames.reduce(
       (max, g) => Math.max(max, g.hitsCount),
       0,
@@ -322,6 +322,8 @@ export class PoolsService {
       : null;
 
     const { participations: _raw, games: _rawGames, ...poolData } = pool;
+    const canSeeGames =
+      currentUser.role === UserRole.ADMIN || pool.status !== PoolStatus.OPEN;
 
     return {
       ...poolData,
@@ -331,12 +333,12 @@ export class PoolsService {
       lotteryTypeConfig,
       drawnNumbersList,
       bestHitsCount: drawnNumbersList.length ? bestHitsCount : null,
-      totalGamesCost,
+      totalGamesCost: canSeeGames ? totalGamesCost : null,
       paymentConfirmationDeadlineAt:
         paymentConfirmationDeadlineAt.toISOString(),
       isJoinOpen,
       isPaymentConfirmationOpen,
-      games: enrichedGames,
+      games: canSeeGames ? enrichedGames : [],
       stats: {
         confirmedParticipantsCount: confirmedUserIds.size,
         confirmedEntriesCount: confirmedParticipants.length,
@@ -446,7 +448,13 @@ export class PoolsService {
       where: { id: poolId },
       include: {
         createdBy: {
-          select: { id: true, name: true, displayName: true, email: true },
+          select: {
+            id: true,
+            name: true,
+            displayName: true,
+            email: true,
+            receiveEmails: true,
+          },
         },
         games: { orderBy: { createdAt: 'asc' } },
         tickets: { select: { id: true } },
@@ -460,6 +468,7 @@ export class PoolsService {
                 email: true,
                 cpf: true,
                 whatsappPhone: true,
+                receiveEmails: true,
               },
             },
           },
@@ -479,6 +488,7 @@ export class PoolsService {
         nomeCadastro: string;
         cpf?: string | null;
         whatsappPhone?: string | null;
+        receiveEmails: boolean;
         cotas: number;
         valorTotal: number;
       }
@@ -503,6 +513,7 @@ export class PoolsService {
           nomeCadastro: p.user.name,
           cpf: p.user.cpf,
           whatsappPhone: p.user.whatsappPhone,
+          receiveEmails: p.user.receiveEmails !== false,
           cotas: p.quotas,
           valorTotal: Number(p.totalAmount),
         });
@@ -585,42 +596,52 @@ export class PoolsService {
       totalParticipants: participantesDetalhados.length,
       totalQuotas,
       totalRaised,
-      games: pool.games.map((g) => ({
-        label: g.label,
-        numbers: parseNormalizedNumbers(g.numbers).join(' - '),
-      })),
+      games: pool.games
+        .map((g) => {
+          const numbersList = parseNormalizedNumbers(g.numbers);
+          return {
+            label: g.label,
+            numbers: numbersList.join(' - '),
+            count: numbersList.length,
+          };
+        })
+        .sort((a, b) => b.count - a.count)
+        .map(({ label, numbers }) => ({ label, numbers })),
       ticketsCount: pool.tickets.length,
     };
 
     const admins = await this.prisma.appUser.findMany({
       where: { role: UserRole.ADMIN },
-      select: { email: true, name: true, displayName: true },
+      select: { email: true, name: true, displayName: true, receiveEmails: true },
     });
 
     const organizerRecipients = new Map<string, string>();
-    if (pool.createdBy?.email) {
+    if (pool.createdBy?.email && pool.createdBy.receiveEmails !== false) {
       organizerRecipients.set(
         pool.createdBy.email.toLowerCase(),
         pool.createdBy.displayName?.trim() || pool.createdBy.name,
       );
     }
     for (const adm of admins) {
+      if (adm.receiveEmails === false) continue;
       const key = adm.email.toLowerCase();
       if (!organizerRecipients.has(key)) {
         organizerRecipients.set(key, adm.displayName?.trim() || adm.name);
       }
     }
 
-    const participantTasks = participantesDetalhados.map((part) =>
-      this.mailService.enviarFechamentoParticipante({
-        ...resumoBase,
-        para: part.email,
-        nomeParticipante: part.nomeExibicao,
-        minhasCotas: part.cotas,
-        meuValorPago: part.valorTotal,
-        participantesConfirmados: participantesConfirmadosPublico,
-      }),
-    );
+    const participantTasks = participantesDetalhados
+      .filter((part) => part.receiveEmails)
+      .map((part) =>
+        this.mailService.enviarFechamentoParticipante({
+          ...resumoBase,
+          para: part.email,
+          nomeParticipante: part.nomeExibicao,
+          minhasCotas: part.cotas,
+          meuValorPago: part.valorTotal,
+          participantesConfirmados: participantesConfirmadosPublico,
+        }),
+      );
 
     const organizerTasks = Array.from(organizerRecipients.entries()).map(
       ([email, nomeOrganizador]) =>
@@ -904,14 +925,26 @@ export class PoolsService {
       where: { id: poolId },
       include: {
         createdBy: {
-          select: { id: true, name: true, displayName: true, email: true },
+          select: {
+            id: true,
+            name: true,
+            displayName: true,
+            email: true,
+            receiveEmails: true,
+          },
         },
         games: { orderBy: { createdAt: 'asc' } },
         participations: {
           where: { paymentStatus: PaymentStatus.CONFIRMED },
           include: {
             user: {
-              select: { id: true, name: true, displayName: true, email: true },
+              select: {
+                id: true,
+                name: true,
+                displayName: true,
+                email: true,
+                receiveEmails: true,
+              },
             },
           },
         },
@@ -930,16 +963,18 @@ export class PoolsService {
     }
 
     const drawnSet = new Set(drawnNumbersList);
-    const gamesWithHits = pool.games.map((g) => {
-      const numbersList = parseNormalizedNumbers(g.numbers);
-      const matchedNumbers = numbersList.filter((n) => drawnSet.has(n));
-      return {
-        label: g.label,
-        numbersList,
-        matchedNumbers,
-        hitsCount: matchedNumbers.length,
-      };
-    });
+    const gamesWithHits = pool.games
+      .map((g) => {
+        const numbersList = parseNormalizedNumbers(g.numbers);
+        const matchedNumbers = numbersList.filter((n) => drawnSet.has(n));
+        return {
+          label: g.label,
+          numbersList,
+          matchedNumbers,
+          hitsCount: matchedNumbers.length,
+        };
+      })
+      .sort((a, b) => b.numbersList.length - a.numbersList.length);
     const bestHitsCount = gamesWithHits.reduce(
       (max, g) => Math.max(max, g.hitsCount),
       0,
@@ -955,16 +990,16 @@ export class PoolsService {
       0,
     );
 
-    // Destinatários: todos os participantes confirmados + organizador/admins (sem duplicar e-mail)
+    // Destinatários: participantes confirmados + organizador/admins que optaram por receber e-mails
     const recipients = new Map<string, string>();
     for (const p of pool.participations) {
-      if (!p.user?.email) continue;
+      if (!p.user?.email || p.user.receiveEmails === false) continue;
       recipients.set(
         p.user.email.toLowerCase(),
         p.user.displayName?.trim() || p.user.name,
       );
     }
-    if (pool.createdBy?.email) {
+    if (pool.createdBy?.email && pool.createdBy.receiveEmails !== false) {
       const key = pool.createdBy.email.toLowerCase();
       if (!recipients.has(key)) {
         recipients.set(
@@ -976,9 +1011,10 @@ export class PoolsService {
 
     const admins = await this.prisma.appUser.findMany({
       where: { role: UserRole.ADMIN },
-      select: { email: true, name: true, displayName: true },
+      select: { email: true, name: true, displayName: true, receiveEmails: true },
     });
     for (const adm of admins) {
+      if (adm.receiveEmails === false) continue;
       const key = adm.email.toLowerCase();
       if (!recipients.has(key)) {
         recipients.set(key, adm.displayName?.trim() || adm.name);

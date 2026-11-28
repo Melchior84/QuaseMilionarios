@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  ClipboardList,
   Clover,
   FileSearch,
   LogOut,
@@ -64,17 +65,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </Link>
 
             {user?.role === 'ADMIN' && (
-              <Link
-                to="/admin"
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  isActive('/admin')
-                    ? 'bg-amber-50 text-amber-700 dark:bg-gold-500/15 dark:text-gold-300'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="h-4 w-4" />
-                <span>Admin</span>
-              </Link>
+              <>
+                <Link
+                  to="/organizacao"
+                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                    isActive('/organizacao')
+                      ? 'bg-amber-50 text-amber-700 dark:bg-gold-500/15 dark:text-gold-300'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                  }`}
+                >
+                  <ClipboardList className="h-4 w-4" />
+                  <span>Organização</span>
+                </Link>
+                <Link
+                  to="/admin"
+                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                    isActive('/admin')
+                      ? 'bg-amber-50 text-amber-700 dark:bg-gold-500/15 dark:text-gold-300'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                  }`}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Admin</span>
+                </Link>
+              </>
             )}
 
             {isAuditor && (

@@ -103,6 +103,7 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: Transporter | null;
   private readonly brevoApiKey: string | null;
+  private readonly redirectTo: string | null;
   private readonly from: string;
   private readonly senderName: string;
   private readonly senderEmail: string;
@@ -111,6 +112,7 @@ export class MailService {
   constructor(config: ConfigService) {
     const brevoKey = config.get<string>('BREVO_API_KEY')?.trim() || null;
     const host = config.get<string>('SMTP_HOST')?.trim();
+    this.redirectTo = config.get<string>('MAIL_REDIRECT_TO')?.trim() || null;
     this.from = config.get<string>(
       'SMTP_FROM',
       'Quase Milionários <no-reply@quasemilionarios.com.br>',
@@ -126,6 +128,12 @@ export class MailService {
     this.frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
 
     this.brevoApiKey = brevoKey;
+
+    if (this.redirectTo) {
+      this.logger.warn(
+        `Redirecionamento de e-mails ativo (MAIL_REDIRECT_TO): todos os envios serão direcionados exclusivamente para ${this.redirectTo}.`,
+      );
+    }
 
     if (brevoKey) {
       this.transporter = null;
@@ -153,8 +161,23 @@ export class MailService {
   }
 
   async enviar(email: EnvioEmail): Promise<void> {
+    const destinatarioFinal = this.redirectTo || email.para;
+    const assuntoFinal = this.redirectTo
+      ? `[HMG → ${email.para}] ${email.assunto}`
+      : email.assunto;
+    const avisoRedirectHtml = this.redirectTo
+      ? `<div style="margin-bottom:14px;padding:10px 12px;border:1px solid #fbbf24;background:#fffbeb;border-radius:8px;font-size:12px;color:#92400e">` +
+        `<strong>Ambiente de Homologação (MAIL_REDIRECT_TO)</strong><br/>` +
+        `Destinatário original: <strong>${escapeHtml(email.para)}</strong> · Redirecionado para: <strong>${escapeHtml(this.redirectTo)}</strong>` +
+        `</div>`
+      : '';
+    const textoFinal = this.redirectTo
+      ? `[HOMOLOGAÇÃO — Destinatário original: ${email.para} | Redirecionado para: ${this.redirectTo}]\n\n${email.texto}`
+      : email.texto;
+
     const htmlComRodape =
       `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#1e293b;line-height:1.5;max-width:640px">` +
+      avisoRedirectHtml +
       email.html +
       `<hr style="margin-top:24px;border:none;border-top:1px solid #e2e8f0" />` +
       `<p style="font-size:11px;color:#64748b">Quase Milionários · Desenvolvido por <strong>Studios Melk</strong></p>` +
@@ -170,10 +193,10 @@ export class MailService {
         },
         body: JSON.stringify({
           sender: { name: this.senderName, email: this.senderEmail },
-          to: [{ email: email.para }],
-          subject: email.assunto,
+          to: [{ email: destinatarioFinal }],
+          subject: assuntoFinal,
           htmlContent: htmlComRodape,
-          textContent: email.texto,
+          textContent: textoFinal,
         }),
       });
       if (!res.ok) {
@@ -181,7 +204,9 @@ export class MailService {
         this.logger.error(`Erro Brevo API (${res.status}): ${detalhe}`);
         throw new Error(`Falha ao enviar e-mail via Brevo (${res.status}).`);
       }
-      this.logger.log(`E-mail enviado via Brevo API para ${email.para}.`);
+      this.logger.log(
+        `E-mail enviado via Brevo API para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}.`,
+      );
       return;
     }
 
@@ -189,10 +214,10 @@ export class MailService {
       this.logger.log(
         [
           '================ [E-MAIL DEV (sem SMTP/Brevo)] ================',
-          `Para:    ${email.para}`,
-          `Assunto: ${email.assunto}`,
+          `Para:    ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}`,
+          `Assunto: ${assuntoFinal}`,
           email.linkDestaque ? `Link:    ${email.linkDestaque}` : null,
-          `Corpo:\n${email.texto}`,
+          `Corpo:\n${textoFinal}`,
           '===============================================================',
         ]
           .filter(Boolean)
@@ -203,12 +228,14 @@ export class MailService {
 
     await this.transporter.sendMail({
       from: this.from,
-      to: email.para,
-      subject: email.assunto,
-      text: email.texto,
+      to: destinatarioFinal,
+      subject: assuntoFinal,
+      text: textoFinal,
       html: htmlComRodape,
     });
-    this.logger.log(`E-mail enviado via SMTP para ${email.para}.`);
+    this.logger.log(
+      `E-mail enviado via SMTP para ${destinatarioFinal}${this.redirectTo ? ` (original: ${email.para})` : ''}.`,
+    );
   }
 
   private renderGamesHtml(games: BolaoEmailJogo[]): string {

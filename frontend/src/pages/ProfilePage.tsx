@@ -22,6 +22,9 @@ export function ProfilePage() {
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [cpf, setCpf] = useState(user?.cpf || '');
   const [whatsappPhone, setWhatsappPhone] = useState(user?.whatsappPhone || '');
+  const [receiveEmails, setReceiveEmails] = useState(
+    user?.receiveEmails !== false,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -37,11 +40,13 @@ export function ProfilePage() {
         displayName,
         cpf,
         whatsappPhone,
+        receiveEmails,
       });
       setUser(data);
       setDisplayName(data.displayName || '');
       setCpf(data.cpf || '');
       setWhatsappPhone(data.whatsappPhone || '');
+      setReceiveEmails(data.receiveEmails !== false);
       setSuccess('Perfil atualizado com sucesso!');
     } catch (err) {
       setError(
@@ -152,6 +157,32 @@ export function ProfilePage() {
                 />
               </div>
             </div>
+          </div>
+
+          <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              Notificações por E-mail
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition-colors hover:border-brand-300 dark:border-slate-800 dark:bg-slate-950/70 dark:hover:border-brand-500/40">
+              <input
+                type="checkbox"
+                checked={receiveEmails}
+                onChange={(e) => setReceiveEmails(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              <div className="space-y-1">
+                <span className="block text-sm font-semibold text-slate-900 dark:text-white">
+                  Receber e-mails dos bolões
+                </span>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Enviamos por e-mail o resumo do fechamento (com os números
+                  escolhidos) e a conferência do resultado do sorteio. Caso não
+                  deseje receber e-mails, basta desmarcar esta opção — você pode
+                  habilitar ou desabilitar novamente a qualquer momento aqui em{' '}
+                  <strong>Meu Perfil</strong>.
+                </p>
+              </div>
+            </label>
           </div>
 
           <div className="border-t border-slate-200 pt-5 dark:border-slate-800">

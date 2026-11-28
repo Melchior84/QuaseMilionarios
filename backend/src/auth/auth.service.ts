@@ -224,9 +224,95 @@ export class AuthService {
     });
 
     if (existingAuthUser) {
-      throw new ConflictException(
-        'Este e-mail já está cadastrado. Faça login com sua senha!',
-      );
+      const activeAppUser = await this.prisma.appUser.findFirst({
+        where: {
+          deletedAt: null,
+          OR: [{ email }, { authUserId: String(existingAuthUser.id) }],
+        },
+      });
+
+      if (activeAppUser) {
+        throw new ConflictException(
+          'Este e-mail já está cadastrado. Faça login com sua senha!',
+        );
+      }
+
+      if (!existingAuthUser.active) {
+        throw new UnauthorizedException('Esta conta está desativada.');
+      }
+
+      // Conta existe na base de autenticação (ex.: usuário encerrou vínculo antes ou veio de outro app).
+      // Só permite reativar via "Criar Conta" se a senha informada conferir com a senha da conta,
+      // evitando que terceiros sobrescrevam a senha de uma conta existente.
+      let isSamePassword = false;
+      if (existingAuthUser.passwordHash.startsWith('$argon2')) {
+        isSamePassword = await argon2
+          .verify(existingAuthUser.passwordHash, dto.password)
+          .catch(() => false);
+      } else if (existingAuthUser.passwordHash.startsWith('$2')) {
+        isSamePassword = await bcrypt.compare(
+          dto.password,
+          existingAuthUser.passwordHash,
+        );
+      }
+
+      if (!isSamePassword) {
+        throw new ConflictException(
+          'Este e-mail já possui um cadastro de acesso anterior. Clique em "Entrar" usando sua senha anterior (ou entre com Google) para voltar ao Quase Milionários.',
+        );
+      }
+
+      const updatedAuthUser = await this.authPrisma.authUser.update({
+        where: { id: existingAuthUser.id },
+        data: {
+          name: dto.name.trim(),
+        },
+      });
+
+      let appUser = await this.syncAppUser(updatedAuthUser);
+      if (dto.confirmAdult) {
+        appUser = await this.prisma.appUser.update({
+          where: { id: appUser.id },
+          data: {
+            isAdultConfirmed: true,
+            adultConfirmedAt: new Date(),
+          },
+        });
+      }
+
+      if (!updatedAuthUser.emailVerified) {
+        try {
+          await this.createAndSendEmailVerification(appUser, email);
+        } catch (err) {
+          this.logger.error(
+            `Falha ao enviar e-mail de confirmação para ${email}`,
+            err,
+          );
+        }
+
+        return {
+          requiresEmailVerification: true,
+          requiresAdminApproval:
+            appUser.approvalStatus === ApprovalStatus.PENDING,
+          email,
+          message:
+            'Cadastro reativado! Enviamos um link de confirmação para o seu e-mail. Confirme para liberar o acesso.',
+        };
+      }
+
+      const accessToken = this.signToken(appUser);
+      return {
+        requiresEmailVerification: false,
+        requiresAdminApproval:
+          appUser.approvalStatus === ApprovalStatus.PENDING,
+        email,
+        accessToken,
+        user: {
+          ...appUser,
+          mustChangePassword: Boolean(updatedAuthUser.mustChangePass),
+        },
+        message: 'Bem-vindo de volta! Seu cadastro foi recriado com sucesso.',
+      };
     }
 
     const passwordHash = await argon2.hash(dto.password, {

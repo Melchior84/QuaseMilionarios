@@ -13,6 +13,8 @@ export interface RegisterResult {
   requiresAdminApproval?: boolean;
   email: string;
   message: string;
+  accessToken?: string;
+  user?: AppUser;
 }
 
 interface AuthContextValue {
@@ -83,6 +85,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password,
       ...(confirmAdult !== undefined ? { confirmAdult } : {}),
     });
+    if (!data.requiresEmailVerification && data.accessToken && data.user) {
+      localStorage.setItem('qm_token', data.accessToken);
+      setUser(data.user);
+    }
     return data;
   };
 

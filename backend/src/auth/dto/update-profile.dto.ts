@@ -17,6 +17,11 @@ export class UpdateProfileDto {
   whatsappPhone?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(180, { message: 'A chave PIX deve ter no máximo 180 caracteres.' })
+  pixKey?: string;
+
+  @IsOptional()
   @IsBoolean({ message: 'A preferência de recebimento de e-mails deve ser verdadeira ou falsa.' })
   receiveEmails?: boolean;
 }

@@ -20,6 +20,7 @@ export interface AppUser {
   email: string;
   cpf?: string | null;
   whatsappPhone?: string | null;
+  pixKey?: string | null;
   role: UserRole;
   isAuditor?: boolean;
   approvalStatus: ApprovalStatus;
@@ -120,6 +121,7 @@ export interface PoolSummary {
   isJoinOpen: boolean;
   isPaymentConfirmationOpen?: boolean;
   prizeAmount: number;
+  wonPrizeAmount?: number | null;
   quotaPrice: number;
   hasServiceFee?: boolean;
   serviceFee?: number;
@@ -151,6 +153,17 @@ export interface PoolSummary {
   myParticipations: PoolParticipation[];
 }
 
+export interface PrizeDistributionItem {
+  userId: string;
+  displayName: string;
+  pixKey?: string | null;
+  quotas: number;
+  percentage: number;
+  prizeShare: number;
+  prizePaid: boolean;
+  prizePaidAt?: string | null;
+}
+
 export interface PoolDetail extends PoolSummary {
   lotteryTypeConfig?: {
     id: string;
@@ -165,6 +178,13 @@ export interface PoolDetail extends PoolSummary {
   drawnNumbers?: string | null;
   drawnNumbersList?: string[];
   resultNotes?: string | null;
+  wonPrizeAmount?: number | null;
+  prizePerQuota?: number | null;
+  myConfirmedQuotas?: number;
+  myPrizeShare?: number | null;
+  myPrizePaid?: boolean;
+  myPrizePaidAt?: string | null;
+  prizeDistribution?: PrizeDistributionItem[];
   resultRecordedAt?: string | null;
   bestHitsCount?: number | null;
   totalGamesCost?: number | null;

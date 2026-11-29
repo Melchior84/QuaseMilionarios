@@ -254,6 +254,15 @@ export function PoolsPage() {
                           ? 'Múltiplas cotas'
                           : 'Cota única'}
                       </span>
+                      {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
+                        <span
+                          title={`Bolão premiado! Prêmio recebido: ${formatCurrency(pool.wonPrizeAmount)}`}
+                          className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-950 shadow-sm shadow-amber-500/30 dark:from-gold-400 dark:to-gold-500"
+                        >
+                          <Trophy className="h-3 w-3 stroke-[2.5]" />
+                          Premiado
+                        </span>
+                      )}
                     </div>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
@@ -275,6 +284,11 @@ export function PoolsPage() {
                       <p className="mt-1 font-display text-lg font-extrabold text-amber-600 dark:text-gold-300">
                         {formatCurrency(pool.prizeAmount)}
                       </p>
+                      {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
+                        <p className="mt-0.5 text-[11px] font-bold text-brand-700 dark:text-brand-300">
+                          Ganho: {formatCurrency(pool.wonPrizeAmount)}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">

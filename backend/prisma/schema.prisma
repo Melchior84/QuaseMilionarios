@@ -52,6 +52,7 @@ model AppUser {
   email           String          @unique
   cpf             String?         @db.VarChar(14)
   whatsappPhone   String?         @map("whatsapp_phone") @db.VarChar(20)
+  pixKey          String?         @map("pix_key") @db.VarChar(180)
   role            UserRole        @default(USER)
   isAuditor       Boolean         @default(false) @map("is_auditor")
   approvalStatus  ApprovalStatus  @default(PENDING) @map("approval_status")
@@ -102,6 +103,7 @@ model Pool {
   closingNotes                 String?    @map("closing_notes") @db.Text
   drawnNumbers                 String?    @map("drawn_numbers") @db.VarChar(255)
   resultNotes                  String?    @map("result_notes") @db.Text
+  wonPrizeAmount               Decimal?   @map("won_prize_amount") @db.Decimal(14, 2)
   resultRecordedAt             DateTime?  @map("result_recorded_at")
   participantsValidatedAt      DateTime?  @map("participants_validated_at")
   status                       PoolStatus @default(OPEN)
@@ -132,6 +134,8 @@ model PoolParticipation {
   paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
   confirmedById String?       @map("confirmed_by_id")
   confirmedAt   DateTime?     @map("confirmed_at")
+  prizePaidAt   DateTime?     @map("prize_paid_at")
+  prizePaidById String?       @map("prize_paid_by_id")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 

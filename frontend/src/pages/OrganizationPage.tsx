@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
+  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
+  Copy,
   ExternalLink,
   FileImage,
   Lock,
@@ -133,9 +135,14 @@ export function OrganizationPage() {
   // Resultado do Sorteio
   const [drawnNumbersInput, setDrawnNumbersInput] = useState('');
   const [resultNotesInput, setResultNotesInput] = useState('');
+  const [wonPrizeInput, setWonPrizeInput] = useState('');
   const [markAsFinished, setMarkAsFinished] = useState(true);
   const [savingResult, setSavingResult] = useState(false);
   const [sendingResultEmail, setSendingResultEmail] = useState(false);
+  const [updatingPayoutUserId, setUpdatingPayoutUserId] = useState<
+    string | null
+  >(null);
+  const [copiedPixUserId, setCopiedPixUserId] = useState<string | null>(null);
 
   const loadPools = useCallback(async () => {
     setLoadingList(true);
@@ -163,6 +170,11 @@ export function OrganizationPage() {
       setClosingNotesInput(data.closingNotes || '');
       setDrawnNumbersInput(data.drawnNumbers || '');
       setResultNotesInput(data.resultNotes || '');
+      setWonPrizeInput(
+        data.wonPrizeAmount && data.wonPrizeAmount > 0
+          ? String(data.wonPrizeAmount)
+          : '',
+      );
       setError('');
     } catch (err) {
       setError(
@@ -444,9 +456,16 @@ export function OrganizationPage() {
     setFeedback('');
     setError('');
     try {
+      const parsedWonPrize = wonPrizeInput.trim()
+        ? Number(wonPrizeInput.replace(',', '.'))
+        : 0;
       await api.patch(`/pools/${pool.id}/result`, {
         drawnNumbers: drawnNumbersInput,
         resultNotes: resultNotesInput || undefined,
+        wonPrizeAmount:
+          Number.isFinite(parsedWonPrize) && parsedWonPrize > 0
+            ? parsedWonPrize
+            : 0,
         markAsFinished,
       });
       setFeedback(
@@ -458,6 +477,45 @@ export function OrganizationPage() {
     } finally {
       setSavingResult(false);
     }
+  };
+
+  const handleTogglePrizePayout = async (userId: string, nextPaid: boolean) => {
+    if (!pool) return;
+    setUpdatingPayoutUserId(userId);
+    setError('');
+    setFeedback('');
+    try {
+      await api.patch(`/pools/${pool.id}/prize-payout/${userId}`, {
+        paid: nextPaid,
+      });
+      await refreshSelected();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Erro ao atualizar o status de pagamento do prêmio.',
+        ),
+      );
+    } finally {
+      setUpdatingPayoutUserId(null);
+    }
+  };
+
+  const handleCopyPixKey = async (userId: string, pixKey: string) => {
+    try {
+      await navigator.clipboard.writeText(pixKey);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = pixKey;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedPixUserId(userId);
+    window.setTimeout(() => {
+      setCopiedPixUserId((prev) => (prev === userId ? null : prev));
+    }, 2200);
   };
 
   const handleSendResultEmails = async () => {
@@ -1911,6 +1969,42 @@ export function OrganizationPage() {
                       placeholder="Observações / Premiação (opcional, ex: Acertamos 1 quadra!)"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
                     />
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 dark:border-brand-500/25 dark:bg-brand-500/10">
+                      <label className="mb-1.5 block text-xs font-bold text-emerald-900 dark:text-brand-200">
+                        Prêmio Recebido pelo Bolão (R$) — opcional (preencha se
+                        o bolão foi contemplado)
+                      </label>
+                      <div className="grid gap-3 sm:grid-cols-2 sm:items-center">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={wonPrizeInput}
+                          onChange={(e) => setWonPrizeInput(e.target.value)}
+                          placeholder="Ex: 1500.00 (deixe vazio se não houve prêmio)"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                        />
+                        {Number(wonPrizeInput) > 0 &&
+                          pool.stats.confirmedQuotas > 0 && (
+                            <div className="rounded-xl border border-brand-200 bg-white/90 px-3 py-2 text-xs text-slate-700 dark:border-brand-500/30 dark:bg-slate-950/70 dark:text-slate-200">
+                              <span className="block text-[10px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                                Prévia do rateio ({pool.stats.confirmedQuotas}{' '}
+                                {pool.stats.confirmedQuotas === 1
+                                  ? 'cota confirmada'
+                                  : 'cotas confirmadas'}
+                                )
+                              </span>
+                              <strong className="font-display text-sm text-brand-700 dark:text-brand-300">
+                                {formatCurrency(
+                                  Number(wonPrizeInput) /
+                                    pool.stats.confirmedQuotas,
+                                )}
+                              </strong>{' '}
+                              por cota
+                            </div>
+                          )}
+                      </div>
+                    </div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                         <input
@@ -1951,6 +2045,201 @@ export function OrganizationPage() {
                       </div>
                     </div>
                   </form>
+
+                  {/* Rateio do Prêmio por Cotista (quando premiado) */}
+                  {pool.wonPrizeAmount &&
+                    pool.wonPrizeAmount > 0 &&
+                    pool.prizeDistribution &&
+                    pool.prizeDistribution.length > 0 &&
+                    (() => {
+                      const paidCount = pool.prizeDistribution.filter(
+                        (i) => i.prizePaid,
+                      ).length;
+                      const totalCount = pool.prizeDistribution.length;
+                      const totalPaidAmount = Number(
+                        pool.prizeDistribution
+                          .filter((i) => i.prizePaid)
+                          .reduce((sum, i) => sum + i.prizeShare, 0)
+                          .toFixed(2),
+                      );
+                      const remainingAmount = Math.max(
+                        0,
+                        Number(
+                          (pool.wonPrizeAmount - totalPaidAmount).toFixed(2),
+                        ),
+                      );
+                      return (
+                        <div className="mt-6 space-y-4 rounded-2xl border border-brand-300 bg-brand-50/50 p-5 dark:border-brand-500/30 dark:bg-brand-500/10">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <h4 className="flex items-center gap-2 font-display text-base font-extrabold text-brand-800 dark:text-brand-300">
+                                <Trophy className="h-4 w-4 text-amber-500 dark:text-gold-400" />
+                                Rateio e Pagamento do Prêmio por Cotista
+                              </h4>
+                              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                                Divisão proporcional às{' '}
+                                <strong>{pool.stats.confirmedQuotas}</strong>{' '}
+                                cota(s) confirmada(s) •{' '}
+                                <strong className="text-brand-700 dark:text-brand-300">
+                                  {paidCount}/{totalCount} pago(s)
+                                </strong>
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <span className="rounded-xl border border-brand-200 bg-white px-3 py-1.5 text-xs font-bold text-brand-800 dark:border-brand-500/30 dark:bg-slate-950/70 dark:text-brand-300">
+                                Prêmio Total:{' '}
+                                {formatCurrency(pool.wonPrizeAmount)}
+                              </span>
+                              {pool.prizePerQuota && (
+                                <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-300">
+                                  Por Cota: {formatCurrency(pool.prizePerQuota)}
+                                </span>
+                              )}
+                              <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                Pago: {formatCurrency(totalPaidAmount)}
+                              </span>
+                              <span className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                Falta: {formatCurrency(remainingAmount)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto rounded-xl border border-brand-200/80 bg-white dark:border-slate-800 dark:bg-slate-950/70">
+                            <table className="w-full text-left text-xs">
+                              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                                <tr>
+                                  <th className="px-4 py-2.5">Cotista</th>
+                                  <th className="px-4 py-2.5">Chave PIX</th>
+                                  <th className="px-4 py-2.5 text-center">
+                                    Cotas
+                                  </th>
+                                  <th className="px-4 py-2.5 text-right">
+                                    Prêmio a Receber
+                                  </th>
+                                  <th className="px-4 py-2.5 text-right">
+                                    Pagamento
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                                {pool.prizeDistribution.map((item) => (
+                                  <tr key={item.userId}>
+                                    <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
+                                      <div>{item.displayName}</div>
+                                      <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                        {item.percentage.toFixed(2)}% do bolão
+                                      </span>
+                                    </td>
+                                    <td className="px-4 py-2.5">
+                                      {item.pixKey ? (
+                                        <div className="flex items-center gap-1.5">
+                                          <code className="max-w-[180px] truncate rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                                            {item.pixKey}
+                                          </code>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleCopyPixKey(
+                                                item.userId,
+                                                item.pixKey!,
+                                              )
+                                            }
+                                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                                          >
+                                            {copiedPixUserId === item.userId ? (
+                                              <>
+                                                <Check className="h-3 w-3 text-brand-600" />
+                                                Copiado
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="h-3 w-3" />
+                                                Copiar
+                                              </>
+                                            )}
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <span className="text-[11px] italic text-slate-400 dark:text-slate-500">
+                                          Não informada
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="px-4 py-2.5 text-center text-slate-600 dark:text-slate-300">
+                                      {item.quotas}
+                                    </td>
+                                    <td className="px-4 py-2.5 text-right font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
+                                      {formatCurrency(item.prizeShare)}
+                                    </td>
+                                    <td className="px-4 py-2.5 text-right">
+                                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                        {item.prizePaid ? (
+                                          <>
+                                            <span
+                                              title={
+                                                item.prizePaidAt
+                                                  ? `Pago em ${formatDateTime(item.prizePaidAt)}`
+                                                  : undefined
+                                              }
+                                              className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
+                                            >
+                                              <CheckCircle2 className="h-3 w-3" />
+                                              Pago
+                                            </span>
+                                            <button
+                                              type="button"
+                                              disabled={
+                                                updatingPayoutUserId ===
+                                                item.userId
+                                              }
+                                              onClick={() =>
+                                                handleTogglePrizePayout(
+                                                  item.userId,
+                                                  false,
+                                                )
+                                              }
+                                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                            >
+                                              Desfazer
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-gold-300">
+                                              Pendente
+                                            </span>
+                                            <button
+                                              type="button"
+                                              disabled={
+                                                updatingPayoutUserId ===
+                                                item.userId
+                                              }
+                                              onClick={() =>
+                                                handleTogglePrizePayout(
+                                                  item.userId,
+                                                  true,
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-brand-500 disabled:opacity-50 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                                            >
+                                              <Check className="h-3 w-3" />
+                                              {updatingPayoutUserId ===
+                                              item.userId
+                                                ? 'Salvando...'
+                                                : 'Marcar Pago'}
+                                            </button>
+                                          </>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })()}
                 </section>
               )}
             </div>

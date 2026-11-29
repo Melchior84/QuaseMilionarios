@@ -112,9 +112,10 @@ export function PrivacyTermsPage() {
                 confirmação de e-mail e envio de resumos/resultados dos bolões.
               </li>
               <li>
-                <strong>CPF e WhatsApp (opcionais, em Meu Perfil):</strong>{' '}
+                <strong>CPF, WhatsApp e Chave PIX (opcionais, em Meu Perfil):</strong>{' '}
                 facilitar a conferência de pagamentos PIX, contato rápido pelo
-                organizador e identificação segura em caso de premiação.
+                organizador e transferência segura de valores em caso de
+                premiação.
               </li>
               <li>
                 <strong>Comprovantes PIX:</strong> conferência manual de

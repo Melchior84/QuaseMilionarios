@@ -126,6 +126,10 @@ export interface EmailResultadoBolaoParams {
   totalParticipants: number;
   totalQuotas: number;
   totalRaised: number;
+  wonPrizeAmount?: number | null;
+  prizePerQuota?: number | null;
+  recipientQuotas?: number;
+  recipientPrizeShare?: number | null;
   games: JogoResultadoEmail[];
 }
 
@@ -772,15 +776,44 @@ export class MailService {
           .join('\n')
       : '- Nenhum jogo cadastrado.';
 
+    const hasWonPrize = Boolean(p.wonPrizeAmount && p.wonPrizeAmount > 0);
+    const prizeTxt = hasWonPrize
+      ? `\n🎉 BOLÃO PREMIADO!\n` +
+        `- Prêmio total recebido pelo bolão: ${brl(p.wonPrizeAmount!)}\n` +
+        (p.prizePerQuota ? `- Valor por cota: ${brl(p.prizePerQuota)}\n` : '') +
+        (p.recipientQuotas && p.recipientQuotas > 0 && p.recipientPrizeShare
+          ? `- Seu prêmio a receber (${p.recipientQuotas} ${p.recipientQuotas === 1 ? 'cota' : 'cotas'}): ${brl(p.recipientPrizeShare)}\n`
+          : '')
+      : '';
+    const prizeHtml = hasWonPrize
+      ? `<div style="margin:14px 0;padding:14px 16px;border:1px solid #86efac;background:#ecfdf5;border-radius:10px">
+          <div style="font-size:12px;font-weight:bold;text-transform:uppercase;color:#047857">🎉 Bolão Premiado!</div>
+          <p style="margin:6px 0 0 0;font-size:15px;color:#064e3b">
+            Prêmio total recebido: <strong>${brl(p.wonPrizeAmount!)}</strong>
+            ${p.prizePerQuota ? ` · Valor por cota: <strong>${brl(p.prizePerQuota)}</strong>` : ''}
+          </p>
+          ${
+            p.recipientQuotas && p.recipientQuotas > 0 && p.recipientPrizeShare
+              ? `<p style="margin:8px 0 0 0;font-size:15px;color:#065f46">
+                  Você tem direito a <strong style="font-size:17px">${brl(p.recipientPrizeShare)}</strong> (${p.recipientQuotas} ${p.recipientQuotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}).
+                </p>`
+              : ''
+          }
+        </div>`
+      : '';
+
     await this.enviar({
       para: p.para,
-      assunto: `🏆 Resultado do bolão: ${p.poolName} (${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'} máx.) — Quase Milionários`,
+      assunto: hasWonPrize
+        ? `🎉 Bolão premiado (${brl(p.wonPrizeAmount!)}): ${p.poolName} — Quase Milionários`
+        : `🏆 Resultado do bolão: ${p.poolName} (${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'} máx.) — Quase Milionários`,
       linkDestaque: linkBolao,
       texto:
         `Olá ${p.nomeDestinatario}!\n\n` +
         `O resultado do bolão "${p.poolName}" (${p.lotteryType} - ${p.drawReference}) foi registrado!\n\n` +
         `DEZENAS SORTEADAS:\n${p.drawnNumbersList.join(' - ')}\n\n` +
         `MAIOR PONTUAÇÃO DO BOLÃO: ${p.bestHitsCount} ${p.bestHitsCount === 1 ? 'acerto' : 'acertos'}\n` +
+        prizeTxt +
         (p.resultNotes ? `OBSERVAÇÕES DO ORGANIZADOR: ${p.resultNotes}\n` : '') +
         `\nCONFERÊNCIA DOS JOGOS:\n${gamesTxt}\n\n` +
         `Participantes confirmados: ${p.totalParticipants} (${p.totalQuotas} cotas | ${brl(p.totalRaised)})\n` +
@@ -788,6 +821,8 @@ export class MailService {
       html: `
         <p>Olá, <strong>${escapeHtml(p.nomeDestinatario)}</strong>!</p>
         <p>O resultado do bolão <strong>${escapeHtml(p.poolName)}</strong> (${escapeHtml(p.lotteryType)} • ${escapeHtml(p.drawReference)}) foi registrado:</p>
+
+        ${prizeHtml}
 
         <div style="margin:14px 0;padding:14px 16px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px">
           <div style="font-size:11px;font-weight:bold;text-transform:uppercase;color:#b45309;margin-bottom:8px">Dezenas Sorteadas • ${fmtDate(p.drawAt)}</div>

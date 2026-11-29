@@ -343,6 +343,10 @@ export class PoolsService {
         ...rest,
         effectiveStatus,
         prizeAmount: Number(pool.prizeAmount),
+        wonPrizeAmount:
+          pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
+            ? Number(pool.wonPrizeAmount)
+            : null,
         quotaPrice: canSeeFeeDetails ? quotaPrice : effectiveQuotaPrice,
         hasServiceFee: canSeeFeeDetails ? pool.hasServiceFee : false,
         serviceFee: canSeeFeeDetails ? serviceFee : 0,
@@ -395,6 +399,7 @@ export class PoolsService {
                 displayName: true,
                 email: true,
                 whatsappPhone: true,
+                pixKey: true,
               },
             },
             confirmedBy: { select: { id: true, name: true, displayName: true } },
@@ -516,10 +521,119 @@ export class PoolsService {
       currentUser.role === UserRole.ADMIN ||
       (pool.hasServiceFee && pool.showServiceFeeToParticipants);
 
+    const wonPrizeAmount =
+      pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
+        ? Number(pool.wonPrizeAmount)
+        : null;
+    const hasWonPrize = Boolean(
+      wonPrizeAmount !== null && wonPrizeAmount > 0 && confirmedQuotas > 0,
+    );
+    const prizePerQuota = hasWonPrize
+      ? Number((wonPrizeAmount! / confirmedQuotas).toFixed(2))
+      : null;
+
+    const isAdmin = currentUser.role === UserRole.ADMIN;
+    const confirmedRawByUser = new Map<
+      string,
+      {
+        userId: string;
+        displayName: string;
+        pixKey: string | null;
+        quotas: number;
+        entriesCount: number;
+        paidEntriesCount: number;
+        latestPaidAt: Date | null;
+      }
+    >();
+    for (const p of mappedParticipations) {
+      if (p.paymentStatus !== PaymentStatus.CONFIRMED) continue;
+      const displayName =
+        (p.user?.displayName || p.user?.name || 'Participante').trim();
+      const prev = confirmedRawByUser.get(p.userId);
+      const paidAt = p.prizePaidAt ? new Date(p.prizePaidAt) : null;
+      if (prev) {
+        prev.quotas += p.quotas;
+        prev.entriesCount += 1;
+        if (paidAt) {
+          prev.paidEntriesCount += 1;
+          if (!prev.latestPaidAt || paidAt > prev.latestPaidAt) {
+            prev.latestPaidAt = paidAt;
+          }
+        }
+      } else {
+        confirmedRawByUser.set(p.userId, {
+          userId: p.userId,
+          displayName,
+          pixKey: p.user?.pixKey || null,
+          quotas: p.quotas,
+          entriesCount: 1,
+          paidEntriesCount: paidAt ? 1 : 0,
+          latestPaidAt: paidAt,
+        });
+      }
+    }
+
+    const prizeDistribution = hasWonPrize
+      ? Array.from(confirmedRawByUser.values())
+          .sort((a, b) =>
+            a.displayName.localeCompare(b.displayName, 'pt-BR', {
+              sensitivity: 'base',
+            }),
+          )
+          .map((item) => {
+            const prizePaid =
+              item.entriesCount > 0 &&
+              item.paidEntriesCount === item.entriesCount;
+            return {
+              userId: item.userId,
+              displayName: item.displayName,
+              ...(isAdmin ? { pixKey: item.pixKey } : {}),
+              quotas: item.quotas,
+              percentage: Number(
+                ((item.quotas / confirmedQuotas) * 100).toFixed(2),
+              ),
+              prizeShare: Number(
+                ((wonPrizeAmount! * item.quotas) / confirmedQuotas).toFixed(2),
+              ),
+              prizePaid,
+              prizePaidAt: prizePaid && item.latestPaidAt
+                ? item.latestPaidAt.toISOString()
+                : null,
+            };
+          })
+      : [];
+
+    const mySummary = confirmedRawByUser.get(currentUser.id);
+    const myConfirmedQuotas = mySummary?.quotas ?? 0;
+    const myPrizeShare =
+      hasWonPrize && myConfirmedQuotas > 0
+        ? Number(
+            ((wonPrizeAmount! * myConfirmedQuotas) / confirmedQuotas).toFixed(
+              2,
+            ),
+          )
+        : null;
+    const myPrizePaid = Boolean(
+      mySummary &&
+        mySummary.entriesCount > 0 &&
+        mySummary.paidEntriesCount === mySummary.entriesCount,
+    );
+    const myPrizePaidAt =
+      myPrizePaid && mySummary?.latestPaidAt
+        ? mySummary.latestPaidAt.toISOString()
+        : null;
+
     return {
       ...poolData,
       effectiveStatus,
       prizeAmount: Number(pool.prizeAmount),
+      wonPrizeAmount,
+      prizePerQuota,
+      myConfirmedQuotas,
+      myPrizeShare,
+      myPrizePaid,
+      myPrizePaidAt,
+      prizeDistribution,
       quotaPrice: canSeeFeeDetails ? quotaPrice : effectiveQuotaPrice,
       hasServiceFee: canSeeFeeDetails ? pool.hasServiceFee : false,
       serviceFee: canSeeFeeDetails ? serviceFee : 0,
@@ -1242,12 +1356,19 @@ export class PoolsService {
     }
 
     const markAsFinished = dto.markAsFinished ?? true;
+    const nextWonPrizeAmount =
+      dto.wonPrizeAmount !== undefined
+        ? dto.wonPrizeAmount > 0
+          ? Number(dto.wonPrizeAmount.toFixed(2))
+          : null
+        : existing.wonPrizeAmount;
 
     return this.prisma.pool.update({
       where: { id: poolId },
       data: {
         drawnNumbers: drawnList.join(' - '),
         resultNotes: dto.resultNotes?.trim() || null,
+        wonPrizeAmount: nextWonPrizeAmount,
         resultRecordedAt: new Date(),
         ...(markAsFinished ? { status: PoolStatus.FINISHED } : {}),
       },
@@ -1325,22 +1446,39 @@ export class PoolsService {
       (totalQuotas * Number(pool.quotaPrice)).toFixed(2),
     );
 
+    const wonPrizeAmount =
+      pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
+        ? Number(pool.wonPrizeAmount)
+        : null;
+    const hasWonPrize = Boolean(
+      wonPrizeAmount !== null && wonPrizeAmount > 0 && totalQuotas > 0,
+    );
+    const prizePerQuota = hasWonPrize
+      ? Number((wonPrizeAmount! / totalQuotas).toFixed(2))
+      : null;
+
     // Destinatários: participantes confirmados + organizador/admins que optaram por receber e-mails
-    const recipients = new Map<string, string>();
+    const recipients = new Map<string, { nome: string; quotas: number }>();
     for (const p of pool.participations) {
       if (!p.user?.email || p.user.receiveEmails === false) continue;
-      recipients.set(
-        p.user.email.toLowerCase(),
-        p.user.displayName?.trim() || p.user.name,
-      );
+      const key = p.user.email.toLowerCase();
+      const prev = recipients.get(key);
+      if (prev) {
+        prev.quotas += p.quotas;
+      } else {
+        recipients.set(key, {
+          nome: p.user.displayName?.trim() || p.user.name,
+          quotas: p.quotas,
+        });
+      }
     }
     if (pool.createdBy?.email && pool.createdBy.receiveEmails !== false) {
       const key = pool.createdBy.email.toLowerCase();
       if (!recipients.has(key)) {
-        recipients.set(
-          key,
-          pool.createdBy.displayName?.trim() || pool.createdBy.name,
-        );
+        recipients.set(key, {
+          nome: pool.createdBy.displayName?.trim() || pool.createdBy.name,
+          quotas: 0,
+        });
       }
     }
 
@@ -1352,15 +1490,22 @@ export class PoolsService {
       if (adm.receiveEmails === false) continue;
       const key = adm.email.toLowerCase();
       if (!recipients.has(key)) {
-        recipients.set(key, adm.displayName?.trim() || adm.name);
+        recipients.set(key, {
+          nome: adm.displayName?.trim() || adm.name,
+          quotas: 0,
+        });
       }
     }
 
     const results = await Promise.allSettled(
-      Array.from(recipients.entries()).map(([email, nomeDestinatario]) =>
-        this.mailService.enviarResultadoBolao({
+      Array.from(recipients.entries()).map(([email, info]) => {
+        const recipientPrizeShare =
+          hasWonPrize && info.quotas > 0
+            ? Number(((wonPrizeAmount! * info.quotas) / totalQuotas).toFixed(2))
+            : null;
+        return this.mailService.enviarResultadoBolao({
           para: email,
-          nomeDestinatario,
+          nomeDestinatario: info.nome,
           poolId: pool.id,
           poolName: pool.name,
           lotteryType: pool.lotteryType,
@@ -1372,14 +1517,73 @@ export class PoolsService {
           totalParticipants: confirmedUserIds.size,
           totalQuotas,
           totalRaised,
+          wonPrizeAmount,
+          prizePerQuota,
+          recipientQuotas: info.quotas,
+          recipientPrizeShare,
           games: gamesWithHits,
-        }),
-      ),
+        });
+      }),
     );
 
     const sent = results.filter((r) => r.status === 'fulfilled').length;
     const failed = results.filter((r) => r.status === 'rejected').length;
 
     return { sent, failed };
+  }
+
+  async updatePrizePayout(
+    poolId: string,
+    targetUserId: string,
+    paid: boolean,
+    adminId: string,
+  ) {
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      select: { id: true, wonPrizeAmount: true },
+    });
+
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    if (!pool.wonPrizeAmount || Number(pool.wonPrizeAmount) <= 0) {
+      throw new BadRequestException(
+        'Registre o valor do prêmio recebido pelo bolão antes de controlar os pagamentos.',
+      );
+    }
+
+    const confirmedEntries = await this.prisma.poolParticipation.findMany({
+      where: {
+        poolId,
+        userId: targetUserId,
+        paymentStatus: PaymentStatus.CONFIRMED,
+      },
+      select: { id: true },
+    });
+
+    if (confirmedEntries.length === 0) {
+      throw new NotFoundException(
+        'Nenhuma participação confirmada encontrada para este cotista neste bolão.',
+      );
+    }
+
+    const paidAt = paid ? new Date() : null;
+
+    for (const entry of confirmedEntries) {
+      await this.prisma.poolParticipation.update({
+        where: { id: entry.id },
+        data: {
+          prizePaidAt: paidAt,
+          prizePaidById: paid ? adminId : null,
+        },
+      });
+    }
+
+    return {
+      userId: targetUserId,
+      paid,
+      prizePaidAt: paidAt ? paidAt.toISOString() : null,
+    };
   }
 }

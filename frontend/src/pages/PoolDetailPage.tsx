@@ -20,6 +20,7 @@ import {
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
+import { useAuth } from '../contexts/AuthContext';
 import {
   api,
   extractErrorMessage,
@@ -36,6 +37,7 @@ import {
 
 export function PoolDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
 
   const [pool, setPool] = useState<PoolDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -263,6 +265,133 @@ export function PoolDetailPage() {
           </div>
         </div>
       </section>
+
+      {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
+        <section className="space-y-4 rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-brand-50/70 p-6 shadow-sm dark:border-gold-500/40 dark:from-gold-500/10 dark:via-slate-900/90 dark:to-brand-500/10 dark:shadow-none">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/25">
+                <Trophy className="h-6 w-6" />
+              </div>
+              <div>
+                <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:bg-gold-500/20 dark:text-gold-300">
+                  Bolão Premiado!
+                </span>
+                <h2 className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                  Prêmio Recebido: {formatCurrency(pool.wonPrizeAmount)}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  Rateio proporcional entre{' '}
+                  <strong>{pool.stats.confirmedQuotas}</strong>{' '}
+                  {pool.stats.confirmedQuotas === 1
+                    ? 'cota confirmada'
+                    : 'cotas confirmadas'}
+                  {pool.prizePerQuota ? (
+                    <>
+                      {' '}
+                      •{' '}
+                      <strong className="text-brand-700 dark:text-brand-300">
+                        {formatCurrency(pool.prizePerQuota)} por cota
+                      </strong>
+                    </>
+                  ) : null}
+                  .
+                </p>
+              </div>
+            </div>
+
+            {pool.myPrizeShare && pool.myPrizeShare > 0 && (
+              <div className="rounded-2xl border border-brand-300 bg-brand-50 px-5 py-3 text-right dark:border-brand-500/40 dark:bg-brand-500/15">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-brand-800 dark:text-brand-300">
+                  Seu Prêmio a Receber ({pool.myConfirmedQuotas}{' '}
+                  {pool.myConfirmedQuotas === 1 ? 'cota' : 'cotas'})
+                </p>
+                <p className="mt-0.5 font-display text-2xl font-extrabold text-brand-700 dark:text-brand-300">
+                  {formatCurrency(pool.myPrizeShare)}
+                </p>
+                <p className="mt-1 text-[11px] font-semibold">
+                  {pool.myPrizePaid ? (
+                    <span className="text-brand-700 dark:text-brand-300">
+                      ✓ Transferido
+                      {pool.myPrizePaidAt
+                        ? ` em ${formatDateTime(pool.myPrizePaidAt)}`
+                        : ''}
+                    </span>
+                  ) : (
+                    <span className="text-amber-700 dark:text-gold-300">
+                      Aguardando transferência do organizador
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {pool.myPrizeShare &&
+            pool.myPrizeShare > 0 &&
+            !pool.myPrizePaid &&
+            !user?.pixKey && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 dark:border-gold-500/35 dark:bg-gold-500/10 dark:text-amber-200">
+                Você ainda não cadastrou sua <strong>Chave PIX</strong>.{' '}
+                <Link
+                  to="/perfil"
+                  className="font-bold underline hover:text-amber-700 dark:hover:text-gold-200"
+                >
+                  Cadastre em Meu Perfil
+                </Link>{' '}
+                para facilitar a transferência do seu prêmio pelo organizador.
+              </div>
+            )}
+
+          {pool.prizeDistribution && pool.prizeDistribution.length > 0 && (
+            <div className="overflow-x-auto rounded-xl border border-amber-200/80 bg-white/95 dark:border-slate-800 dark:bg-slate-950/70">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-2.5">Cotista</th>
+                    <th className="px-4 py-2.5 text-center">Cotas</th>
+                    <th className="px-4 py-2.5 text-center">Participação</th>
+                    <th className="px-4 py-2.5 text-right">
+                      Valor de Direito
+                    </th>
+                    <th className="px-4 py-2.5 text-right">Repasse</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {pool.prizeDistribution.map((item) => (
+                    <tr key={item.userId}>
+                      <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">
+                        {item.displayName}
+                      </td>
+                      <td className="px-4 py-2.5 text-center text-slate-600 dark:text-slate-300">
+                        {item.quotas}
+                      </td>
+                      <td className="px-4 py-2.5 text-center text-slate-500 dark:text-slate-400">
+                        {item.percentage.toFixed(2)}%
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
+                        {formatCurrency(item.prizeShare)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        {item.prizePaid ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Pago
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-gold-300">
+                            Pendente
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {pool.closingNotes?.trim() && (
         <section className="rounded-2xl border border-sky-200 bg-sky-50/80 p-5 shadow-sm dark:border-sky-500/30 dark:bg-sky-500/10 dark:shadow-none">

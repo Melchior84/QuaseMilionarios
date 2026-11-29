@@ -890,6 +890,7 @@ export class AuthService {
       displayName?: string | null;
       cpf?: string | null;
       whatsappPhone?: string | null;
+      pixKey?: string | null;
       receiveEmails?: boolean;
     } = {};
 
@@ -927,6 +928,10 @@ export class AuthService {
         }
         data.whatsappPhone = this.formatPhone(digits);
       }
+    }
+
+    if (dto.pixKey !== undefined) {
+      data.pixKey = dto.pixKey.trim() || null;
     }
 
     if (dto.receiveEmails !== undefined) {
@@ -996,6 +1001,7 @@ export class AuthService {
         email: `anonimo_${user.id}@removido.local`,
         cpf: null,
         whatsappPhone: null,
+        pixKey: null,
         receiveEmails: false,
         role: UserRole.USER,
         isAuditor: false,
@@ -1079,6 +1085,7 @@ export class AuthService {
         email: user.email,
         cpf: user.cpf,
         whatsappPhone: user.whatsappPhone,
+        pixKey: user.pixKey,
         role: user.role,
         isAuditor: user.isAuditor,
         approvalStatus: user.approvalStatus,

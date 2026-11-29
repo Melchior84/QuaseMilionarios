@@ -6,6 +6,7 @@ import {
   CreditCard,
   Download,
   FileText,
+  KeyRound,
   Mail,
   Moon,
   Phone,
@@ -28,6 +29,7 @@ export function ProfilePage() {
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [cpf, setCpf] = useState(user?.cpf || '');
   const [whatsappPhone, setWhatsappPhone] = useState(user?.whatsappPhone || '');
+  const [pixKey, setPixKey] = useState(user?.pixKey || '');
   const [receiveEmails, setReceiveEmails] = useState(
     user?.receiveEmails !== false,
   );
@@ -82,12 +84,14 @@ export function ProfilePage() {
         displayName,
         cpf,
         whatsappPhone,
+        pixKey,
         receiveEmails,
       });
       setUser(data);
       setDisplayName(data.displayName || '');
       setCpf(data.cpf || '');
       setWhatsappPhone(data.whatsappPhone || '');
+      setPixKey(data.pixKey || '');
       setReceiveEmails(data.receiveEmails !== false);
       setSuccess('Perfil atualizado com sucesso!');
     } catch (err) {
@@ -226,6 +230,28 @@ export function ProfilePage() {
                 />
               </div>
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              Chave PIX para recebimento de prêmios (opcional)
+            </label>
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <input
+                type="text"
+                maxLength={180}
+                value={pixKey}
+                onChange={(e) => setPixKey(e.target.value)}
+                placeholder="CPF, e-mail, celular ou chave aleatória"
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
+              />
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Usada apenas pelo organizador para transferir sua parte caso algum
+              bolão em que você participa seja contemplado. Visível somente para
+              você e para o organizador.
+            </p>
           </div>
 
           <div className="border-t border-slate-200 pt-5 dark:border-slate-800">

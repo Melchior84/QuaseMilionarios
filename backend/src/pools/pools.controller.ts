@@ -28,6 +28,7 @@ import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
+import { UpdatePrizePayoutDto } from './dto/update-prize-payout.dto';
 import { PoolsService } from './pools.service';
 
 @Controller('pools')
@@ -132,5 +133,16 @@ export class PoolsController {
   @Roles(UserRole.ADMIN)
   removeTicket(@Param('id') id: string, @Param('ticketId') ticketId: string) {
     return this.poolsService.removeTicket(id, ticketId);
+  }
+
+  @Patch(':id/prize-payout/:userId')
+  @Roles(UserRole.ADMIN)
+  updatePrizePayout(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() dto: UpdatePrizePayoutDto,
+    @CurrentUser() admin: AppUser,
+  ) {
+    return this.poolsService.updatePrizePayout(id, userId, dto.paid, admin.id);
   }
 }

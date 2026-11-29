@@ -41,6 +41,12 @@ function maskPhone(raw: string): string {
   return `(**) *****-${digits.slice(-4)}`;
 }
 
+function maskPixKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length <= 4) return '****';
+  return `***${trimmed.slice(-4)}`;
+}
+
 function sanitizeAuditObject(obj: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {};
   for (const [key, val] of Object.entries(obj)) {
@@ -54,6 +60,8 @@ function sanitizeAuditObject(obj: Record<string, any>): Record<string, any> {
       val.trim()
     ) {
       out[key] = maskPhone(val);
+    } else if (key === 'pixKey' && typeof val === 'string' && val.trim()) {
+      out[key] = maskPixKey(val);
     } else {
       out[key] = val;
     }

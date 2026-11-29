@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { HomeEasterPage } from './HomeEasterPage';
+import { HomeIndependencePage } from './HomeIndependencePage';
 import { HomePage } from './HomePage';
+import { HomeSaoJoaoPage } from './HomeSaoJoaoPage';
 import { HomeYearEndPage, PublicOverviewData } from './HomeYearEndPage';
 
 export function HomeRouterPage() {
@@ -25,6 +28,18 @@ export function HomeRouterPage() {
 
   if (overview?.homePageVariant === 'YEAR_END') {
     return <HomeYearEndPage initialOverview={overview} />;
+  }
+
+  if (overview?.homePageVariant === 'SAO_JOAO') {
+    return <HomeSaoJoaoPage initialOverview={overview} />;
+  }
+
+  if (overview?.homePageVariant === 'INDEPENDENCE') {
+    return <HomeIndependencePage initialOverview={overview} />;
+  }
+
+  if (overview?.homePageVariant === 'EASTER') {
+    return <HomeEasterPage initialOverview={overview} />;
   }
 
   return <HomePage />;

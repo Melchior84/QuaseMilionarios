@@ -15,7 +15,10 @@ import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
-import { HomePageVariant } from './dto/update-site-config.dto';
+import {
+  HOME_PAGE_VARIANTS,
+  HomePageVariant,
+} from './dto/update-site-config.dto';
 
 export const PAYMENT_CONFIRMATION_GRACE_MS = 60 * 60 * 1000; // 1 hora após o fechamento
 
@@ -238,13 +241,20 @@ export class PoolsService {
     };
   }
 
+  private normalizeHomePageVariant(raw?: string | null): HomePageVariant {
+    if (raw && (HOME_PAGE_VARIANTS as readonly string[]).includes(raw)) {
+      return raw as HomePageVariant;
+    }
+    return 'CLASSIC';
+  }
+
   async getSiteConfig(): Promise<{ homePageVariant: HomePageVariant }> {
     const config = await this.prisma.siteConfig
       .findUnique({ where: { id: 'default' } })
       .catch(() => null);
-    const variant =
-      config?.homePageVariant === 'YEAR_END' ? 'YEAR_END' : 'CLASSIC';
-    return { homePageVariant: variant };
+    return {
+      homePageVariant: this.normalizeHomePageVariant(config?.homePageVariant),
+    };
   }
 
   async updateSiteConfig(
@@ -264,8 +274,7 @@ export class PoolsService {
         });
 
     return {
-      homePageVariant:
-        saved.homePageVariant === 'YEAR_END' ? 'YEAR_END' : 'CLASSIC',
+      homePageVariant: this.normalizeHomePageVariant(saved.homePageVariant),
     };
   }
 

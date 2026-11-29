@@ -12,8 +12,11 @@ import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
+import { HomeEasterPage } from './pages/HomeEasterPage';
+import { HomeIndependencePage } from './pages/HomeIndependencePage';
 import { HomePage } from './pages/HomePage';
 import { HomeRouterPage } from './pages/HomeRouterPage';
+import { HomeSaoJoaoPage } from './pages/HomeSaoJoaoPage';
 import { HomeYearEndPage } from './pages/HomeYearEndPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
@@ -49,6 +52,18 @@ function AppRoutes() {
 
   if (location.pathname === '/preview/home/year-end') {
     return <HomeYearEndPage previewMode />;
+  }
+
+  if (location.pathname === '/preview/home/sao-joao') {
+    return <HomeSaoJoaoPage previewMode />;
+  }
+
+  if (location.pathname === '/preview/home/independence') {
+    return <HomeIndependencePage previewMode />;
+  }
+
+  if (location.pathname === '/preview/home/easter') {
+    return <HomeEasterPage previewMode />;
   }
 
   if (loading) {

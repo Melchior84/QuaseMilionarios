@@ -30,7 +30,12 @@ import {
 } from '../utils/format';
 
 export interface PublicOverviewData {
-  homePageVariant?: 'CLASSIC' | 'YEAR_END';
+  homePageVariant?:
+    | 'CLASSIC'
+    | 'YEAR_END'
+    | 'SAO_JOAO'
+    | 'INDEPENDENCE'
+    | 'EASTER';
   stats: {
     activePoolsCount: number;
     openPoolsCount: number;

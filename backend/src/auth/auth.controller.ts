@@ -123,6 +123,13 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Get('export-data')
+  exportMyData(@CurrentUser() user: AppUser) {
+    return this.authService.exportMyData(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
   @HttpCode(200)
   @Post('close-account')

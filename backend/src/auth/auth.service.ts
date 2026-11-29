@@ -1008,10 +1008,100 @@ export class AuthService {
       where: { appUserId: user.id },
     });
 
+    await this.prisma.passwordResetToken.deleteMany({
+      where: { email: user.email.toLowerCase() },
+    });
+
+    const anonEmail = `anonimo_${user.id}@removido.local`;
+    const lgpdMarker = {
+      anonymizedByLgpd: true,
+      anonymizedAt: closedAt.toISOString(),
+    };
+
+    // Anonimiza PII em registros históricos de auditoria, preservando a trilha de ações
+    await this.prisma.auditLog.updateMany({
+      where: { actorId: user.id },
+      data: {
+        actorName: 'Usuário removido',
+        actorEmail: anonEmail,
+      },
+    });
+
+    await this.prisma.auditLog.updateMany({
+      where: {
+        recordId: user.id,
+        tableName: { in: ['app_users', 'AppUser'] },
+      },
+      data: {
+        previousData: lgpdMarker,
+        newData: lgpdMarker,
+        changedFields: lgpdMarker,
+      },
+    });
+
     return {
       closed: true,
       message:
         'Seu vínculo com o Quase Milionários foi encerrado e seus dados pessoais foram removidos definitivamente.',
+    };
+  }
+
+  async exportMyData(userId: string) {
+    const user = await this.prisma.appUser.findUniqueOrThrow({
+      where: { id: userId },
+    });
+
+    const participations = await this.prisma.poolParticipation.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        pool: {
+          select: {
+            id: true,
+            name: true,
+            lotteryType: true,
+            drawReference: true,
+            drawAt: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    return {
+      exportedAt: new Date().toISOString(),
+      platform: 'Quase Milionários (Studios Melk)',
+      legalBasis: 'LGPD — Lei nº 13.709/2018 (Art. 18, incisos II e V)',
+      profile: {
+        id: user.id,
+        name: user.name,
+        displayName: user.displayName,
+        email: user.email,
+        cpf: user.cpf,
+        whatsappPhone: user.whatsappPhone,
+        role: user.role,
+        isAuditor: user.isAuditor,
+        approvalStatus: user.approvalStatus,
+        receiveEmails: user.receiveEmails,
+        isAdultConfirmed: user.isAdultConfirmed,
+        adultConfirmedAt: user.adultConfirmedAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      },
+      participations: participations.map((p) => ({
+        id: p.id,
+        pool: p.pool,
+        quotas: p.quotas,
+        totalAmount: Number(p.totalAmount),
+        serviceFeeApplied: Number(p.serviceFeeApplied),
+        serviceFeeAcknowledged: p.serviceFeeAcknowledged,
+        serviceFeeAcknowledgedAt: p.serviceFeeAcknowledgedAt,
+        paymentStatus: p.paymentStatus,
+        notes: p.notes,
+        hasReceipt: Boolean(p.receiptUrl),
+        confirmedAt: p.confirmedAt,
+        createdAt: p.createdAt,
+      })),
     };
   }
 }

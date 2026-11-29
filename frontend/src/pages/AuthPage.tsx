@@ -543,6 +543,17 @@ export function AuthPage() {
             onSuccess={() => navigate(safeRedirect, { replace: true })}
             onError={(msg) => setError(msg)}
           />
+
+          <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Ao continuar, você concorda com nossa{' '}
+            <Link
+              to="/privacidade"
+              className="font-semibold text-brand-600 hover:underline dark:text-brand-400"
+            >
+              Política de Privacidade e Termos de Uso (LGPD)
+            </Link>
+            .
+          </p>
             </>
           )}
         </div>

@@ -162,12 +162,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
               — Somente maiores de 18 anos.
             </span>
           </p>
-          <p>
-            Desenvolvido por{' '}
-            <span className="font-semibold text-brand-600 dark:text-brand-400">
-              Studios Melk
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
+            <Link
+              to="/privacidade"
+              className="font-medium text-slate-600 hover:text-brand-600 hover:underline dark:text-slate-400 dark:hover:text-brand-400"
+            >
+              Privacidade e Termos (LGPD)
+            </Link>
+            <p>
+              Desenvolvido por{' '}
+              <span className="font-semibold text-brand-600 dark:text-brand-400">
+                Studios Melk
+              </span>
+            </p>
+          </div>
         </div>
       </footer>
     </div>

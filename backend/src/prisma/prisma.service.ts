@@ -27,11 +27,46 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   PoolTicket: 'poolTicket',
 };
 
+function maskCpf(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 2) return '***';
+  return `***.***.***-${digits.slice(-2)}`;
+}
+
+function maskPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  return `(**) *****-${digits.slice(-4)}`;
+}
+
+function sanitizeAuditObject(obj: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (key === 'passwordHash' || key === 'tokenHash') {
+      out[key] = '[REDACTED]';
+    } else if (key === 'cpf' && typeof val === 'string' && val.trim()) {
+      out[key] = maskCpf(val);
+    } else if (
+      key === 'whatsappPhone' &&
+      typeof val === 'string' &&
+      val.trim()
+    ) {
+      out[key] = maskPhone(val);
+    } else {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
 function toPlainJson(value: unknown): Record<string, any> | null {
   if (!value || typeof value !== 'object') return null;
-  return JSON.parse(
-    JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? v.toString() : v)),
+  const plain = JSON.parse(
+    JSON.stringify(value, (_key, v) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    ),
   );
+  return plain && typeof plain === 'object' ? sanitizeAuditObject(plain) : null;
 }
 
 function computeChangedFields(
@@ -97,7 +132,12 @@ export class PrismaService
       query: {
         $allModels: {
           async $allOperations({ model, operation, args, query }) {
-            if (!model || model === 'AuditLog') {
+            if (
+              !model ||
+              model === 'AuditLog' ||
+              model === 'EmailVerificationToken' ||
+              model === 'PasswordResetToken'
+            ) {
               return query(args);
             }
 

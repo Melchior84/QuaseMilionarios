@@ -17,6 +17,7 @@ import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
+import { PrivacyTermsPage } from './pages/PrivacyTermsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -31,6 +32,13 @@ function AppRoutes() {
 
   if (location.pathname === '/redefinir-senha') {
     return <ResetPasswordPage />;
+  }
+
+  if (
+    location.pathname === '/privacidade' ||
+    location.pathname === '/termos'
+  ) {
+    return <PrivacyTermsPage />;
   }
 
   if (loading) {

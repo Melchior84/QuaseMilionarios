@@ -8,6 +8,8 @@ interface PixQrCardProps {
   pixPayload: string;
   receiverName?: string | null;
   amount?: number;
+  creditApplied?: number;
+  originalTotal?: number;
   breakdown?: {
     quotaAmount: number;
     costSharingAmount: number;
@@ -19,6 +21,8 @@ export function PixQrCard({
   pixPayload,
   receiverName,
   amount,
+  creditApplied,
+  originalTotal,
   breakdown,
   compact = false,
 }: PixQrCardProps) {
@@ -79,6 +83,32 @@ export function PixQrCard({
           </span>
         </div>
       )}
+
+      {creditApplied !== undefined &&
+        creditApplied > 0 &&
+        originalTotal !== undefined &&
+        amount !== undefined && (
+          <div className="mb-4 space-y-1 rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 dark:border-gold-500/35 dark:bg-gold-500/10 dark:text-amber-100">
+            <div className="flex items-center justify-between gap-2">
+              <span>Valor total das cotas:</span>
+              <span className="font-semibold">
+                {formatCurrency(originalTotal)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-brand-700 dark:text-brand-300">
+              <span>Créditos de prêmios aplicados:</span>
+              <span className="font-bold">
+                − {formatCurrency(creditApplied)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-amber-300/70 pt-1 text-sm font-extrabold text-slate-900 dark:border-gold-500/30 dark:text-white">
+              <span>Valor restante para o PIX:</span>
+              <span className="text-brand-700 dark:text-brand-300">
+                {formatCurrency(amount)}
+              </span>
+            </div>
+          </div>
+        )}
 
       <div className="flex flex-col items-center gap-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg shadow-slate-900/10 dark:border-transparent dark:shadow-black/40">

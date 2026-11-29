@@ -25,4 +25,9 @@ export class CreateParticipationDto {
   @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   serviceFeeAcknowledged?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  usePrizeCredit?: boolean;
 }

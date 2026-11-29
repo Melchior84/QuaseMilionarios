@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +25,7 @@ import {
   ShieldCheck,
   Trash2,
   Users,
+  Wallet,
   X,
   XCircle,
 } from 'lucide-react';
@@ -38,7 +40,11 @@ import {
   AppUser,
   FeedbackStatus,
   LotteryGameType,
+  OrganizerSettlementItem,
+  OrganizerSettlementPair,
+  OrganizerSettlementsResponse,
   PoolParticipation,
+  PrizeWithdrawalRequestItem,
   TrustedDomain,
   UserFeedbackItem,
 } from '../types';
@@ -57,6 +63,8 @@ export function AdminPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const [tab, setTab] = useState<
     | 'payments'
+    | 'withdrawals'
+    | 'settlements'
     | 'users'
     | 'domains'
     | 'lottery-types'
@@ -67,6 +75,28 @@ export function AdminPage() {
   const [pendingPayments, setPendingPayments] = useState<PoolParticipation[]>(
     [],
   );
+  const [withdrawals, setWithdrawals] = useState<PrizeWithdrawalRequestItem[]>(
+    [],
+  );
+  const [settlements, setSettlements] =
+    useState<OrganizerSettlementsResponse>({
+      totalPendingCount: 0,
+      totalPendingAmount: 0,
+      pendingPairs: [],
+      items: [],
+    });
+  const [processingSettlementKey, setProcessingSettlementKey] = useState<
+    string | null
+  >(null);
+  const [copiedSettlementPixKey, setCopiedSettlementPixKey] = useState<
+    string | null
+  >(null);
+  const [processingWithdrawalId, setProcessingWithdrawalId] = useState<
+    string | null
+  >(null);
+  const [copiedWithdrawalPixId, setCopiedWithdrawalPixId] = useState<
+    string | null
+  >(null);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [domains, setDomains] = useState<TrustedDomain[]>([]);
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
@@ -122,6 +152,8 @@ export function AdminPage() {
     try {
       const [
         paymentsRes,
+        withdrawalsRes,
+        settlementsRes,
         usersRes,
         domainsRes,
         lotteryTypesRes,
@@ -129,6 +161,19 @@ export function AdminPage() {
         siteConfigRes,
       ] = await Promise.all([
         api.get<PoolParticipation[]>('/participations/pending'),
+        api
+          .get<PrizeWithdrawalRequestItem[]>('/wallet/admin/withdrawals')
+          .catch(() => ({ data: [] as PrizeWithdrawalRequestItem[] })),
+        api
+          .get<OrganizerSettlementsResponse>('/wallet/admin/settlements')
+          .catch(() => ({
+            data: {
+              totalPendingCount: 0,
+              totalPendingAmount: 0,
+              pendingPairs: [],
+              items: [],
+            } as OrganizerSettlementsResponse,
+          })),
         api.get<AppUser[]>('/users'),
         api.get<TrustedDomain[]>('/trusted-domains'),
         api.get<LotteryGameType[]>('/lottery-types/all'),
@@ -149,6 +194,8 @@ export function AdminPage() {
           })),
       ]);
       setPendingPayments(paymentsRes.data);
+      setWithdrawals(withdrawalsRes.data);
+      setSettlements(settlementsRes.data);
       setUsers(usersRes.data);
       setDomains(domainsRes.data);
       setLotteryTypes(lotteryTypesRes.data);
@@ -468,6 +515,143 @@ export function AdminPage() {
     }
   };
 
+  const handlePayWithdrawal = async (item: PrizeWithdrawalRequestItem) => {
+    if (
+      !window.confirm(
+        `Confirmar que você já transferiu ${formatCurrency(item.amount)} via PIX para ${getUserDisplayName(item.user)}? Isso também marcará o prêmio como pago no bolão de origem.`,
+      )
+    ) {
+      return;
+    }
+    setProcessingWithdrawalId(item.id);
+    setError('');
+    try {
+      await api.patch(`/wallet/admin/withdrawals/${item.id}/pay`, {});
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao marcar solicitação de saque como paga.'),
+      );
+    } finally {
+      setProcessingWithdrawalId(null);
+    }
+  };
+
+  const handleCancelWithdrawalByAdmin = async (
+    item: PrizeWithdrawalRequestItem,
+  ) => {
+    const reason = window.prompt(
+      `Motivo para recusar/cancelar o saque de ${getUserDisplayName(item.user)} (opcional — o valor voltará para a carteira do participante):`,
+    );
+    if (reason === null) return;
+    setProcessingWithdrawalId(item.id);
+    setError('');
+    try {
+      await api.patch(`/wallet/admin/withdrawals/${item.id}/cancel`, {
+        adminNotes: reason.trim() || undefined,
+      });
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao recusar solicitação de saque.'),
+      );
+    } finally {
+      setProcessingWithdrawalId(null);
+    }
+  };
+
+  const handleCopyWithdrawalPix = async (id: string, pixKey: string) => {
+    try {
+      await navigator.clipboard.writeText(pixKey);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = pixKey;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedWithdrawalPixId(id);
+    setTimeout(
+      () => setCopiedWithdrawalPixId((prev) => (prev === id ? null : prev)),
+      2200,
+    );
+  };
+
+  const handleSettleCredit = async (
+    item: OrganizerSettlementItem,
+    settled: boolean,
+  ) => {
+    const confirmMsg = settled
+      ? `Confirmar que ${getUserDisplayName(item.fromOrganizer)} repassou ${formatCurrency(item.amount)} para ${getUserDisplayName(item.toOrganizer)}?`
+      : `Deseja reabrir este repasse de ${formatCurrency(item.amount)} como pendente?`;
+    if (!window.confirm(confirmMsg)) return;
+    setProcessingSettlementKey(item.id);
+    setError('');
+    try {
+      await api.patch(`/wallet/admin/settlements/${item.id}/settle`, {
+        settled,
+      });
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao atualizar status do repasse.'),
+      );
+    } finally {
+      setProcessingSettlementKey(null);
+    }
+  };
+
+  const handleSettlePair = async (pair: OrganizerSettlementPair) => {
+    const key = `${pair.fromOrganizer.id}__${pair.toOrganizer.id}`;
+    if (
+      !window.confirm(
+        `Confirmar o repasse total de ${formatCurrency(pair.totalPendingAmount)} (${pair.itemsCount} ${pair.itemsCount === 1 ? 'lançamento' : 'lançamentos'}) de ${getUserDisplayName(pair.fromOrganizer)} para ${getUserDisplayName(pair.toOrganizer)}?`,
+      )
+    ) {
+      return;
+    }
+    setProcessingSettlementKey(key);
+    setError('');
+    try {
+      await api.patch('/wallet/admin/settlements/settle-pair', {
+        fromOrganizerId: pair.fromOrganizer.id,
+        toOrganizerId: pair.toOrganizer.id,
+      });
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Erro ao dar baixa nos repasses entre organizadores.',
+        ),
+      );
+    } finally {
+      setProcessingSettlementKey(null);
+    }
+  };
+
+  const handleCopySettlementPix = async (key: string, pixKey: string) => {
+    try {
+      await navigator.clipboard.writeText(pixKey);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = pixKey;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedSettlementPixKey(key);
+    setTimeout(
+      () => setCopiedSettlementPixKey((prev) => (prev === key ? null : prev)),
+      2200,
+    );
+  };
+
+  const pendingWithdrawalsCount = withdrawals.filter(
+    (w) => w.status === 'PENDING',
+  ).length;
   const pendingUsersCount = users.filter(
     (u) => u.approvalStatus === 'PENDING',
   ).length;
@@ -502,6 +686,40 @@ export function AdminPage() {
             {pendingPayments.length > 0 && (
               <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-bold dark:bg-slate-950/30">
                 {pendingPayments.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setTab('withdrawals')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'withdrawals'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Wallet className="h-4 w-4" />
+            <span>Saques</span>
+            {pendingWithdrawalsCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                {pendingWithdrawalsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setTab('settlements')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'settlements'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <ArrowRightLeft className="h-4 w-4" />
+            <span>Acertos</span>
+            {settlements.totalPendingCount > 0 && (
+              <span className="rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {settlements.totalPendingCount}
               </span>
             )}
           </button>
@@ -633,6 +851,66 @@ export function AdminPage() {
                       </span>{' '}
                       • {formatDateTime(p.createdAt)}
                     </p>
+                    {p.prizeCreditUsed !== undefined &&
+                      p.prizeCreditUsed > 0 && (() => {
+                        const pixDue =
+                          p.pixAmountDue ??
+                          Math.max(
+                            0,
+                            Number((p.totalAmount - p.prizeCreditUsed).toFixed(2)),
+                          );
+                        return (
+                          <div className="mt-1.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs text-amber-950 dark:border-gold-500/35 dark:bg-gold-500/10 dark:text-amber-100">
+                            <p className="font-bold text-amber-900 dark:text-gold-300">
+                              🏆 Usando créditos de prêmio:{' '}
+                              {formatCurrency(p.prizeCreditUsed)} •{' '}
+                              {pixDue > 0 ? (
+                                <span className="text-brand-700 dark:text-brand-300">
+                                  PIX a conferir: {formatCurrency(pixDue)}
+                                </span>
+                              ) : (
+                                <span className="text-brand-700 dark:text-brand-300">
+                                  100% coberto por créditos (sem PIX adicional)
+                                </span>
+                              )}
+                            </p>
+                            {p.prizeCreditUsages &&
+                              p.prizeCreditUsages.length > 0 && (
+                                <div className="mt-1 space-y-1 text-[11px] text-amber-800/90 dark:text-amber-200/90">
+                                  {p.prizeCreditUsages.map((u) => (
+                                    <div
+                                      key={u.id}
+                                      className="flex flex-wrap items-center gap-1.5"
+                                    >
+                                      <span>
+                                        Origem:{' '}
+                                        <strong>
+                                          {u.sourcePool
+                                            ? `${u.sourcePool.name} (${u.sourcePool.drawReference})`
+                                            : 'Bolão premiado'}
+                                        </strong>{' '}
+                                        ({formatCurrency(u.amount)})
+                                      </span>
+                                      {u.isCrossOrganizer && (
+                                        <span
+                                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                            u.settledAt
+                                              ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/35 dark:bg-brand-500/15 dark:text-brand-300'
+                                              : 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300'
+                                          }`}
+                                        >
+                                          {u.settledAt
+                                            ? `✓ Repassado por ${getUserDisplayName(u.sourcePool?.createdBy)}`
+                                            : `A receber do organizador ${getUserDisplayName(u.sourcePool?.createdBy)}`}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                          </div>
+                        );
+                      })()}
                     {p.pool?.paymentConfirmationDeadlineAt && (
                       <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                         Confirmar PIX até:{' '}
@@ -681,6 +959,352 @@ export function AdminPage() {
                       <XCircle className="h-4 w-4" />
                       Recusar
                     </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : tab === 'withdrawals' ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Solicitações de Saque via PIX ({withdrawals.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Participantes que optaram por sacar o saldo de prêmios via PIX
+                em vez de reutilizar como crédito em novos bolões.
+              </p>
+            </div>
+            {pendingWithdrawalsCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                {pendingWithdrawalsCount} pendente(s)
+              </span>
+            )}
+          </div>
+
+          {withdrawals.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              Nenhuma solicitação de saque registrada até o momento.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {withdrawals.map((w) => (
+                <div
+                  key={w.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/75"
+                >
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white">
+                          {getUserDisplayName(w.user)}
+                        </span>
+                        <span className="font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
+                          {formatCurrency(w.amount)}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            w.status === 'PENDING'
+                              ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-gold-500/35 dark:bg-gold-500/15 dark:text-gold-300'
+                              : w.status === 'PAID'
+                                ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/35 dark:bg-brand-500/15 dark:text-brand-300'
+                                : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {w.status === 'PENDING'
+                            ? 'Aguardando PIX'
+                            : w.status === 'PAID'
+                              ? 'Transferido'
+                              : 'Cancelado'}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        Origem:{' '}
+                        <Link
+                          to={`/boloes/${w.sourcePoolId}`}
+                          className="font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          {w.sourcePool.name} ({w.sourcePool.drawReference})
+                        </Link>{' '}
+                        • {w.user?.email}
+                        {w.user?.whatsappPhone
+                          ? ` • ${w.user.whatsappPhone}`
+                          : ''}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Chave PIX:
+                        </span>
+                        <code className="rounded bg-slate-200/80 px-2 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                          {w.pixKey}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyWithdrawalPix(w.id, w.pixKey)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          {copiedWithdrawalPixId === w.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-brand-600" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copiar PIX
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Solicitado em {formatDateTime(w.createdAt)}
+                        {w.processedAt
+                          ? ` • Processado em ${formatDateTime(w.processedAt)}`
+                          : ''}
+                      </p>
+                      {w.notes && (
+                        <p className="text-xs italic text-slate-500 dark:text-slate-400">
+                          Obs do participante: &ldquo;{w.notes}&rdquo;
+                        </p>
+                      )}
+                      {w.adminNotes && (
+                        <p className="text-xs italic text-slate-600 dark:text-slate-300">
+                          Obs do organizador: &ldquo;{w.adminNotes}&rdquo;
+                        </p>
+                      )}
+                    </div>
+
+                    {w.status === 'PENDING' && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={processingWithdrawalId === w.id}
+                          onClick={() => handlePayWithdrawal(w)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Marcar como Pago
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processingWithdrawalId === w.id}
+                          onClick={() => handleCancelWithdrawalByAdmin(w)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Recusar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : tab === 'settlements' ? (
+        <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Acertos entre Organizadores ({settlements.items.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Quando um participante usa créditos de um bolão de um
+                organizador para entrar no bolão de outro organizador, o repasse
+                entre eles fica controlado aqui.
+              </p>
+            </div>
+            {settlements.totalPendingCount > 0 && (
+              <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
+                {settlements.totalPendingCount} pendente(s) •{' '}
+                {formatCurrency(settlements.totalPendingAmount)}
+              </span>
+            )}
+          </div>
+
+          {settlements.pendingPairs.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                Resumo consolidado para transferência PIX
+              </h3>
+              <div className="space-y-3">
+                {settlements.pendingPairs.map((pair) => {
+                  const pairKey = `${pair.fromOrganizer.id}__${pair.toOrganizer.id}`;
+                  return (
+                    <div
+                      key={pairKey}
+                      className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/10"
+                    >
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                            <span>{getUserDisplayName(pair.fromOrganizer)}</span>
+                            <ArrowRightLeft className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                            <span>{getUserDisplayName(pair.toOrganizer)}</span>
+                            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 font-display text-xs font-extrabold text-white dark:bg-indigo-500">
+                              {formatCurrency(pair.totalPendingAmount)}
+                            </span>
+                            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                              ({pair.itemsCount}{' '}
+                              {pair.itemsCount === 1
+                                ? 'lançamento pendente'
+                                : 'lançamentos pendentes'}
+                              )
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                            <span>
+                              Chave PIX de{' '}
+                              <strong>
+                                {getUserDisplayName(pair.toOrganizer)}
+                              </strong>
+                              :
+                            </span>
+                            {pair.toOrganizer.pixKey ? (
+                              <>
+                                <code className="rounded bg-white px-2 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                                  {pair.toOrganizer.pixKey}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCopySettlementPix(
+                                      pairKey,
+                                      pair.toOrganizer.pixKey!,
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                                >
+                                  {copiedSettlementPixKey === pairKey ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-brand-600" />
+                                      Copiado
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      Copiar PIX
+                                    </>
+                                  )}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="italic text-amber-700 dark:text-gold-300">
+                                Não cadastrada no perfil
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={processingSettlementKey === pairKey}
+                          onClick={() => handleSettlePair(pair)}
+                          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-3.5 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Marcar Tudo Repassado
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {settlements.items.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              Nenhum uso de crédito entre organizadores diferentes até o
+              momento.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Detalhamento por lançamento
+              </h3>
+              {settlements.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/75"
+                >
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white">
+                          {getUserDisplayName(item.fromOrganizer)} →{' '}
+                          {getUserDisplayName(item.toOrganizer)}
+                        </span>
+                        <span className="font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
+                          {formatCurrency(item.amount)}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            item.settledAt
+                              ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/35 dark:bg-brand-500/15 dark:text-brand-300'
+                              : 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300'
+                          }`}
+                        >
+                          {item.settledAt ? 'Repassado' : 'Pendente'}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        Participante:{' '}
+                        <strong>{getUserDisplayName(item.participant)}</strong>{' '}
+                        • Origem:{' '}
+                        <Link
+                          to={`/boloes/${item.sourcePool.id}`}
+                          className="font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          {item.sourcePool.name} ({item.sourcePool.drawReference})
+                        </Link>{' '}
+                        → Destino:{' '}
+                        <Link
+                          to={`/boloes/${item.targetPool.id}`}
+                          className="font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          {item.targetPool.name} ({item.targetPool.drawReference})
+                        </Link>
+                      </p>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Registrado em {formatDateTime(item.createdAt)}
+                        {item.settledAt
+                          ? ` • Repassado em ${formatDateTime(item.settledAt)}`
+                          : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {item.settledAt ? (
+                        <button
+                          type="button"
+                          disabled={processingSettlementKey === item.id}
+                          onClick={() => handleSettleCredit(item, false)}
+                          className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          Desfazer
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={processingSettlementKey === item.id}
+                          onClick={() => handleSettleCredit(item, true)}
+                          className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Marcar Repassado
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

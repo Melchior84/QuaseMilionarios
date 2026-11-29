@@ -42,6 +42,11 @@ export class ParticipationsController {
     return this.service.create(poolId, user.id, dto, receipt);
   }
 
+  @Get('participations/my-prize-credits')
+  getMyPrizeCredits(@CurrentUser() user: AppUser) {
+    return this.service.getAvailablePrizeCredits(user.id);
+  }
+
   @Get('participations/pending')
   @Roles(UserRole.ADMIN)
   findPending() {

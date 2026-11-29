@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Ticket,
   UserCircle2,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserDisplayName } from '../utils/format';
@@ -64,6 +65,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Ticket className="h-4 w-4" />
               <span>Bolões</span>
             </Link>
+
+            {user?.role !== 'AUDITOR' && (
+              <Link
+                to="/carteira"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                  isActive('/carteira')
+                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+                }`}
+              >
+                <Wallet className="h-4 w-4" />
+                <span>Carteira</span>
+              </Link>
+            )}
 
             {user?.role === 'ADMIN' && (
               <>

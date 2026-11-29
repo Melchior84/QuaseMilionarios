@@ -27,6 +27,7 @@ import { PrivacyTermsPage } from './pages/PrivacyTermsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { WalletPage } from './pages/WalletPage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -80,15 +81,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<HomeRouterPage />} />
         <Route path="/login" element={<AuthPage />} />
-        <Route
-          path="*"
-          element={
-            <Navigate
-              to={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}
-              replace
-            />
-          }
-        />
+        <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
   }
@@ -106,6 +99,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<PoolsPage />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
+        <Route path="/carteira" element={<WalletPage />} />
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/perfil" element={<ProfilePage />} />
         <Route

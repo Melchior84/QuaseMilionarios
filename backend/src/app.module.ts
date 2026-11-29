@@ -15,6 +15,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { TrustedDomainsModule } from './trusted-domains/trusted-domains.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
+import { WalletModule } from './wallet/wallet.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module';
     AuditModule,
     UploadsModule,
     FeedbackModule,
+    WalletModule,
   ],
   controllers: [AppController],
   providers: [

@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PaymentStatus, PoolStatus } from '@prisma/client';
+import { PaymentStatus, PoolStatus, WithdrawalStatus } from '@prisma/client';
 import {
   getPaymentConfirmationDeadline,
   PAYMENT_CONFIRMATION_GRACE_MS,
@@ -29,6 +29,155 @@ export class ParticipationsService {
         paymentStatus: PaymentStatus.EXPIRED,
       },
     });
+  }
+
+  async getAvailablePrizeCredits(userId: string) {
+    await this.expireOverduePendingParticipations();
+
+    const wonPools = await this.prisma.pool.findMany({
+      where: {
+        wonPrizeAmount: { gt: 0 },
+        participations: {
+          some: {
+            userId,
+            paymentStatus: PaymentStatus.CONFIRMED,
+          },
+        },
+      },
+      orderBy: [{ drawAt: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        lotteryType: true,
+        drawReference: true,
+        drawAt: true,
+        wonPrizeAmount: true,
+        participations: {
+          where: { paymentStatus: PaymentStatus.CONFIRMED },
+          select: {
+            userId: true,
+            quotas: true,
+            prizePaidAt: true,
+          },
+        },
+      },
+    });
+
+    if (wonPools.length === 0) {
+      return { totalAvailable: 0, sources: [] };
+    }
+
+    const [activeUsages, pendingWithdrawals] = await Promise.all([
+      this.prisma.prizeCreditUsage.findMany({
+        where: {
+          userId,
+          sourcePoolId: { in: wonPools.map((p) => p.id) },
+          targetParticipation: {
+            paymentStatus: {
+              in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+            },
+          },
+        },
+        select: {
+          sourcePoolId: true,
+          amount: true,
+        },
+      }),
+      this.prisma.prizeWithdrawalRequest.findMany({
+        where: {
+          userId,
+          sourcePoolId: { in: wonPools.map((p) => p.id) },
+          status: WithdrawalStatus.PENDING,
+        },
+        select: {
+          sourcePoolId: true,
+          amount: true,
+        },
+      }),
+    ]);
+
+    const usedBySourcePool = new Map<string, number>();
+    for (const usage of activeUsages) {
+      const prev = usedBySourcePool.get(usage.sourcePoolId) || 0;
+      usedBySourcePool.set(
+        usage.sourcePoolId,
+        Number((prev + Number(usage.amount)).toFixed(2)),
+      );
+    }
+    const pendingWithdrawalBySourcePool = new Map<string, number>();
+    for (const req of pendingWithdrawals) {
+      const prev = pendingWithdrawalBySourcePool.get(req.sourcePoolId) || 0;
+      pendingWithdrawalBySourcePool.set(
+        req.sourcePoolId,
+        Number((prev + Number(req.amount)).toFixed(2)),
+      );
+    }
+
+    const sources: Array<{
+      sourcePoolId: string;
+      poolName: string;
+      lotteryType: string;
+      drawReference: string;
+      prizeShare: number;
+      usedAmount: number;
+      pendingWithdrawalAmount: number;
+      availableAmount: number;
+    }> = [];
+
+    for (const pool of wonPools) {
+      const wonPrizeAmount = Number(pool.wonPrizeAmount || 0);
+      if (wonPrizeAmount <= 0) continue;
+
+      const totalConfirmedQuotas = pool.participations.reduce(
+        (sum, p) => sum + p.quotas,
+        0,
+      );
+      if (totalConfirmedQuotas <= 0) continue;
+
+      const userEntries = pool.participations.filter(
+        (p) => p.userId === userId,
+      );
+      if (userEntries.length === 0) continue;
+
+      const alreadyPaidViaPix = userEntries.every((p) => Boolean(p.prizePaidAt));
+      if (alreadyPaidViaPix) continue;
+
+      const userQuotas = userEntries.reduce((sum, p) => sum + p.quotas, 0);
+      const prizeShare = Number(
+        ((wonPrizeAmount * userQuotas) / totalConfirmedQuotas).toFixed(2),
+      );
+      const usedAmount = usedBySourcePool.get(pool.id) || 0;
+      const pendingWithdrawalAmount =
+        pendingWithdrawalBySourcePool.get(pool.id) || 0;
+      const availableAmount = Math.max(
+        0,
+        Number(
+          (prizeShare - usedAmount - pendingWithdrawalAmount).toFixed(2),
+        ),
+      );
+
+      if (availableAmount > 0) {
+        sources.push({
+          sourcePoolId: pool.id,
+          poolName: pool.name,
+          lotteryType: pool.lotteryType,
+          drawReference: pool.drawReference,
+          prizeShare,
+          usedAmount,
+          pendingWithdrawalAmount,
+          availableAmount,
+        });
+      }
+    }
+
+    const totalAvailable = Number(
+      sources.reduce((sum, s) => sum + s.availableAmount, 0).toFixed(2),
+    );
+
+    return {
+      totalAvailable,
+      sources,
+    };
   }
 
   async create(
@@ -97,28 +246,100 @@ export class ParticipationsService {
       ? true
       : Boolean(dto.serviceFeeAcknowledged);
 
+    const creditAllocations: Array<{ sourcePoolId: string; amount: number }> =
+      [];
+    let prizeCreditUsed = 0;
+
+    if (dto.usePrizeCredit) {
+      const availableCredits = await this.getAvailablePrizeCredits(userId);
+      if (availableCredits.totalAvailable <= 0) {
+        throw new BadRequestException(
+          'Você não possui créditos de prêmios disponíveis para utilizar no momento.',
+        );
+      }
+
+      let remainingToCover = totalAmount;
+      for (const source of availableCredits.sources) {
+        if (remainingToCover <= 0) break;
+        const take = Number(
+          Math.min(source.availableAmount, remainingToCover).toFixed(2),
+        );
+        if (take > 0) {
+          creditAllocations.push({
+            sourcePoolId: source.sourcePoolId,
+            amount: take,
+          });
+          remainingToCover = Number((remainingToCover - take).toFixed(2));
+        }
+      }
+
+      prizeCreditUsed = Number(
+        creditAllocations
+          .reduce((sum, item) => sum + item.amount, 0)
+          .toFixed(2),
+      );
+    }
+
     const participation = await this.prisma.poolParticipation.create({
       data: {
         poolId,
         userId,
         quotas: dto.quotas,
         totalAmount,
+        prizeCreditUsed,
         serviceFeeApplied,
         serviceFeeAcknowledged: feeAcknowledged,
         serviceFeeAcknowledgedAt: feeAcknowledged ? now : null,
         notes: dto.notes?.trim() || null,
         receiptUrl: receipt ? `/uploads/receipts/${receipt.filename}` : null,
         paymentStatus: PaymentStatus.PENDING,
+        ...(creditAllocations.length > 0
+          ? {
+              prizeCreditUsages: {
+                create: creditAllocations.map((alloc) => ({
+                  userId,
+                  sourcePoolId: alloc.sourcePoolId,
+                  amount: alloc.amount,
+                })),
+              },
+            }
+          : {}),
       },
       include: {
         user: { select: { id: true, name: true, email: true } },
+        prizeCreditUsages: {
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+              },
+            },
+          },
+        },
       },
     });
 
+    const mappedCreditUsed = Number(participation.prizeCreditUsed);
+    const mappedTotal = Number(participation.totalAmount);
+
     return {
       ...participation,
-      totalAmount: Number(participation.totalAmount),
+      totalAmount: mappedTotal,
+      prizeCreditUsed: mappedCreditUsed,
+      pixAmountDue: Math.max(
+        0,
+        Number((mappedTotal - mappedCreditUsed).toFixed(2)),
+      ),
       serviceFeeApplied: Number(participation.serviceFeeApplied),
+      prizeCreditUsages: participation.prizeCreditUsages.map((u) => ({
+        id: u.id,
+        sourcePoolId: u.sourcePoolId,
+        amount: Number(u.amount),
+        sourcePool: u.sourcePool,
+      })),
     };
   }
 
@@ -146,22 +367,66 @@ export class ParticipationsService {
             drawReference: true,
             quotaPrice: true,
             joinDeadlineAt: true,
+            createdById: true,
+          },
+        },
+        prizeCreditUsages: {
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+                createdById: true,
+                createdBy: {
+                  select: {
+                    id: true,
+                    name: true,
+                    displayName: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
     });
 
-    return list.map((item) => ({
-      ...item,
-      totalAmount: Number(item.totalAmount),
-      pool: {
-        ...item.pool,
-        quotaPrice: Number(item.pool.quotaPrice),
-        paymentConfirmationDeadlineAt: getPaymentConfirmationDeadline(
-          item.pool.joinDeadlineAt,
-        ).toISOString(),
-      },
-    }));
+    return list.map((item) => {
+      const totalAmount = Number(item.totalAmount);
+      const prizeCreditUsed = Number(item.prizeCreditUsed);
+      return {
+        ...item,
+        totalAmount,
+        prizeCreditUsed,
+        pixAmountDue: Math.max(
+          0,
+          Number((totalAmount - prizeCreditUsed).toFixed(2)),
+        ),
+        prizeCreditUsages: item.prizeCreditUsages.map((u) => ({
+          id: u.id,
+          sourcePoolId: u.sourcePoolId,
+          amount: Number(u.amount),
+          isCrossOrganizer: u.sourcePool.createdById !== item.pool.createdById,
+          settledAt: u.settledAt ? u.settledAt.toISOString() : null,
+          sourcePool: {
+            id: u.sourcePool.id,
+            name: u.sourcePool.name,
+            lotteryType: u.sourcePool.lotteryType,
+            drawReference: u.sourcePool.drawReference,
+            createdBy: u.sourcePool.createdBy,
+          },
+        })),
+        pool: {
+          ...item.pool,
+          quotaPrice: Number(item.pool.quotaPrice),
+          paymentConfirmationDeadlineAt: getPaymentConfirmationDeadline(
+            item.pool.joinDeadlineAt,
+          ).toISOString(),
+        },
+      };
+    });
   }
 
   async updateStatus(
@@ -171,7 +436,10 @@ export class ParticipationsService {
   ) {
     const existing = await this.prisma.poolParticipation.findUnique({
       where: { id },
-      include: { pool: true },
+      include: {
+        pool: true,
+        prizeCreditUsages: true,
+      },
     });
     if (!existing) {
       throw new NotFoundException('Participação não encontrada.');
@@ -197,6 +465,34 @@ export class ParticipationsService {
       );
     }
 
+    const wasInactive =
+      existing.paymentStatus === PaymentStatus.REJECTED ||
+      existing.paymentStatus === PaymentStatus.EXPIRED;
+    const becomingActive =
+      status === PaymentStatus.PENDING || status === PaymentStatus.CONFIRMED;
+
+    if (
+      wasInactive &&
+      becomingActive &&
+      existing.prizeCreditUsages.length > 0
+    ) {
+      const currentCredits = await this.getAvailablePrizeCredits(
+        existing.userId,
+      );
+      const availByPool = new Map(
+        currentCredits.sources.map((s) => [s.sourcePoolId, s.availableAmount]),
+      );
+      for (const usage of existing.prizeCreditUsages) {
+        const needed = Number(usage.amount);
+        const available = availByPool.get(usage.sourcePoolId) || 0;
+        if (available + 0.001 < needed) {
+          throw new BadRequestException(
+            'Não é possível reativar esta participação porque o crédito de prêmio originalmente usado já foi consumido em outro bolão ou marcado como pago.',
+          );
+        }
+      }
+    }
+
     const updated = await this.prisma.poolParticipation.update({
       where: { id },
       data: {
@@ -210,9 +506,17 @@ export class ParticipationsService {
       },
     });
 
+    const totalAmount = Number(updated.totalAmount);
+    const prizeCreditUsed = Number(updated.prizeCreditUsed);
+
     return {
       ...updated,
-      totalAmount: Number(updated.totalAmount),
+      totalAmount,
+      prizeCreditUsed,
+      pixAmountDue: Math.max(
+        0,
+        Number((totalAmount - prizeCreditUsed).toFixed(2)),
+      ),
     };
   }
 }

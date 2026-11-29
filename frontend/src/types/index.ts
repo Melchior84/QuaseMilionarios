@@ -124,12 +124,49 @@ export interface PoolTicket {
   createdAt: string;
 }
 
+export interface PrizeCreditSource {
+  sourcePoolId: string;
+  poolName: string;
+  lotteryType: string;
+  drawReference: string;
+  prizeShare: number;
+  usedAmount: number;
+  availableAmount: number;
+}
+
+export interface AvailablePrizeCredits {
+  totalAvailable: number;
+  sources: PrizeCreditSource[];
+}
+
+export interface PrizeCreditUsageItem {
+  id: string;
+  sourcePoolId: string;
+  amount: number;
+  isCrossOrganizer?: boolean;
+  settledAt?: string | null;
+  sourcePool?: {
+    id: string;
+    name: string;
+    lotteryType: string;
+    drawReference: string;
+    createdBy?: {
+      id: string;
+      name: string;
+      displayName?: string | null;
+    };
+  };
+}
+
 export interface PoolParticipation {
   id: string;
   poolId: string;
   userId: string;
   quotas: number;
   totalAmount: number;
+  prizeCreditUsed?: number;
+  pixAmountDue?: number;
+  prizeCreditUsages?: PrizeCreditUsageItem[];
   receiptUrl?: string | null;
   notes?: string | null;
   paymentStatus: PaymentStatus;
@@ -209,6 +246,21 @@ export interface PrizeDistributionItem {
   quotas: number;
   percentage: number;
   prizeShare: number;
+  creditUsedAmount?: number;
+  remainingPrizeToPay?: number;
+  creditUsedTargets?: Array<{
+    usageId?: string;
+    poolId: string;
+    poolName: string;
+    drawReference: string;
+    amount: number;
+    paymentStatus: PaymentStatus;
+    isCrossOrganizer?: boolean;
+    targetOrganizerId?: string;
+    targetOrganizerName?: string;
+    targetOrganizerPixKey?: string | null;
+    settledAt?: string | null;
+  }>;
   prizePaid: boolean;
   prizePaidAt?: string | null;
 }
@@ -231,6 +283,8 @@ export interface PoolDetail extends PoolSummary {
   prizePerQuota?: number | null;
   myConfirmedQuotas?: number;
   myPrizeShare?: number | null;
+  myPrizeCreditUsed?: number;
+  myRemainingPrizeShare?: number | null;
   myPrizePaid?: boolean;
   myPrizePaidAt?: string | null;
   prizeDistribution?: PrizeDistributionItem[];
@@ -267,4 +321,130 @@ export interface AuditLogsResponse {
   limit: number;
   totalPages: number;
   tables: string[];
+}
+
+export type WithdrawalStatus = 'PENDING' | 'PAID' | 'CANCELLED';
+
+export type WalletStatementType =
+  | 'PRIZE_EARNED'
+  | 'CREDIT_USED'
+  | 'CREDIT_REFUNDED'
+  | 'WITHDRAWAL_REQUESTED'
+  | 'PRIZE_PAID';
+
+export interface WalletStatementEntry {
+  id: string;
+  type: WalletStatementType;
+  amount: number;
+  direction: 'CREDIT' | 'DEBIT' | 'NEUTRAL';
+  title: string;
+  subtitle: string;
+  statusLabel?: string;
+  poolId?: string;
+  poolName?: string;
+  createdAt: string;
+}
+
+export interface PrizeWithdrawalRequestItem {
+  id: string;
+  userId?: string;
+  sourcePoolId: string;
+  amount: number;
+  pixKey: string;
+  notes?: string | null;
+  adminNotes?: string | null;
+  status: WithdrawalStatus;
+  processedAt?: string | null;
+  createdAt: string;
+  user?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+    email: string;
+    whatsappPhone?: string | null;
+    pixKey?: string | null;
+  };
+  sourcePool: {
+    id: string;
+    name: string;
+    lotteryType: string;
+    drawReference: string;
+  };
+  processedBy?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+  } | null;
+}
+
+export interface MyWalletResponse {
+  pixKey: string | null;
+  summary: {
+    totalAvailable: number;
+    totalEarned: number;
+    totalUsedInCredits: number;
+    totalPendingWithdrawal: number;
+    totalWithdrawn: number;
+  };
+  availableSources: Array<
+    PrizeCreditSource & { pendingWithdrawalAmount?: number }
+  >;
+  withdrawalRequests: PrizeWithdrawalRequestItem[];
+  statement: WalletStatementEntry[];
+}
+
+export interface OrganizerContact {
+  id: string;
+  name: string;
+  displayName?: string | null;
+  email: string;
+  whatsappPhone?: string | null;
+  pixKey?: string | null;
+}
+
+export interface OrganizerSettlementItem {
+  id: string;
+  amount: number;
+  createdAt: string;
+  settledAt?: string | null;
+  settledBy?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+  } | null;
+  participationStatus: PaymentStatus;
+  participant: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+    email: string;
+  };
+  fromOrganizer: OrganizerContact;
+  toOrganizer: OrganizerContact;
+  sourcePool: {
+    id: string;
+    name: string;
+    lotteryType: string;
+    drawReference: string;
+  };
+  targetPool: {
+    id: string;
+    name: string;
+    lotteryType: string;
+    drawReference: string;
+  };
+}
+
+export interface OrganizerSettlementPair {
+  fromOrganizer: OrganizerContact;
+  toOrganizer: OrganizerContact;
+  totalPendingAmount: number;
+  itemsCount: number;
+}
+
+export interface OrganizerSettlementsResponse {
+  totalPendingCount: number;
+  totalPendingAmount: number;
+  pendingPairs: OrganizerSettlementPair[];
+  items: OrganizerSettlementItem[];
 }

@@ -1264,113 +1264,224 @@ export function OrganizationPage() {
                     <div className="space-y-3">
                       {pool.allParticipations.map((p) => {
                         const meta = PAYMENT_STATUS_META[p.paymentStatus];
+                        const isFullCredit =
+                          (p.prizeCreditUsed ?? 0) > 0 &&
+                          (p.pixAmountDue ??
+                            Math.max(
+                              0,
+                              p.totalAmount - (p.prizeCreditUsed ?? 0),
+                            )) === 0;
+                        const canConfirm =
+                          p.paymentStatus !== 'CONFIRMED' &&
+                          isPaymentConfirmationOpen;
+                        const canReject =
+                          p.paymentStatus !== 'REJECTED' &&
+                          p.paymentStatus !== 'EXPIRED';
+                        const canRevert =
+                          p.paymentStatus !== 'PENDING' &&
+                          isPaymentConfirmationOpen;
+                        const hasActions =
+                          canConfirm ||
+                          canReject ||
+                          canRevert ||
+                          Boolean(p.receiptUrl);
+
                         return (
                           <div
                             key={p.id}
-                            className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/75 sm:flex-row sm:items-center"
+                            className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/75 dark:hover:border-slate-700"
                           >
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                                  {getUserDisplayName(p.user)}
-                                </span>
-                                {p.user?.displayName &&
-                                  p.user.displayName !== p.user.name && (
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                                      [{p.user.name}]
-                                    </span>
-                                  )}
-                                <span className="text-xs text-slate-500 dark:text-slate-400">
-                                  ({p.user?.email})
-                                </span>
-                                {p.user?.whatsappPhone && (
-                                  <span className="text-xs font-medium text-brand-700 dark:text-brand-300">
-                                    • WhatsApp: {p.user.whatsappPhone}
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                  <span className="text-sm font-bold text-slate-900 dark:text-white">
+                                    {getUserDisplayName(p.user)}
                                   </span>
-                                )}
-                                <span
-                                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}
-                                >
-                                  {meta.label}
-                                </span>
-                              </div>
-                              <p className="text-xs text-slate-600 dark:text-slate-300">
-                                <span className="font-bold text-brand-700 dark:text-brand-300">
-                                  {p.quotas}{' '}
-                                  {p.quotas === 1 ? 'cota' : 'cotas'}
-                                </span>{' '}
-                                • Total:{' '}
-                                <span className="font-bold">
-                                  {formatCurrency(p.totalAmount)}
-                                </span>{' '}
-                                • Solicitado em {formatDateTime(p.createdAt)}
-                              </p>
-                              {p.notes && (
-                                <p className="text-xs italic text-slate-500 dark:text-slate-400">
-                                  Obs: "{p.notes}"
+                                  {p.user?.displayName &&
+                                    p.user.displayName !== p.user.name && (
+                                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                                        (cadastro: {p.user.name})
+                                      </span>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                                    {p.user?.email}
+                                  </span>
+                                  {p.user?.whatsappPhone && (
+                                    <>
+                                      <span aria-hidden="true">•</span>
+                                      <span className="font-medium text-brand-700 dark:text-brand-300">
+                                        WhatsApp: {p.user.whatsappPhone}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                <p className="text-xs text-slate-600 dark:text-slate-300">
+                                  <span className="font-bold text-brand-700 dark:text-brand-300">
+                                    {p.quotas}{' '}
+                                    {p.quotas === 1 ? 'cota' : 'cotas'}
+                                  </span>{' '}
+                                  • Total:{' '}
+                                  <span className="font-bold">
+                                    {formatCurrency(p.totalAmount)}
+                                  </span>{' '}
+                                  • Solicitado em {formatDateTime(p.createdAt)}
                                 </p>
-                              )}
-                              {p.receiptUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openAuthenticatedFile(p.receiptUrl!).catch(
-                                      (err) =>
-                                        setError(
-                                          extractErrorMessage(
-                                            err,
-                                            'Não foi possível abrir o comprovante.',
-                                          ),
-                                        ),
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
-                                >
-                                  <Receipt className="h-3.5 w-3.5" />
-                                  Ver comprovante anexado
-                                  <ExternalLink className="h-3 w-3" />
-                                </button>
-                              )}
+                              </div>
+
+                              <span
+                                className={`inline-flex shrink-0 items-center self-start rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                              >
+                                {meta.label}
+                              </span>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
-                              {p.paymentStatus !== 'CONFIRMED' &&
-                                isPaymentConfirmationOpen && (
-                                  <button
-                                    onClick={() =>
-                                      handlePaymentAction(p.id, 'confirm')
-                                    }
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
-                                  >
-                                    <CheckCircle2 className="h-4 w-4" />
-                                    Confirmar PIX
-                                  </button>
-                                )}
-                              {p.paymentStatus !== 'REJECTED' &&
-                                p.paymentStatus !== 'EXPIRED' && (
-                                  <button
-                                    onClick={() =>
-                                      handlePaymentAction(p.id, 'reject')
-                                    }
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-                                  >
-                                    <XCircle className="h-4 w-4" />
-                                    Recusar
-                                  </button>
-                                )}
-                              {p.paymentStatus !== 'PENDING' &&
-                                isPaymentConfirmationOpen && (
-                                  <button
-                                    onClick={() =>
-                                      handlePaymentAction(p.id, 'revert')
-                                    }
-                                    title="Voltar para pendente"
-                                    className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                                  >
-                                    <RotateCcw className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                            </div>
+                            {p.prizeCreditUsed !== undefined &&
+                              p.prizeCreditUsed > 0 && (() => {
+                                const pixDue =
+                                  p.pixAmountDue ??
+                                  Math.max(
+                                    0,
+                                    Number(
+                                      (
+                                        p.totalAmount - p.prizeCreditUsed
+                                      ).toFixed(2),
+                                    ),
+                                  );
+                                return (
+                                  <div className="mt-2.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs text-amber-950 dark:border-gold-500/35 dark:bg-gold-500/10 dark:text-amber-100">
+                                    <p className="font-bold text-amber-900 dark:text-gold-300">
+                                      🏆 Usando créditos de prêmio:{' '}
+                                      {formatCurrency(p.prizeCreditUsed)} •{' '}
+                                      {pixDue > 0 ? (
+                                        <span className="text-brand-700 dark:text-brand-300">
+                                          PIX a conferir:{' '}
+                                          {formatCurrency(pixDue)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-brand-700 dark:text-brand-300">
+                                          100% coberto por créditos (sem PIX
+                                          adicional)
+                                        </span>
+                                      )}
+                                    </p>
+                                    {p.prizeCreditUsages &&
+                                      p.prizeCreditUsages.length > 0 && (
+                                        <div className="mt-1 space-y-1 text-[11px] text-amber-800/90 dark:text-amber-200/90">
+                                          {p.prizeCreditUsages.map((u) => (
+                                            <div
+                                              key={u.id}
+                                              className="flex flex-wrap items-center gap-1.5"
+                                            >
+                                              <span>
+                                                Origem:{' '}
+                                                <strong>
+                                                  {u.sourcePool
+                                                    ? `${u.sourcePool.name} (${u.sourcePool.drawReference})`
+                                                    : 'Bolão premiado'}
+                                                </strong>{' '}
+                                                ({formatCurrency(u.amount)})
+                                              </span>
+                                              {u.isCrossOrganizer && (
+                                                <span
+                                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                                    u.settledAt
+                                                      ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/35 dark:bg-brand-500/15 dark:text-brand-300'
+                                                      : 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300'
+                                                  }`}
+                                                >
+                                                  {u.settledAt
+                                                    ? `✓ Repassado por ${getUserDisplayName(u.sourcePool?.createdBy)}`
+                                                    : `A receber do organizador ${getUserDisplayName(u.sourcePool?.createdBy)}`}
+                                                </span>
+                                              )}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+                                  </div>
+                                );
+                              })()}
+
+                            {p.notes && (
+                              <p className="mt-2 text-xs italic text-slate-500 dark:text-slate-400">
+                                Obs: &ldquo;{p.notes}&rdquo;
+                              </p>
+                            )}
+
+                            {hasActions && (
+                              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800/80">
+                                <div>
+                                  {p.receiptUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openAuthenticatedFile(
+                                          p.receiptUrl!,
+                                        ).catch((err) =>
+                                          setError(
+                                            extractErrorMessage(
+                                              err,
+                                              'Não foi possível abrir o comprovante.',
+                                            ),
+                                          ),
+                                        )
+                                      }
+                                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
+                                    >
+                                      <Receipt className="h-3.5 w-3.5" />
+                                      Ver comprovante
+                                      <ExternalLink className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {canConfirm && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handlePaymentAction(p.id, 'confirm')
+                                      }
+                                      className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      {isFullCredit
+                                        ? 'Confirmar Créditos'
+                                        : 'Confirmar PIX'}
+                                    </button>
+                                  )}
+                                  {canReject && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handlePaymentAction(p.id, 'reject')
+                                      }
+                                      className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                                    >
+                                      <XCircle className="h-3.5 w-3.5" />
+                                      Recusar
+                                    </button>
+                                  )}
+                                  {canRevert && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handlePaymentAction(p.id, 'revert')
+                                      }
+                                      title="Voltar para pendente"
+                                      className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                    >
+                                      <RotateCcw className="h-3.5 w-3.5" />
+                                      Voltar p/ Pendente
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -2056,17 +2167,30 @@ export function OrganizationPage() {
                         (i) => i.prizePaid,
                       ).length;
                       const totalCount = pool.prizeDistribution.length;
+                      const totalCreditUsedAmount = Number(
+                        pool.prizeDistribution
+                          .reduce(
+                            (sum, i) => sum + (i.creditUsedAmount ?? 0),
+                            0,
+                          )
+                          .toFixed(2),
+                      );
                       const totalPaidAmount = Number(
                         pool.prizeDistribution
                           .filter((i) => i.prizePaid)
                           .reduce((sum, i) => sum + i.prizeShare, 0)
                           .toFixed(2),
                       );
-                      const remainingAmount = Math.max(
-                        0,
-                        Number(
-                          (pool.wonPrizeAmount - totalPaidAmount).toFixed(2),
-                        ),
+                      const remainingAmount = Number(
+                        pool.prizeDistribution
+                          .reduce(
+                            (sum, i) =>
+                              sum +
+                              (i.remainingPrizeToPay ??
+                                (i.prizePaid ? 0 : i.prizeShare)),
+                            0,
+                          )
+                          .toFixed(2),
                       );
                       return (
                         <div className="mt-6 space-y-4 rounded-2xl border border-brand-300 bg-brand-50/50 p-5 dark:border-brand-500/30 dark:bg-brand-500/10">
@@ -2098,6 +2222,12 @@ export function OrganizationPage() {
                               <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                                 Pago: {formatCurrency(totalPaidAmount)}
                               </span>
+                              {totalCreditUsedAmount > 0 && (
+                                <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                                  Em créditos:{' '}
+                                  {formatCurrency(totalCreditUsedAmount)}
+                                </span>
+                              )}
                               <span className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                                 Falta: {formatCurrency(remainingAmount)}
                               </span>
@@ -2168,8 +2298,43 @@ export function OrganizationPage() {
                                     <td className="px-4 py-2.5 text-center text-slate-600 dark:text-slate-300">
                                       {item.quotas}
                                     </td>
-                                    <td className="px-4 py-2.5 text-right font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
-                                      {formatCurrency(item.prizeShare)}
+                                    <td className="px-4 py-2.5 text-right">
+                                      <div className="font-display text-sm font-extrabold text-brand-700 dark:text-brand-300">
+                                        {formatCurrency(item.prizeShare)}
+                                      </div>
+                                      {item.creditUsedAmount !== undefined &&
+                                        item.creditUsedAmount > 0 && (
+                                          <div className="mt-0.5 space-y-0.5 text-[10px]">
+                                            <span className="block font-semibold text-sky-700 dark:text-sky-300">
+                                              Crédito usado:{' '}
+                                              {formatCurrency(
+                                                item.creditUsedAmount,
+                                              )}
+                                            </span>
+                                            <span className="block font-bold text-amber-700 dark:text-gold-300">
+                                              Restante p/ PIX:{' '}
+                                              {formatCurrency(
+                                                item.remainingPrizeToPay ?? 0,
+                                              )}
+                                            </span>
+                                            {item.creditUsedTargets
+                                              ?.filter((t) => t.isCrossOrganizer)
+                                              .map((t, idx) => (
+                                                <span
+                                                  key={t.usageId || `${t.poolId}-${idx}`}
+                                                  className={`mt-0.5 inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                                                    t.settledAt
+                                                      ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
+                                                      : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300'
+                                                  }`}
+                                                >
+                                                  {t.settledAt
+                                                    ? `✓ Repassado ${formatCurrency(t.amount)} → ${t.targetOrganizerName}`
+                                                    : `Repassar ${formatCurrency(t.amount)} → ${t.targetOrganizerName} (${t.poolName})`}
+                                                </span>
+                                              ))}
+                                          </div>
+                                        )}
                                     </td>
                                     <td className="px-4 py-2.5 text-right">
                                       <div className="flex flex-wrap items-center justify-end gap-1.5">

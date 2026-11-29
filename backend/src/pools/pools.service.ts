@@ -403,6 +403,26 @@ export class PoolsService {
               },
             },
             confirmedBy: { select: { id: true, name: true, displayName: true } },
+            prizeCreditUsages: {
+              include: {
+                sourcePool: {
+                  select: {
+                    id: true,
+                    name: true,
+                    lotteryType: true,
+                    drawReference: true,
+                    createdById: true,
+                    createdBy: {
+                      select: {
+                        id: true,
+                        name: true,
+                        displayName: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -412,10 +432,33 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
-    const mappedParticipations = pool.participations.map((p) => ({
-      ...p,
-      totalAmount: Number(p.totalAmount),
-    }));
+    const mappedParticipations = pool.participations.map((p) => {
+      const totalAmount = Number(p.totalAmount);
+      const prizeCreditUsed = Number(p.prizeCreditUsed || 0);
+      return {
+        ...p,
+        totalAmount,
+        prizeCreditUsed,
+        pixAmountDue: Math.max(
+          0,
+          Number((totalAmount - prizeCreditUsed).toFixed(2)),
+        ),
+        prizeCreditUsages: p.prizeCreditUsages.map((u) => ({
+          id: u.id,
+          sourcePoolId: u.sourcePoolId,
+          amount: Number(u.amount),
+          isCrossOrganizer: u.sourcePool.createdById !== pool.createdById,
+          settledAt: u.settledAt ? u.settledAt.toISOString() : null,
+          sourcePool: {
+            id: u.sourcePool.id,
+            name: u.sourcePool.name,
+            lotteryType: u.sourcePool.lotteryType,
+            drawReference: u.sourcePool.drawReference,
+            createdBy: u.sourcePool.createdBy,
+          },
+        })),
+      };
+    });
 
     const confirmedParticipants = mappedParticipations
       .filter((p) => p.paymentStatus === PaymentStatus.CONFIRMED)
@@ -573,6 +616,96 @@ export class PoolsService {
       }
     }
 
+    const activeCreditUsagesFromThisPool = hasWonPrize
+      ? await this.prisma.prizeCreditUsage.findMany({
+          where: {
+            sourcePoolId: pool.id,
+            targetParticipation: {
+              paymentStatus: {
+                in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+              },
+            },
+          },
+          select: {
+            id: true,
+            userId: true,
+            amount: true,
+            settledAt: true,
+            targetParticipation: {
+              select: {
+                paymentStatus: true,
+                pool: {
+                  select: {
+                    id: true,
+                    name: true,
+                    drawReference: true,
+                    createdById: true,
+                    createdBy: {
+                      select: {
+                        id: true,
+                        name: true,
+                        displayName: true,
+                        pixKey: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        })
+      : [];
+
+    const creditUsedByUser = new Map<
+      string,
+      {
+        total: number;
+        targets: Array<{
+          usageId: string;
+          poolId: string;
+          poolName: string;
+          drawReference: string;
+          amount: number;
+          paymentStatus: PaymentStatus;
+          isCrossOrganizer: boolean;
+          targetOrganizerId: string;
+          targetOrganizerName: string;
+          targetOrganizerPixKey?: string | null;
+          settledAt: string | null;
+        }>;
+      }
+    >();
+    for (const usage of activeCreditUsagesFromThisPool) {
+      const amount = Number(usage.amount);
+      const entry = creditUsedByUser.get(usage.userId) || {
+        total: 0,
+        targets: [],
+      };
+      const targetPool = usage.targetParticipation.pool;
+      const targetOrganizerName = (
+        targetPool.createdBy?.displayName ||
+        targetPool.createdBy?.name ||
+        'Organizador'
+      ).trim();
+      entry.total = Number((entry.total + amount).toFixed(2));
+      entry.targets.push({
+        usageId: usage.id,
+        poolId: targetPool.id,
+        poolName: targetPool.name,
+        drawReference: targetPool.drawReference,
+        amount,
+        paymentStatus: usage.targetParticipation.paymentStatus,
+        isCrossOrganizer: targetPool.createdById !== pool.createdById,
+        targetOrganizerId: targetPool.createdById,
+        targetOrganizerName,
+        ...(isAdmin
+          ? { targetOrganizerPixKey: targetPool.createdBy?.pixKey || null }
+          : {}),
+        settledAt: usage.settledAt ? usage.settledAt.toISOString() : null,
+      });
+      creditUsedByUser.set(usage.userId, entry);
+    }
+
     const prizeDistribution = hasWonPrize
       ? Array.from(confirmedRawByUser.values())
           .sort((a, b) =>
@@ -584,6 +717,17 @@ export class PoolsService {
             const prizePaid =
               item.entriesCount > 0 &&
               item.paidEntriesCount === item.entriesCount;
+            const prizeShare = Number(
+              ((wonPrizeAmount! * item.quotas) / confirmedQuotas).toFixed(2),
+            );
+            const creditInfo = creditUsedByUser.get(item.userId);
+            const creditUsedAmount = creditInfo?.total ?? 0;
+            const remainingPrizeToPay = prizePaid
+              ? 0
+              : Math.max(
+                  0,
+                  Number((prizeShare - creditUsedAmount).toFixed(2)),
+                );
             return {
               userId: item.userId,
               displayName: item.displayName,
@@ -592,9 +736,12 @@ export class PoolsService {
               percentage: Number(
                 ((item.quotas / confirmedQuotas) * 100).toFixed(2),
               ),
-              prizeShare: Number(
-                ((wonPrizeAmount! * item.quotas) / confirmedQuotas).toFixed(2),
-              ),
+              prizeShare,
+              creditUsedAmount,
+              remainingPrizeToPay,
+              ...(isAdmin || item.userId === currentUser.id
+                ? { creditUsedTargets: creditInfo?.targets ?? [] }
+                : {}),
               prizePaid,
               prizePaidAt: prizePaid && item.latestPaidAt
                 ? item.latestPaidAt.toISOString()
@@ -622,6 +769,16 @@ export class PoolsService {
       myPrizePaid && mySummary?.latestPaidAt
         ? mySummary.latestPaidAt.toISOString()
         : null;
+    const myPrizeCreditUsed =
+      hasWonPrize && myConfirmedQuotas > 0
+        ? (creditUsedByUser.get(currentUser.id)?.total ?? 0)
+        : 0;
+    const myRemainingPrizeShare =
+      myPrizeShare !== null
+        ? myPrizePaid
+          ? 0
+          : Math.max(0, Number((myPrizeShare - myPrizeCreditUsed).toFixed(2)))
+        : null;
 
     return {
       ...poolData,
@@ -631,6 +788,8 @@ export class PoolsService {
       prizePerQuota,
       myConfirmedQuotas,
       myPrizeShare,
+      myPrizeCreditUsed,
+      myRemainingPrizeShare,
       myPrizePaid,
       myPrizePaidAt,
       prizeDistribution,

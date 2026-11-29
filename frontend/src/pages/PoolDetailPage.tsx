@@ -16,6 +16,7 @@ import {
   Sparkles,
   Trophy,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
@@ -26,7 +27,7 @@ import {
   extractErrorMessage,
   openAuthenticatedFile,
 } from '../services/api';
-import { PoolDetail } from '../types';
+import { AvailablePrizeCredits, PoolDetail } from '../types';
 import {
   EFFECTIVE_POOL_STATUS_META,
   formatCurrency,
@@ -47,18 +48,29 @@ export function PoolDetailPage() {
   const [notes, setNotes] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [feeAcknowledged, setFeeAcknowledged] = useState(false);
+  const [usePrizeCredit, setUsePrizeCredit] = useState(false);
+  const [prizeCredits, setPrizeCredits] =
+    useState<AvailablePrizeCredits | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState('');
   const [gamesExpanded, setGamesExpanded] = useState(true);
   const [ticketsExpanded, setTicketsExpanded] = useState(true);
   const [newQuotasExpanded, setNewQuotasExpanded] = useState(false);
 
-
   const loadPool = useCallback(async () => {
     if (!id) return;
     try {
-      const { data } = await api.get<PoolDetail>(`/pools/${id}`);
-      setPool(data);
+      const [poolRes, creditsRes] = await Promise.all([
+        api.get<PoolDetail>(`/pools/${id}`),
+        api
+          .get<AvailablePrizeCredits>('/participations/my-prize-credits')
+          .catch(() => ({ data: { totalAvailable: 0, sources: [] } })),
+      ]);
+      setPool(poolRes.data);
+      setPrizeCredits(creditsRes.data);
+      if (!creditsRes.data || creditsRes.data.totalAvailable <= 0) {
+        setUsePrizeCredit(false);
+      }
       setError('');
     } catch (err) {
       setError(extractErrorMessage(err, 'Não foi possível carregar o bolão.'));
@@ -79,6 +91,8 @@ export function PoolDetailPage() {
     setError('');
 
     try {
+      const willUseCredit =
+        usePrizeCredit && (prizeCredits?.totalAvailable ?? 0) > 0;
       const formData = new FormData();
       formData.append(
         'quotas',
@@ -87,6 +101,7 @@ export function PoolDetailPage() {
       if (notes.trim()) formData.append('notes', notes.trim());
       if (receiptFile) formData.append('receipt', receiptFile);
       formData.append('serviceFeeAcknowledged', String(feeAcknowledged));
+      formData.append('usePrizeCredit', String(willUseCredit));
 
       await api.post(`/pools/${pool.id}/participations`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -96,9 +111,12 @@ export function PoolDetailPage() {
       setNotes('');
       setReceiptFile(null);
       setFeeAcknowledged(false);
+      setUsePrizeCredit(false);
       setNewQuotasExpanded(false);
       setJoinFeedback(
-        'Solicitação registrada! Assim que o organizador confirmar seu pagamento PIX, seu nome aparecerá na lista oficial de participantes.',
+        willUseCredit
+          ? 'Solicitação registrada com uso de créditos de prêmio! O organizador foi informado e, assim que confirmar, seu nome aparecerá na lista oficial de participantes.'
+          : 'Solicitação registrada! Assim que o organizador confirmar seu pagamento PIX, seu nome aparecerá na lista oficial de participantes.',
       );
       await loadPool();
     } catch (err) {
@@ -143,7 +161,24 @@ export function PoolDetailPage() {
       (pool.serviceFee || 0) > 0,
   );
   const effectiveQuotas = pool.allowMultipleQuotas ? quotas : 1;
-  const totalForSelectedQuotas = effectiveQuotas * unitQuotaPrice;
+  const totalForSelectedQuotas = Number(
+    (effectiveQuotas * unitQuotaPrice).toFixed(2),
+  );
+  const availablePrizeCredit = prizeCredits?.totalAvailable ?? 0;
+  const appliedPrizeCredit =
+    usePrizeCredit && availablePrizeCredit > 0
+      ? Number(
+          Math.min(availablePrizeCredit, totalForSelectedQuotas).toFixed(2),
+        )
+      : 0;
+  const pixAmountRemaining = Math.max(
+    0,
+    Number((totalForSelectedQuotas - appliedPrizeCredit).toFixed(2)),
+  );
+  const remainingCreditAfterJoin = Math.max(
+    0,
+    Number((availablePrizeCredit - appliedPrizeCredit).toFixed(2)),
+  );
   const hasActiveSingleQuotaParticipation =
     !pool.allowMultipleQuotas &&
     pool.myParticipations.some(
@@ -309,6 +344,21 @@ export function PoolDetailPage() {
                 <p className="mt-0.5 font-display text-2xl font-extrabold text-brand-700 dark:text-brand-300">
                   {formatCurrency(pool.myPrizeShare)}
                 </p>
+                {pool.myPrizeCreditUsed !== undefined &&
+                  pool.myPrizeCreditUsed > 0 && (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                      Usado em créditos:{' '}
+                      {formatCurrency(pool.myPrizeCreditUsed)}
+                      {pool.myRemainingPrizeShare !== undefined &&
+                        pool.myRemainingPrizeShare !== null && (
+                          <>
+                            {' '}
+                            • Restante:{' '}
+                            {formatCurrency(pool.myRemainingPrizeShare)}
+                          </>
+                        )}
+                    </p>
+                  )}
                 <p className="mt-1 text-[11px] font-semibold">
                   {pool.myPrizePaid ? (
                     <span className="text-brand-700 dark:text-brand-300">
@@ -317,9 +367,15 @@ export function PoolDetailPage() {
                         ? ` em ${formatDateTime(pool.myPrizePaidAt)}`
                         : ''}
                     </span>
+                  ) : pool.myRemainingPrizeShare === 0 &&
+                    (pool.myPrizeCreditUsed ?? 0) > 0 ? (
+                    <span className="text-sky-700 dark:text-sky-300">
+                      ✓ Utilizado 100% em créditos de novos bolões
+                    </span>
                   ) : (
                     <span className="text-amber-700 dark:text-gold-300">
-                      Aguardando transferência do organizador
+                      Aguardando transferência do organizador (ou uso como
+                      crédito)
                     </span>
                   )}
                 </p>
@@ -760,6 +816,34 @@ export function PoolDetailPage() {
                             <CostSharingTooltip align="right" />
                           </p>
                         )}
+                        {p.prizeCreditUsed !== undefined &&
+                          p.prizeCreditUsed > 0 && (
+                            <p className="text-xs text-amber-800 dark:text-gold-300">
+                              Crédito de prêmio:{' '}
+                              <strong>
+                                {formatCurrency(p.prizeCreditUsed)}
+                              </strong>{' '}
+                              •{' '}
+                              {(p.pixAmountDue ??
+                                Math.max(0, p.totalAmount - p.prizeCreditUsed)) >
+                              0 ? (
+                                <>
+                                  PIX restante:{' '}
+                                  <strong>
+                                    {formatCurrency(
+                                      p.pixAmountDue ??
+                                        Math.max(
+                                          0,
+                                          p.totalAmount - p.prizeCreditUsed,
+                                        ),
+                                    )}
+                                  </strong>
+                                </>
+                              ) : (
+                                <strong>100% coberto por créditos</strong>
+                              )}
+                            </p>
+                          )}
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
                           Enviado em {formatDateTime(p.createdAt)}
                         </p>
@@ -885,6 +969,98 @@ export function PoolDetailPage() {
                 )}
               </div>
 
+              {availablePrizeCredit > 0 && (
+                <div className="mt-4 space-y-2.5 rounded-xl border border-amber-300 bg-gradient-to-br from-amber-50/95 via-white to-brand-50/70 p-3.5 text-xs dark:border-gold-500/40 dark:from-gold-500/10 dark:via-slate-950/70 dark:to-brand-500/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
+                      <Wallet className="h-4 w-4" />
+                      Créditos de Prêmios Disponíveis
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-brand-100 px-2.5 py-0.5 font-display text-xs font-extrabold text-brand-800 dark:bg-brand-500/20 dark:text-brand-300">
+                        {formatCurrency(availablePrizeCredit)}
+                      </span>
+                      <Link
+                        to="/carteira"
+                        className="text-[11px] font-semibold text-amber-800 underline hover:text-amber-600 dark:text-gold-300 dark:hover:text-gold-200"
+                      >
+                        Ver carteira
+                      </Link>
+                    </div>
+                  </div>
+
+                  {prizeCredits && prizeCredits.sources.length > 0 && (
+                    <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                      {prizeCredits.sources.map((src) => (
+                        <div
+                          key={src.sourcePoolId}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate">
+                            🏆 {src.poolName} ({src.drawReference})
+                          </span>
+                          <span className="shrink-0 font-semibold text-slate-800 dark:text-slate-100">
+                            {formatCurrency(src.availableAmount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-amber-300/80 bg-white/85 p-2.5 font-semibold text-slate-800 transition hover:border-brand-400 dark:border-gold-500/30 dark:bg-slate-950/70 dark:text-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={usePrizeCredit}
+                      onChange={(e) => {
+                        setUsePrizeCredit(e.target.checked);
+                        if (
+                          e.target.checked &&
+                          availablePrizeCredit >= totalForSelectedQuotas
+                        ) {
+                          setReceiptFile(null);
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500"
+                    />
+                    <span>
+                      Usar meus créditos de prêmio para abater o valor deste
+                      bolão
+                    </span>
+                  </label>
+
+                  {usePrizeCredit && (
+                    <div className="space-y-1 rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs text-slate-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-slate-200">
+                      <div className="flex items-center justify-between">
+                        <span>Total das cotas:</span>
+                        <span className="font-semibold">
+                          {formatCurrency(totalForSelectedQuotas)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-brand-700 dark:text-brand-300">
+                        <span>Créditos aplicados:</span>
+                        <span className="font-bold">
+                          − {formatCurrency(appliedPrizeCredit)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-brand-200/80 pt-1 text-sm font-extrabold text-slate-900 dark:border-brand-500/30 dark:text-white">
+                        <span>Falta pagar via PIX:</span>
+                        <span className="text-brand-700 dark:text-brand-300">
+                          {formatCurrency(pixAmountRemaining)}
+                        </span>
+                      </div>
+                      {remainingCreditAfterJoin > 0 && (
+                        <p className="pt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                          Saldo restante de créditos após este bolão:{' '}
+                          <strong>
+                            {formatCurrency(remainingCreditAfterJoin)}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {showTransparentFee && (
                 <div className="mt-4 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 dark:border-gold-500/40 dark:bg-gold-500/10 dark:text-amber-100">
                   <p className="inline-flex items-center font-bold uppercase tracking-wide text-amber-800 dark:text-gold-300">
@@ -947,11 +1123,26 @@ export function PoolDetailPage() {
                     operacionais para visualizar o QR Code e o código PIX Copia
                     e Cola.
                   </div>
+                ) : appliedPrizeCredit > 0 && pixAmountRemaining === 0 ? (
+                  <div className="rounded-2xl border border-brand-300 bg-brand-50/80 p-5 text-center dark:border-brand-500/35 dark:bg-brand-500/10">
+                    <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-brand-600 dark:text-brand-400" />
+                    <p className="font-display text-sm font-extrabold text-brand-900 dark:text-brand-200">
+                      100% coberto pelos seus créditos de prêmio!
+                    </p>
+                    <p className="mt-1 text-xs text-brand-800/90 dark:text-brand-300">
+                      Não é necessário realizar pagamento via PIX. Basta enviar
+                      sua solicitação abaixo para que o organizador confirme o
+                      uso dos seus créditos ({formatCurrency(appliedPrizeCredit)}
+                      ).
+                    </p>
+                  </div>
                 ) : (
                   <PixQrCard
                     pixPayload={pool.pixPayload}
                     receiverName={pool.pixReceiverName}
-                    amount={totalForSelectedQuotas}
+                    amount={pixAmountRemaining}
+                    creditApplied={appliedPrizeCredit}
+                    originalTotal={totalForSelectedQuotas}
                     breakdown={
                       showTransparentFee
                         ? {
@@ -977,30 +1168,32 @@ export function PoolDetailPage() {
               )}
 
               <form onSubmit={handleParticipate} className="mt-5 space-y-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Comprovante de pagamento (opcional — JPG, PNG, WEBP, GIF ou
-                    PDF, máx. 500 KB)
-                  </label>
-                  <input
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,image/jpeg,image/png,image/webp,image/gif,application/pdf"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      if (file && file.size > 500 * 1024) {
-                        setError(
-                          'O comprovante excede o limite máximo de 500 KB.',
-                        );
-                        e.target.value = '';
-                        setReceiptFile(null);
-                        return;
-                      }
-                      setError('');
-                      setReceiptFile(file);
-                    }}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-white"
-                  />
-                </div>
+                {pixAmountRemaining > 0 && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Comprovante de pagamento (opcional — JPG, PNG, WEBP, GIF ou
+                      PDF, máx. 500 KB)
+                    </label>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        if (file && file.size > 500 * 1024) {
+                          setError(
+                            'O comprovante excede o limite máximo de 500 KB.',
+                          );
+                          e.target.value = '';
+                          setReceiptFile(null);
+                          return;
+                        }
+                        setError('');
+                        setReceiptFile(file);
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-white"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -1022,7 +1215,11 @@ export function PoolDetailPage() {
                 >
                   {joining
                     ? 'Enviando solicitação...'
-                    : `Já fiz o PIX (${formatCurrency(totalForSelectedQuotas)})`}
+                    : appliedPrizeCredit > 0 && pixAmountRemaining === 0
+                      ? `Usar créditos de prêmio (${formatCurrency(appliedPrizeCredit)})`
+                      : appliedPrizeCredit > 0
+                        ? `Confirmar: ${formatCurrency(appliedPrizeCredit)} crédito + ${formatCurrency(pixAmountRemaining)} PIX`
+                        : `Já fiz o PIX (${formatCurrency(totalForSelectedQuotas)})`}
                 </button>
               </form>
                 </>

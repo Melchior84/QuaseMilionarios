@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowLeft,
@@ -20,14 +20,6 @@ import { api, extractErrorMessage } from '../services/api';
 export function AuthPage() {
   const { login, register, resendVerification } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const redirectTarget = searchParams.get('redirect');
-  const safeRedirect =
-    redirectTarget &&
-    redirectTarget.startsWith('/') &&
-    !redirectTarget.startsWith('//')
-      ? redirectTarget
-      : '/';
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -107,7 +99,7 @@ export function AuthPage() {
     try {
       if (mode === 'login') {
         await login(email, password);
-        navigate(safeRedirect, { replace: true });
+        navigate('/', { replace: true });
       } else {
         const res = await register(
           name,
@@ -120,7 +112,7 @@ export function AuthPage() {
           setPendingRequiresAdminApproval(Boolean(res.requiresAdminApproval));
           setPassword('');
         } else {
-          navigate(safeRedirect, { replace: true });
+          navigate('/', { replace: true });
         }
       }
     } catch (err) {
@@ -540,7 +532,7 @@ export function AuthPage() {
 
           <GoogleButton
             text={mode === 'register' ? 'signup_with' : 'signin_with'}
-            onSuccess={() => navigate(safeRedirect, { replace: true })}
+            onSuccess={() => navigate('/', { replace: true })}
             onError={(msg) => setError(msg)}
           />
 

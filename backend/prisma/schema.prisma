@@ -59,6 +59,12 @@ enum ThemePreference {
   LIGHT
 }
 
+enum WithdrawalStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
 model AppUser {
   id              String          @id @default(cuid())
   authUserId      String          @unique @map("auth_user_id")
@@ -86,7 +92,11 @@ model AppUser {
   confirmedParticipations PoolParticipation[] @relation("ParticipationConfirmer")
   submittedFeedbacks      UserFeedback[]      @relation("FeedbackAuthor")
   repliedFeedbacks        UserFeedback[]      @relation("FeedbackResponder")
-  feedbackMessages        FeedbackMessage[]   @relation("FeedbackMessageAuthor")
+  feedbackMessages         FeedbackMessage[]        @relation("FeedbackMessageAuthor")
+  prizeCreditUsages        PrizeCreditUsage[]       @relation("UserPrizeCreditUsages")
+  settledPrizeCredits      PrizeCreditUsage[]       @relation("PrizeCreditSettler")
+  withdrawalRequests       PrizeWithdrawalRequest[] @relation("UserWithdrawalRequests")
+  processedWithdrawals     PrizeWithdrawalRequest[] @relation("WithdrawalProcessor")
 
   @@map("app_users")
 }
@@ -129,10 +139,12 @@ model Pool {
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
-  createdBy      AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
-  participations PoolParticipation[]
-  games          PoolGame[]
-  tickets        PoolTicket[]
+  createdBy         AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
+  participations    PoolParticipation[]
+  games              PoolGame[]
+  tickets            PoolTicket[]
+  prizeCreditUsages  PrizeCreditUsage[]       @relation("SourcePoolPrizeCredits")
+  withdrawalRequests PrizeWithdrawalRequest[] @relation("SourcePoolWithdrawals")
 
   @@index([status, drawAt])
   @@map("pools")
@@ -144,6 +156,7 @@ model PoolParticipation {
   userId        String        @map("user_id")
   quotas                   Int           @default(1)
   totalAmount              Decimal       @map("total_amount") @db.Decimal(10, 2)
+  prizeCreditUsed          Decimal       @default(0) @map("prize_credit_used") @db.Decimal(10, 2)
   serviceFeeApplied        Decimal       @default(0) @map("service_fee_applied") @db.Decimal(10, 2)
   serviceFeeAcknowledged   Boolean       @default(false) @map("service_fee_acknowledged")
   serviceFeeAcknowledgedAt DateTime?     @map("service_fee_acknowledged_at")
@@ -157,13 +170,59 @@ model PoolParticipation {
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
-  pool        Pool     @relation(fields: [poolId], references: [id], onDelete: Cascade)
-  user        AppUser  @relation("UserParticipations", fields: [userId], references: [id], onDelete: Cascade)
-  confirmedBy AppUser? @relation("ParticipationConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  pool              Pool               @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  user              AppUser            @relation("UserParticipations", fields: [userId], references: [id], onDelete: Cascade)
+  confirmedBy       AppUser?           @relation("ParticipationConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  prizeCreditUsages PrizeCreditUsage[] @relation("TargetParticipationPrizeCredits")
 
   @@index([poolId, paymentStatus])
   @@index([userId])
   @@map("pool_participations")
+}
+
+model PrizeCreditUsage {
+  id                    String    @id @default(cuid())
+  userId                String    @map("user_id")
+  sourcePoolId          String    @map("source_pool_id")
+  targetParticipationId String    @map("target_participation_id")
+  amount                Decimal   @db.Decimal(10, 2)
+  settledAt             DateTime? @map("settled_at")
+  settledById           String?   @map("settled_by_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  user                AppUser           @relation("UserPrizeCreditUsages", fields: [userId], references: [id], onDelete: Cascade)
+  sourcePool          Pool              @relation("SourcePoolPrizeCredits", fields: [sourcePoolId], references: [id], onDelete: Cascade)
+  targetParticipation PoolParticipation @relation("TargetParticipationPrizeCredits", fields: [targetParticipationId], references: [id], onDelete: Cascade)
+  settledBy           AppUser?          @relation("PrizeCreditSettler", fields: [settledById], references: [id], onDelete: SetNull)
+
+  @@index([userId, sourcePoolId])
+  @@index([sourcePoolId])
+  @@index([targetParticipationId])
+  @@map("prize_credit_usages")
+}
+
+model PrizeWithdrawalRequest {
+  id            String           @id @default(cuid())
+  userId        String           @map("user_id")
+  sourcePoolId  String           @map("source_pool_id")
+  amount        Decimal          @db.Decimal(10, 2)
+  pixKey        String           @map("pix_key") @db.VarChar(180)
+  notes         String?          @db.VarChar(400)
+  adminNotes    String?          @map("admin_notes") @db.VarChar(400)
+  status        WithdrawalStatus @default(PENDING)
+  processedById String?          @map("processed_by_id")
+  processedAt   DateTime?        @map("processed_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  user        AppUser  @relation("UserWithdrawalRequests", fields: [userId], references: [id], onDelete: Cascade)
+  sourcePool  Pool     @relation("SourcePoolWithdrawals", fields: [sourcePoolId], references: [id], onDelete: Cascade)
+  processedBy AppUser? @relation("WithdrawalProcessor", fields: [processedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([sourcePoolId, status])
+  @@index([status, createdAt])
+  @@map("prize_withdrawal_requests")
 }
 
 model PoolGame {

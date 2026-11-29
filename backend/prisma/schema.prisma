@@ -19,6 +19,21 @@ enum AuditAction {
   DELETE
 }
 
+enum FeedbackCategory {
+  FEEDBACK
+  BUG
+  IMPROVEMENT
+  REQUEST
+  OTHER
+}
+
+enum FeedbackStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
 enum ApprovalStatus {
   PENDING
   APPROVED
@@ -69,6 +84,9 @@ model AppUser {
   createdPools            Pool[]              @relation("PoolCreator")
   participations          PoolParticipation[] @relation("UserParticipations")
   confirmedParticipations PoolParticipation[] @relation("ParticipationConfirmer")
+  submittedFeedbacks      UserFeedback[]      @relation("FeedbackAuthor")
+  repliedFeedbacks        UserFeedback[]      @relation("FeedbackResponder")
+  feedbackMessages        FeedbackMessage[]   @relation("FeedbackMessageAuthor")
 
   @@map("app_users")
 }
@@ -248,4 +266,42 @@ model SiteConfig {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("site_configs")
+}
+
+model UserFeedback {
+  id          String           @id @default(cuid())
+  userId      String           @map("user_id")
+  category    FeedbackCategory @default(FEEDBACK)
+  subject     String           @db.VarChar(140)
+  message     String           @db.Text
+  status      FeedbackStatus   @default(OPEN)
+  adminReply  String?          @map("admin_reply") @db.Text
+  repliedById String?          @map("replied_by_id")
+  repliedAt   DateTime?        @map("replied_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  user      AppUser           @relation("FeedbackAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  repliedBy AppUser?          @relation("FeedbackResponder", fields: [repliedById], references: [id], onDelete: SetNull)
+  messages  FeedbackMessage[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("user_feedbacks")
+}
+
+model FeedbackMessage {
+  id         String    @id @default(cuid())
+  feedbackId String    @map("feedback_id")
+  authorId   String    @map("author_id")
+  content    String    @db.Text
+  editedAt   DateTime? @map("edited_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  feedback UserFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  author   AppUser      @relation("FeedbackMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId, createdAt])
+  @@map("feedback_messages")
 }

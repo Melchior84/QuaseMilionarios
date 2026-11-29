@@ -16,6 +16,8 @@ const MODEL_TO_TABLE: Record<string, string> = {
   PoolGame: 'pool_games',
   PoolTicket: 'pool_tickets',
   SiteConfig: 'site_configs',
+  UserFeedback: 'user_feedbacks',
+  FeedbackMessage: 'feedback_messages',
 };
 
 const MODEL_TO_DELEGATE: Record<string, string> = {
@@ -27,6 +29,8 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   PoolGame: 'poolGame',
   PoolTicket: 'poolTicket',
   SiteConfig: 'siteConfig',
+  UserFeedback: 'userFeedback',
+  FeedbackMessage: 'feedbackMessage',
 };
 
 function maskCpf(raw: string): string {

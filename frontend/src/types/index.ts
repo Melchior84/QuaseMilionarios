@@ -11,6 +11,55 @@ export type EffectivePoolStatus =
   | 'CANCELLED';
 export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED';
 export type ThemePreference = 'DARK' | 'LIGHT';
+export type FeedbackCategory =
+  | 'FEEDBACK'
+  | 'BUG'
+  | 'IMPROVEMENT'
+  | 'REQUEST'
+  | 'OTHER';
+export type FeedbackStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'CLOSED';
+
+export interface FeedbackMessageItem {
+  id: string;
+  feedbackId: string;
+  authorId: string;
+  content: string;
+  editedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  author?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+    role: UserRole;
+  };
+}
+
+export interface UserFeedbackItem {
+  id: string;
+  userId: string;
+  category: FeedbackCategory;
+  subject: string;
+  message: string;
+  status: FeedbackStatus;
+  adminReply?: string | null;
+  repliedById?: string | null;
+  repliedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+    email: string;
+  };
+  repliedBy?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+  } | null;
+  messages?: FeedbackMessageItem[];
+}
 
 export interface AppUser {
   id: string;

@@ -11,6 +11,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { HomeEasterPage } from './pages/HomeEasterPage';
 import { HomeIndependencePage } from './pages/HomeIndependencePage';
@@ -105,6 +106,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<PoolsPage />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
+        <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/perfil" element={<ProfilePage />} />
         <Route
           path="/organizacao"

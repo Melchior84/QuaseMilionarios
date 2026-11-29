@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AuditContextInterceptor } from './audit/audit-context.interceptor';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { FeedbackModule } from './feedback/feedback.module';
 import { LotteryTypesModule } from './lottery-types/lottery-types.module';
 import { MailModule } from './mail/mail.module';
 import { ParticipationsModule } from './participations/participations.module';
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
     ParticipationsModule,
     AuditModule,
     UploadsModule,
+    FeedbackModule,
   ],
   controllers: [AppController],
   providers: [

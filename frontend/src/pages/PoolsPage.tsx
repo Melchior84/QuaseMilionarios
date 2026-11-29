@@ -27,7 +27,7 @@ export function PoolsPage() {
   const [pools, setPools] = useState<PoolSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
+  const [filter, setFilter] = useState<'ACTIVE' | 'FINISHED' | 'ALL'>('ACTIVE');
 
   const loadPools = useCallback(async () => {
     setLoading(true);
@@ -112,8 +112,8 @@ export function PoolsPage() {
           {(
             [
               { id: 'ACTIVE', label: 'Ativos' },
-              { id: 'ALL', label: 'Todos' },
               { id: 'FINISHED', label: 'Encerrados' },
+              { id: 'ALL', label: 'Todos' },
             ] as const
           ).map((tab) => (
             <button

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Dices,
   Egg,
@@ -13,6 +15,7 @@ import {
   Globe,
   KeyRound,
   LayoutTemplate,
+  MessageSquareText,
   PartyPopper,
   Pencil,
   Plus,
@@ -24,6 +27,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { FeedbackThread } from '../components/FeedbackThread';
 import { useAuth } from '../contexts/AuthContext';
 import {
   api,
@@ -32,10 +36,16 @@ import {
 } from '../services/api';
 import {
   AppUser,
+  FeedbackStatus,
   LotteryGameType,
   PoolParticipation,
   TrustedDomain,
+  UserFeedbackItem,
 } from '../types';
+import {
+  FEEDBACK_CATEGORY_META,
+  FEEDBACK_STATUS_META,
+} from './FeedbackPage';
 import {
   calculateCombinations,
   formatCurrency,
@@ -46,7 +56,12 @@ import {
 export function AdminPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const [tab, setTab] = useState<
-    'payments' | 'users' | 'domains' | 'lottery-types' | 'home-page'
+    | 'payments'
+    | 'users'
+    | 'domains'
+    | 'lottery-types'
+    | 'feedbacks'
+    | 'home-page'
   >('payments');
 
   const [pendingPayments, setPendingPayments] = useState<PoolParticipation[]>(
@@ -55,6 +70,17 @@ export function AdminPage() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [domains, setDomains] = useState<TrustedDomain[]>([]);
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
+  const [feedbacks, setFeedbacks] = useState<UserFeedbackItem[]>([]);
+  const [feedbackFilter, setFeedbackFilter] = useState<FeedbackStatus | 'ALL'>(
+    'OPEN',
+  );
+  const [statusDrafts, setStatusDrafts] = useState<
+    Record<string, FeedbackStatus>
+  >({});
+  const [savingFeedbackId, setSavingFeedbackId] = useState<string | null>(null);
+  const [expandedFeedbackIds, setExpandedFeedbackIds] = useState<
+    Record<string, boolean>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -99,12 +125,16 @@ export function AdminPage() {
         usersRes,
         domainsRes,
         lotteryTypesRes,
+        feedbacksRes,
         siteConfigRes,
       ] = await Promise.all([
         api.get<PoolParticipation[]>('/participations/pending'),
         api.get<AppUser[]>('/users'),
         api.get<TrustedDomain[]>('/trusted-domains'),
         api.get<LotteryGameType[]>('/lottery-types/all'),
+        api
+          .get<UserFeedbackItem[]>('/feedback')
+          .catch(() => ({ data: [] as UserFeedbackItem[] })),
         api
           .get<{
             homePageVariant:
@@ -122,6 +152,16 @@ export function AdminPage() {
       setUsers(usersRes.data);
       setDomains(domainsRes.data);
       setLotteryTypes(lotteryTypesRes.data);
+      setFeedbacks(feedbacksRes.data);
+      setStatusDrafts((prev) => {
+        const next = { ...prev };
+        for (const fb of feedbacksRes.data) {
+          if (next[fb.id] === undefined) {
+            next[fb.id] = fb.status;
+          }
+        }
+        return next;
+      });
       setHomePageVariant(siteConfigRes.data.homePageVariant);
     } catch (err) {
       setError(
@@ -399,13 +439,45 @@ export function AdminPage() {
     }
   };
 
+  const handleReplyFeedback = async (item: UserFeedbackItem) => {
+    setSavingFeedbackId(item.id);
+    setError('');
+    try {
+      const status = statusDrafts[item.id] ?? item.status;
+      await api.patch(`/feedback/${item.id}/reply`, {
+        status,
+      });
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao atualizar o status do chamado.'),
+      );
+    } finally {
+      setSavingFeedbackId(null);
+    }
+  };
+
+  const handleDeleteFeedback = async (id: string) => {
+    if (!window.confirm('Tem certeza que deseja excluir este feedback?')) return;
+    setError('');
+    try {
+      await api.delete(`/feedback/${id}`);
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao excluir feedback.'));
+    }
+  };
+
   const pendingUsersCount = users.filter(
     (u) => u.approvalStatus === 'PENDING',
+  ).length;
+  const openFeedbacksCount = feedbacks.filter(
+    (f) => f.status === 'OPEN',
   ).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
             Painel Administrativo
@@ -416,10 +488,10 @@ export function AdminPage() {
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+        <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
           <button
             onClick={() => setTab('payments')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === 'payments'
                 ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -436,7 +508,7 @@ export function AdminPage() {
 
           <button
             onClick={() => setTab('users')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === 'users'
                 ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -453,7 +525,7 @@ export function AdminPage() {
 
           <button
             onClick={() => setTab('domains')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === 'domains'
                 ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -465,7 +537,7 @@ export function AdminPage() {
 
           <button
             onClick={() => setTab('lottery-types')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === 'lottery-types'
                 ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -476,11 +548,28 @@ export function AdminPage() {
           </button>
 
           <button
+            onClick={() => setTab('feedbacks')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'feedbacks'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <MessageSquareText className="h-4 w-4" />
+            <span>Feedbacks</span>
+            {openFeedbacksCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                {openFeedbacksCount}
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={() => {
               setTab('home-page');
               setHomeVariantFeedback('');
             }}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === 'home-page'
                 ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -612,32 +701,56 @@ export function AdminPage() {
             {users.map((u) => (
               <div
                 key={u.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/75 sm:flex-row sm:items-center"
+                className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/75 dark:hover:border-slate-700"
               >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-slate-900 dark:text-white">
-                      {getUserDisplayName(u)}
-                    </span>
-                    {u.displayName && u.displayName !== u.name && (
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        (cadastro: {u.name})
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">
+                        {getUserDisplayName(u)}
                       </span>
-                    )}
+                      {u.displayName && u.displayName !== u.name && (
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          (cadastro: {u.name})
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        {u.email}
+                      </span>
+                      <span aria-hidden="true">•</span>
+                      <span>Cadastrado em {formatDateTime(u.createdAt)}</span>
+                      {u.cpf && (
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span>CPF: {u.cpf}</span>
+                        </>
+                      )}
+                      {u.whatsappPhone && (
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span>WhatsApp: {u.whatsappPhone}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {u.role === 'ADMIN' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
                         <ShieldCheck className="h-3 w-3" />
                         Admin
                       </span>
                     )}
                     {(u.isAuditor || u.role === 'AUDITOR') && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
                         <FileSearch className="h-3 w-3" />
                         {u.role === 'AUDITOR' ? 'Somente Auditor' : 'Auditor'}
                       </span>
                     )}
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                         u.approvalStatus === 'APPROVED'
                           ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
                           : u.approvalStatus === 'PENDING'
@@ -652,77 +765,77 @@ export function AdminPage() {
                           : 'Recusado'}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {u.email} • Cadastrado em {formatDateTime(u.createdAt)}
-                    {u.cpf ? ` • CPF: ${u.cpf}` : ''}
-                    {u.whatsappPhone ? ` • WhatsApp: ${u.whatsappPhone}` : ''}
-                  </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {u.approvalStatus !== 'APPROVED' && (
-                    <button
-                      onClick={() => handleUserApproval(u.id, 'approve')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Aprovar
-                    </button>
-                  )}
-                  {u.approvalStatus !== 'REJECTED' &&
-                    u.id !== currentUser?.id && (
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800/80">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {u.approvalStatus !== 'APPROVED' && (
                       <button
-                        onClick={() => handleUserApproval(u.id, 'reject')}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                        onClick={() => handleUserApproval(u.id, 'approve')}
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-3 text-xs font-bold text-white transition-colors hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
                       >
-                        <XCircle className="h-3.5 w-3.5" />
-                        Recusar
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Aprovar
                       </button>
                     )}
-                  <button
-                    onClick={() => handleToggleAuditor(u)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                      u.isAuditor || u.role === 'AUDITOR'
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <FileSearch className="h-3.5 w-3.5" />
-                    {u.isAuditor || u.role === 'AUDITOR'
-                      ? 'Remover Auditor'
-                      : 'Tornar Auditor'}
-                  </button>
-                  {u.id !== currentUser?.id && (
-                    <>
+                    {u.approvalStatus !== 'REJECTED' &&
+                      u.id !== currentUser?.id && (
+                        <button
+                          onClick={() => handleUserApproval(u.id, 'reject')}
+                          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Recusar
+                        </button>
+                      )}
+                    {u.id !== currentUser?.id && (
                       <button
                         onClick={() => handleResetPassword(u)}
                         disabled={resettingUserId === u.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-300 dark:hover:bg-gold-500/25"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-60 dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-300 dark:hover:bg-gold-500/25"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                         {resettingUserId === u.id
                           ? 'Gerando...'
                           : 'Zerar Senha'}
                       </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {u.id !== currentUser?.id && (
                       <button
                         onClick={() => handleToggleRole(u)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                       >
                         <Shield className="h-3.5 w-3.5" />
                         {u.role === 'ADMIN' ? 'Remover Admin' : 'Tornar Admin'}
                       </button>
-                      {u.role !== 'ADMIN' && (
-                        <button
-                          onClick={() => handleSetExclusiveAuditor(u)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                        >
-                          {u.role === 'AUDITOR'
-                            ? 'Mudar p/ Usuário'
-                            : 'Só Auditor'}
-                        </button>
-                      )}
-                    </>
-                  )}
+                    )}
+                    <button
+                      onClick={() => handleToggleAuditor(u)}
+                      className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                        u.isAuditor || u.role === 'AUDITOR'
+                          ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <FileSearch className="h-3.5 w-3.5" />
+                      {u.isAuditor || u.role === 'AUDITOR'
+                        ? 'Remover Auditor'
+                        : 'Tornar Auditor'}
+                    </button>
+                    {u.id !== currentUser?.id && u.role !== 'ADMIN' && (
+                      <button
+                        onClick={() => handleSetExclusiveAuditor(u)}
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {u.role === 'AUDITOR'
+                          ? 'Mudar p/ Usuário'
+                          : 'Só Auditor'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -1045,6 +1158,195 @@ export function AdminPage() {
               </div>
             ))}
           </div>
+        </section>
+      ) : tab === 'feedbacks' ? (
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Feedbacks, Bugs e Solicitações ({feedbacks.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Acompanhe e responda os envios feitos pelos participantes. Sua
+                resposta aparece automaticamente na tela de Feedback do usuário.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'OPEN', label: 'Abertos' },
+                  { id: 'IN_REVIEW', label: 'Em análise' },
+                  { id: 'RESOLVED', label: 'Resolvidos' },
+                  { id: 'CLOSED', label: 'Encerrados' },
+                  { id: 'ALL', label: 'Todos' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFeedbackFilter(f.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    feedbackFilter === f.id
+                      ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                      : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const visible =
+              feedbackFilter === 'ALL'
+                ? feedbacks
+                : feedbacks.filter((fb) => fb.status === feedbackFilter);
+            if (visible.length === 0) {
+              return (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+                  Nenhum registro encontrado para este filtro.
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-4">
+                {visible.map((item) => {
+                  const catMeta = FEEDBACK_CATEGORY_META[item.category];
+                  const statusMeta = FEEDBACK_STATUS_META[item.status];
+                  const messagesCount = item.messages?.length ?? 0;
+                  const isExpanded = Boolean(expandedFeedbackIds[item.id]);
+                  const toggleFeedback = () =>
+                    setExpandedFeedbackIds((prev) => ({
+                      ...prev,
+                      [item.id]: !prev[item.id],
+                    }));
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/75"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={toggleFeedback}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catMeta.className}`}
+                            >
+                              {catMeta.label}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              {item.user
+                                ? getUserDisplayName(item.user)
+                                : 'Participante'}
+                            </span>
+                            {item.user?.email && (
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                ({item.user.email})
+                              </span>
+                            )}
+                            {messagesCount > 0 && (
+                              <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                {messagesCount}{' '}
+                                {messagesCount === 1 ? 'mensagem' : 'mensagens'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            Enviado em {formatDateTime(item.createdAt)}
+                          </p>
+                          <h3 className="mt-2 font-display text-sm font-bold text-slate-900 dark:text-white">
+                            {item.subject}
+                          </h3>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFeedback(item.id)}
+                            title="Excluir registro"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={toggleFeedback}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          >
+                            {isExpanded ? (
+                              <>
+                                Recolher
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              </>
+                            ) : (
+                              <>
+                                Expandir
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <>
+                          <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                            {item.message}
+                          </p>
+
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                Status do chamado:
+                              </span>
+                              <select
+                                value={statusDrafts[item.id] ?? item.status}
+                                onChange={(e) =>
+                                  setStatusDrafts((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value as FeedbackStatus,
+                                  }))
+                                }
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                              >
+                                <option value="OPEN">Aberto</option>
+                                <option value="IN_REVIEW">Em análise</option>
+                                <option value="RESOLVED">Resolvido</option>
+                                <option value="CLOSED">Encerrado</option>
+                              </select>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={savingFeedbackId === item.id}
+                              onClick={() => handleReplyFeedback(item)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {savingFeedbackId === item.id
+                                ? 'Salvando...'
+                                : 'Atualizar Status'}
+                            </button>
+                          </div>
+
+                          <FeedbackThread feedback={item} onChanged={loadAll} />
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </section>
       ) : (
         <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">

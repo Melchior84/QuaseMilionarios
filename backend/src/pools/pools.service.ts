@@ -15,6 +15,7 @@ import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
+import { HomePageVariant } from './dto/update-site-config.dto';
 
 export const PAYMENT_CONFIRMATION_GRACE_MS = 60 * 60 * 1000; // 1 hora após o fechamento
 
@@ -221,7 +222,10 @@ export class PoolsService {
       .slice(0, 4)
       .map(({ isActive: _ignored, ...rest }) => rest);
 
+    const siteConfig = await this.getSiteConfig();
+
     return {
+      homePageVariant: siteConfig.homePageVariant,
       stats: {
         activePoolsCount,
         openPoolsCount,
@@ -231,6 +235,37 @@ export class PoolsService {
         totalPrizeInPlay: Number(totalPrizeInPlay.toFixed(2)),
       },
       featuredPools,
+    };
+  }
+
+  async getSiteConfig(): Promise<{ homePageVariant: HomePageVariant }> {
+    const config = await this.prisma.siteConfig
+      .findUnique({ where: { id: 'default' } })
+      .catch(() => null);
+    const variant =
+      config?.homePageVariant === 'YEAR_END' ? 'YEAR_END' : 'CLASSIC';
+    return { homePageVariant: variant };
+  }
+
+  async updateSiteConfig(
+    homePageVariant: HomePageVariant,
+  ): Promise<{ homePageVariant: HomePageVariant }> {
+    const existing = await this.prisma.siteConfig.findUnique({
+      where: { id: 'default' },
+    });
+
+    const saved = existing
+      ? await this.prisma.siteConfig.update({
+          where: { id: 'default' },
+          data: { homePageVariant },
+        })
+      : await this.prisma.siteConfig.create({
+          data: { id: 'default', homePageVariant },
+        });
+
+    return {
+      homePageVariant:
+        saved.homePageVariant === 'YEAR_END' ? 'YEAR_END' : 'CLASSIC',
     };
   }
 

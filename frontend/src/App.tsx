@@ -13,6 +13,8 @@ import { AuditPage } from './pages/AuditPage';
 import { AuthPage } from './pages/AuthPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { HomePage } from './pages/HomePage';
+import { HomeRouterPage } from './pages/HomeRouterPage';
+import { HomeYearEndPage } from './pages/HomeYearEndPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
@@ -41,6 +43,14 @@ function AppRoutes() {
     return <PrivacyTermsPage />;
   }
 
+  if (location.pathname === '/preview/home/classic') {
+    return <HomePage />;
+  }
+
+  if (location.pathname === '/preview/home/year-end') {
+    return <HomeYearEndPage previewMode />;
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -52,7 +62,7 @@ function AppRoutes() {
   if (!user) {
     return (
       <Routes>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<HomeRouterPage />} />
         <Route path="/login" element={<AuthPage />} />
         <Route
           path="*"

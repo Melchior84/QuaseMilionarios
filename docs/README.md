@@ -5,6 +5,7 @@ Repositório central de documentação técnica, arquitetura, diretrizes, testes
 ## Índice
 
 - [README Principal](../README.md) — Visão geral completa das funcionalidades, segurança, variáveis de ambiente, setup local e fluxo de branches.
+- [Blueprint de Produto e Referência Studios Melk](./product-blueprint.md) — Catálogo completo de funcionalidades, padrões de segurança, LGPD, auditoria e checklist reutilizável para novos projetos.
 - [Plano de Implementação](./implementation-plan.md) — Arquitetura, modelagem de dados (`DATABASE_URL` e `AUTH_DATABASE_URL`), fluxos principais e estrutura do projeto.
 - [Diretrizes do Projeto](./project-guidelines.md) — Padrões técnicos, regras de negócio invioláveis, convenções de código e histórico detalhado de alterações.
 - [Diretrizes de Testes](./testing-guidelines.md) — Estratégia de testes (unitários, integração/E2E e frontend), matriz de cenários críticos e checklist de validação.

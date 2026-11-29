@@ -237,3 +237,11 @@ model PasswordResetToken {
   @@index([expiresAt])
   @@map("password_reset_tokens")
 }
+
+model SiteConfig {
+  id              String   @id @default("default") @db.VarChar(40)
+  homePageVariant String   @default("CLASSIC") @map("home_page_variant") @db.VarChar(40)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("site_configs")
+}

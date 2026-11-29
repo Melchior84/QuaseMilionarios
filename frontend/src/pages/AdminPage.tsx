@@ -9,6 +9,8 @@ import {
   FileSearch,
   Globe,
   KeyRound,
+  LayoutTemplate,
+  PartyPopper,
   Pencil,
   Plus,
   Receipt,
@@ -41,7 +43,7 @@ import {
 export function AdminPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const [tab, setTab] = useState<
-    'payments' | 'users' | 'domains' | 'lottery-types'
+    'payments' | 'users' | 'domains' | 'lottery-types' | 'home-page'
   >('payments');
 
   const [pendingPayments, setPendingPayments] = useState<PoolParticipation[]>(
@@ -56,6 +58,13 @@ export function AdminPage() {
   const [newDomain, setNewDomain] = useState('');
   const [newDomainDesc, setNewDomainDesc] = useState('');
   const [savingDomain, setSavingDomain] = useState(false);
+
+  // Configuração da Página Inicial
+  const [homePageVariant, setHomePageVariant] = useState<
+    'CLASSIC' | 'YEAR_END'
+  >('CLASSIC');
+  const [savingHomeVariant, setSavingHomeVariant] = useState(false);
+  const [homeVariantFeedback, setHomeVariantFeedback] = useState('');
 
   // Reset de senha / senha provisória
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
@@ -82,17 +91,30 @@ export function AdminPage() {
     setLoading(true);
     setError('');
     try {
-      const [paymentsRes, usersRes, domainsRes, lotteryTypesRes] =
-        await Promise.all([
-          api.get<PoolParticipation[]>('/participations/pending'),
-          api.get<AppUser[]>('/users'),
-          api.get<TrustedDomain[]>('/trusted-domains'),
-          api.get<LotteryGameType[]>('/lottery-types/all'),
-        ]);
+      const [
+        paymentsRes,
+        usersRes,
+        domainsRes,
+        lotteryTypesRes,
+        siteConfigRes,
+      ] = await Promise.all([
+        api.get<PoolParticipation[]>('/participations/pending'),
+        api.get<AppUser[]>('/users'),
+        api.get<TrustedDomain[]>('/trusted-domains'),
+        api.get<LotteryGameType[]>('/lottery-types/all'),
+        api
+          .get<{ homePageVariant: 'CLASSIC' | 'YEAR_END' }>(
+            '/public/site-config',
+          )
+          .catch(() => ({
+            data: { homePageVariant: 'CLASSIC' as const },
+          })),
+      ]);
       setPendingPayments(paymentsRes.data);
       setUsers(usersRes.data);
       setDomains(domainsRes.data);
       setLotteryTypes(lotteryTypesRes.data);
+      setHomePageVariant(siteConfigRes.data.homePageVariant);
     } catch (err) {
       setError(
         extractErrorMessage(err, 'Erro ao carregar dados administrativos.'),
@@ -164,6 +186,29 @@ export function AdminPage() {
       await loadAll();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao alterar perfil do usuário.'));
+    }
+  };
+
+  const handleSelectHomeVariant = async (variant: 'CLASSIC' | 'YEAR_END') => {
+    setSavingHomeVariant(true);
+    setError('');
+    setHomeVariantFeedback('');
+    try {
+      const { data } = await api.patch<{
+        homePageVariant: 'CLASSIC' | 'YEAR_END';
+      }>('/public/site-config', { homePageVariant: variant });
+      setHomePageVariant(data.homePageVariant);
+      setHomeVariantFeedback(
+        data.homePageVariant === 'YEAR_END'
+          ? 'Página inicial "Festas de Final de Ano" ativada com sucesso!'
+          : 'Página inicial "Clássica" ativada com sucesso!',
+      );
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao atualizar a página inicial ativa.'),
+      );
+    } finally {
+      setSavingHomeVariant(false);
     }
   };
 
@@ -407,6 +452,21 @@ export function AdminPage() {
           >
             <Dices className="h-4 w-4" />
             <span>Tipos de Jogos</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setTab('home-page');
+              setHomeVariantFeedback('');
+            }}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'home-page'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <LayoutTemplate className="h-4 w-4" />
+            <span>Página Inicial</span>
           </button>
         </div>
       </div>
@@ -742,7 +802,7 @@ export function AdminPage() {
             </div>
           )}
         </section>
-      ) : (
+      ) : tab === 'lottery-types' ? (
         <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -963,6 +1023,144 @@ export function AdminPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Página Inicial Pública (/)
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Escolha qual modelo de página inicial será exibido para visitantes
+              antes do login. A alteração entra em vigor imediatamente e fica
+              registrada na auditoria.
+            </p>
+          </div>
+
+          {homeVariantFeedback && (
+            <div className="flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-semibold text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{homeVariantFeedback}</span>
+            </div>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Opção 1: Clássica */}
+            <div
+              className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                homePageVariant === 'CLASSIC'
+                  ? 'border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 dark:border-brand-400 dark:bg-brand-500/10'
+                  : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60'
+              }`}
+            >
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
+                      <LayoutTemplate className="h-5 w-5" />
+                    </div>
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Clássica (Padrão)
+                    </h3>
+                  </div>
+                  {homePageVariant === 'CLASSIC' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-bold text-white dark:bg-brand-500 dark:text-slate-950">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Ativa no site
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Visual institucional limpo e direto ao ponto, ideal para uso
+                  durante todo o ano. Exibe estatísticas reais, bolões em
+                  andamento, passo a passo, pilares de segurança, aviso +18,
+                  cláusula de Rateio de Custos e LGPD.
+                </p>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <a
+                  href="/preview/home/classic"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Pré-visualizar
+                </a>
+                {homePageVariant !== 'CLASSIC' && (
+                  <button
+                    type="button"
+                    disabled={savingHomeVariant}
+                    onClick={() => handleSelectHomeVariant('CLASSIC')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                  >
+                    {savingHomeVariant
+                      ? 'Salvando...'
+                      : 'Ativar como Página Inicial'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Opção 2: Festas de Final de Ano */}
+            <div
+              className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                homePageVariant === 'YEAR_END'
+                  ? 'border-amber-500 bg-amber-50/50 ring-2 ring-amber-500/20 dark:border-gold-400 dark:bg-gold-500/10'
+                  : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60'
+              }`}
+            >
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-gold-500/20 dark:text-gold-300">
+                      <PartyPopper className="h-5 w-5" />
+                    </div>
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Festas de Final de Ano
+                    </h3>
+                  </div>
+                  {homePageVariant === 'YEAR_END' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-slate-950 dark:bg-gold-400">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Ativa no site
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Visual festivo e bem-humorado de virada de ano (paleta
+                  dourado/esmeralda, textos divertidos de fim de ano), mantendo
+                  100% das informações reais, aviso +18, cláusula de Rateio de
+                  Custos Operacionais e conformidade LGPD.
+                </p>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <a
+                  href="/preview/home/year-end"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Pré-visualizar
+                </a>
+                {homePageVariant !== 'YEAR_END' && (
+                  <button
+                    type="button"
+                    disabled={savingHomeVariant}
+                    onClick={() => handleSelectHomeVariant('YEAR_END')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-60 dark:bg-gold-400 dark:hover:bg-gold-300"
+                  >
+                    {savingHomeVariant
+                      ? 'Salvando...'
+                      : 'Ativar como Página Inicial'}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </section>
       )}

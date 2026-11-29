@@ -19,6 +19,11 @@ const TABLE_LABELS: Record<string, string> = {
   pool_participations: 'Participações / Pagamentos',
   pool_games: 'Jogos / Dezenas',
   pool_tickets: 'Bilhetes',
+  prize_credit_usages: 'Créditos de Prêmios / Acertos',
+  prize_withdrawal_requests: 'Solicitações de Saque PIX',
+  user_feedbacks: 'Feedbacks / Chamados',
+  feedback_messages: 'Mensagens de Feedback',
+  site_configs: 'Configurações do Site',
 };
 
 const ACTION_META: Record<AuditAction, { label: string; className: string }> = {

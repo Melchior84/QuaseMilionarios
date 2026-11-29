@@ -6,12 +6,15 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AppUser } from '@prisma/client';
+import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { clearAuthCookie, setAuthCookie } from './auth-cookie.util';
 import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CloseAccountDto } from './dto/close-account.dto';
@@ -43,27 +46,62 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(200)
   @Post('google')
-  google(@Body() dto: GoogleAuthDto) {
-    return this.authService.loginWithGoogle(dto.credential);
+  async google(
+    @Body() dto: GoogleAuthDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.loginWithGoogle(dto.credential);
+    if (result?.accessToken) {
+      setAuthCookie(res, result.accessToken);
+    }
+    return result;
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(
+    @Body() dto: RegisterDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.register(dto);
+    if ('accessToken' in result && result.accessToken) {
+      setAuthCookie(res, result.accessToken);
+    }
+    return result;
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 8 } })
   @Post('login')
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(dto);
+    if (result?.accessToken) {
+      setAuthCookie(res, result.accessToken);
+    }
+    return result;
+  }
+
+  @HttpCode(200)
+  @Post('logout')
+  logout(@Res({ passthrough: true }) res: Response) {
+    clearAuthCookie(res);
+    return { loggedOut: true };
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @HttpCode(200)
   @Post('verify-email')
-  verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.authService.verifyEmail(dto.token);
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyEmail(dto.token);
+    if (result?.accessToken) {
+      setAuthCookie(res, result.accessToken);
+    }
+    return result;
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
@@ -133,10 +171,16 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
   @HttpCode(200)
   @Post('close-account')
-  closeAccount(
+  async closeAccount(
     @CurrentUser() user: AppUser,
     @Body() dto: CloseAccountDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.closeAccount(user.id, dto.confirmation);
+    const result = await this.authService.closeAccount(
+      user.id,
+      dto.confirmation,
+    );
+    clearAuthCookie(res);
+    return result;
   }
 }

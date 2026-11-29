@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PaymentStatus, PoolStatus, WithdrawalStatus } from '@prisma/client';
+import {
+  PaymentStatus,
+  PoolStatus,
+  Prisma,
+  WithdrawalStatus,
+} from '@prisma/client';
 import {
   getPaymentConfirmationDeadline,
   PAYMENT_CONFIRMATION_GRACE_MS,
@@ -15,9 +20,12 @@ import { CreateParticipationDto } from './dto/create-participation.dto';
 export class ParticipationsService {
   constructor(private prisma: PrismaService) {}
 
-  private async expireOverduePendingParticipations(poolId?: string) {
+  private async expireOverduePendingParticipations(
+    poolId?: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
     const cutoff = new Date(Date.now() - PAYMENT_CONFIRMATION_GRACE_MS);
-    await this.prisma.poolParticipation.updateMany({
+    await db.poolParticipation.updateMany({
       where: {
         paymentStatus: PaymentStatus.PENDING,
         ...(poolId ? { poolId } : {}),
@@ -31,10 +39,20 @@ export class ParticipationsService {
     });
   }
 
-  async getAvailablePrizeCredits(userId: string) {
-    await this.expireOverduePendingParticipations();
+  async lockUserForBalanceMutation(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM app_users WHERE id = ${userId} FOR UPDATE`;
+  }
 
-    const wonPools = await this.prisma.pool.findMany({
+  async getAvailablePrizeCredits(
+    userId: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    await this.expireOverduePendingParticipations(undefined, db);
+
+    const wonPools = await db.pool.findMany({
       where: {
         wonPrizeAmount: { gt: 0 },
         participations: {
@@ -68,7 +86,7 @@ export class ParticipationsService {
     }
 
     const [activeUsages, pendingWithdrawals] = await Promise.all([
-      this.prisma.prizeCreditUsage.findMany({
+      db.prizeCreditUsage.findMany({
         where: {
           userId,
           sourcePoolId: { in: wonPools.map((p) => p.id) },
@@ -83,7 +101,7 @@ export class ParticipationsService {
           amount: true,
         },
       }),
-      this.prisma.prizeWithdrawalRequest.findMany({
+      db.prizeWithdrawalRequest.findMany({
         where: {
           userId,
           sourcePoolId: { in: wonPools.map((p) => p.id) },
@@ -246,80 +264,105 @@ export class ParticipationsService {
       ? true
       : Boolean(dto.serviceFeeAcknowledged);
 
-    const creditAllocations: Array<{ sourcePoolId: string; amount: number }> =
-      [];
-    let prizeCreditUsed = 0;
+    const participation = await this.prisma.$transaction(async (tx) => {
+      await this.lockUserForBalanceMutation(tx, userId);
 
-    if (dto.usePrizeCredit) {
-      const availableCredits = await this.getAvailablePrizeCredits(userId);
-      if (availableCredits.totalAvailable <= 0) {
-        throw new BadRequestException(
-          'Você não possui créditos de prêmios disponíveis para utilizar no momento.',
-        );
-      }
+      if (!pool.allowMultipleQuotas) {
+        const existingActive = await tx.poolParticipation.findFirst({
+          where: {
+            poolId,
+            userId,
+            paymentStatus: {
+              in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+            },
+          },
+        });
 
-      let remainingToCover = totalAmount;
-      for (const source of availableCredits.sources) {
-        if (remainingToCover <= 0) break;
-        const take = Number(
-          Math.min(source.availableAmount, remainingToCover).toFixed(2),
-        );
-        if (take > 0) {
-          creditAllocations.push({
-            sourcePoolId: source.sourcePoolId,
-            amount: take,
-          });
-          remainingToCover = Number((remainingToCover - take).toFixed(2));
+        if (existingActive) {
+          throw new BadRequestException(
+            'Este bolão é de cota única e você já possui uma participação ativa ou pendente nele.',
+          );
         }
       }
 
-      prizeCreditUsed = Number(
-        creditAllocations
-          .reduce((sum, item) => sum + item.amount, 0)
-          .toFixed(2),
-      );
-    }
+      const creditAllocations: Array<{ sourcePoolId: string; amount: number }> =
+        [];
+      let prizeCreditUsed = 0;
 
-    const participation = await this.prisma.poolParticipation.create({
-      data: {
-        poolId,
-        userId,
-        quotas: dto.quotas,
-        totalAmount,
-        prizeCreditUsed,
-        serviceFeeApplied,
-        serviceFeeAcknowledged: feeAcknowledged,
-        serviceFeeAcknowledgedAt: feeAcknowledged ? now : null,
-        notes: dto.notes?.trim() || null,
-        receiptUrl: receipt ? `/uploads/receipts/${receipt.filename}` : null,
-        paymentStatus: PaymentStatus.PENDING,
-        ...(creditAllocations.length > 0
-          ? {
-              prizeCreditUsages: {
-                create: creditAllocations.map((alloc) => ({
-                  userId,
-                  sourcePoolId: alloc.sourcePoolId,
-                  amount: alloc.amount,
-                })),
-              },
-            }
-          : {}),
-      },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        prizeCreditUsages: {
-          include: {
-            sourcePool: {
-              select: {
-                id: true,
-                name: true,
-                lotteryType: true,
-                drawReference: true,
+      if (dto.usePrizeCredit) {
+        const availableCredits = await this.getAvailablePrizeCredits(
+          userId,
+          tx,
+        );
+        if (availableCredits.totalAvailable <= 0) {
+          throw new BadRequestException(
+            'Você não possui créditos de prêmios disponíveis para utilizar no momento.',
+          );
+        }
+
+        let remainingToCover = totalAmount;
+        for (const source of availableCredits.sources) {
+          if (remainingToCover <= 0) break;
+          const take = Number(
+            Math.min(source.availableAmount, remainingToCover).toFixed(2),
+          );
+          if (take > 0) {
+            creditAllocations.push({
+              sourcePoolId: source.sourcePoolId,
+              amount: take,
+            });
+            remainingToCover = Number((remainingToCover - take).toFixed(2));
+          }
+        }
+
+        prizeCreditUsed = Number(
+          creditAllocations
+            .reduce((sum, item) => sum + item.amount, 0)
+            .toFixed(2),
+        );
+      }
+
+      return tx.poolParticipation.create({
+        data: {
+          poolId,
+          userId,
+          quotas: dto.quotas,
+          totalAmount,
+          prizeCreditUsed,
+          serviceFeeApplied,
+          serviceFeeAcknowledged: feeAcknowledged,
+          serviceFeeAcknowledgedAt: feeAcknowledged ? now : null,
+          notes: dto.notes?.trim() || null,
+          receiptUrl: receipt ? `/uploads/receipts/${receipt.filename}` : null,
+          paymentStatus: PaymentStatus.PENDING,
+          ...(creditAllocations.length > 0
+            ? {
+                prizeCreditUsages: {
+                  create: creditAllocations.map((alloc) => ({
+                    userId,
+                    sourcePoolId: alloc.sourcePoolId,
+                    amount: alloc.amount,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          prizeCreditUsages: {
+            include: {
+              sourcePool: {
+                select: {
+                  id: true,
+                  name: true,
+                  lotteryType: true,
+                  drawReference: true,
+                },
               },
             },
           },
         },
-      },
+      });
     });
 
     const mappedCreditUsed = Number(participation.prizeCreditUsed);
@@ -471,39 +514,43 @@ export class ParticipationsService {
     const becomingActive =
       status === PaymentStatus.PENDING || status === PaymentStatus.CONFIRMED;
 
-    if (
-      wasInactive &&
-      becomingActive &&
-      existing.prizeCreditUsages.length > 0
-    ) {
-      const currentCredits = await this.getAvailablePrizeCredits(
-        existing.userId,
-      );
-      const availByPool = new Map(
-        currentCredits.sources.map((s) => [s.sourcePoolId, s.availableAmount]),
-      );
-      for (const usage of existing.prizeCreditUsages) {
-        const needed = Number(usage.amount);
-        const available = availByPool.get(usage.sourcePoolId) || 0;
-        if (available + 0.001 < needed) {
-          throw new BadRequestException(
-            'Não é possível reativar esta participação porque o crédito de prêmio originalmente usado já foi consumido em outro bolão ou marcado como pago.',
-          );
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        wasInactive &&
+        becomingActive &&
+        existing.prizeCreditUsages.length > 0
+      ) {
+        await this.lockUserForBalanceMutation(tx, existing.userId);
+        const currentCredits = await this.getAvailablePrizeCredits(
+          existing.userId,
+          tx,
+        );
+        const availByPool = new Map(
+          currentCredits.sources.map((s) => [s.sourcePoolId, s.availableAmount]),
+        );
+        for (const usage of existing.prizeCreditUsages) {
+          const needed = Number(usage.amount);
+          const available = availByPool.get(usage.sourcePoolId) || 0;
+          if (available + 0.001 < needed) {
+            throw new BadRequestException(
+              'Não é possível reativar esta participação porque o crédito de prêmio originalmente usado já foi consumido em outro bolão ou marcado como pago.',
+            );
+          }
         }
       }
-    }
 
-    const updated = await this.prisma.poolParticipation.update({
-      where: { id },
-      data: {
-        paymentStatus: status,
-        confirmedById: status === PaymentStatus.PENDING ? null : adminId,
-        confirmedAt: status === PaymentStatus.PENDING ? null : new Date(),
-      },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        confirmedBy: { select: { id: true, name: true } },
-      },
+      return tx.poolParticipation.update({
+        where: { id },
+        data: {
+          paymentStatus: status,
+          confirmedById: status === PaymentStatus.PENDING ? null : adminId,
+          confirmedAt: status === PaymentStatus.PENDING ? null : new Date(),
+        },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          confirmedBy: { select: { id: true, name: true } },
+        },
+      });
     });
 
     const totalAmount = Number(updated.totalAmount);

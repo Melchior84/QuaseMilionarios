@@ -99,3 +99,5 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-11-29 | Créditos de Prêmios (Schema + Build Frontend) | `prisma db push --skip-generate` (MySQL local sincronizado com `prize_credit_used` e `prize_credit_usages`) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-29 | Carteira de Prêmios & Saques (Schema + Build Frontend) | `prisma db push --skip-generate` (`prize_withdrawal_requests` sincronizada no MySQL local) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-29 | Acertos entre Organizadores (Schema + Build Frontend) | `prisma db push --skip-generate` (`settled_at` e `settled_by_id` em `prize_credit_usages`) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-11-29 | Hardening: Lock Transacional + Auditoria Financeira | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-11-29 | Hardening: Helmet, CORS, Cookie HttpOnly & mustChangePassword | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

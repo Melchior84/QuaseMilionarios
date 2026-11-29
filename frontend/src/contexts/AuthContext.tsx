@@ -42,18 +42,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    const token = localStorage.getItem('qm_token');
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+    // Limpa eventual token legado do localStorage (sessão agora usa cookie HttpOnly)
+    localStorage.removeItem('qm_token');
 
     try {
       const { data } = await api.get<AppUser>('/auth/me');
       setUser(data);
     } catch {
-      localStorage.removeItem('qm_token');
       setUser(null);
     } finally {
       setLoading(false);
@@ -65,11 +60,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser]);
 
   const login = async (email: string, password: string) => {
-    const { data } = await api.post<{ accessToken: string; user: AppUser }>(
-      '/auth/login',
-      { email, password },
-    );
-    localStorage.setItem('qm_token', data.accessToken);
+    const { data } = await api.post<{ user: AppUser }>('/auth/login', {
+      email,
+      password,
+    });
+    localStorage.removeItem('qm_token');
     setUser(data.user);
   };
 
@@ -85,30 +80,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password,
       ...(confirmAdult !== undefined ? { confirmAdult } : {}),
     });
-    if (!data.requiresEmailVerification && data.accessToken && data.user) {
-      localStorage.setItem('qm_token', data.accessToken);
+    if (!data.requiresEmailVerification && data.user) {
+      localStorage.removeItem('qm_token');
       setUser(data.user);
     }
     return data;
   };
 
   const loginWithGoogle = async (credential: string) => {
-    const { data } = await api.post<{ accessToken: string; user: AppUser }>(
-      '/auth/google',
-      { credential },
-    );
-    localStorage.setItem('qm_token', data.accessToken);
+    const { data } = await api.post<{ user: AppUser }>('/auth/google', {
+      credential,
+    });
+    localStorage.removeItem('qm_token');
     setUser(data.user);
   };
 
   const verifyEmail = async (token: string) => {
     const { data } = await api.post<{
       verified: boolean;
-      accessToken: string;
       user: AppUser;
       message: string;
     }>('/auth/verify-email', { token });
-    localStorage.setItem('qm_token', data.accessToken);
+    localStorage.removeItem('qm_token');
     setUser(data.user);
     return { message: data.message };
   };
@@ -124,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     localStorage.removeItem('qm_token');
     setUser(null);
+    api.post('/auth/logout').catch(() => undefined);
   };
 
   return (

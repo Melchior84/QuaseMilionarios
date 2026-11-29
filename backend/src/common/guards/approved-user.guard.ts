@@ -10,10 +10,17 @@ import { ApprovalStatus, AppUser } from '@prisma/client';
 export class ApprovedUserGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
-    const user: AppUser | undefined = request.user;
+    const user: (AppUser & { mustChangePassword?: boolean }) | undefined =
+      request.user;
 
     if (!user) {
       return false;
+    }
+
+    if (user.mustChangePassword) {
+      throw new ForbiddenException(
+        'Você precisa definir uma nova senha antes de acessar o sistema.',
+      );
     }
 
     if (user.approvalStatus === ApprovalStatus.PENDING) {

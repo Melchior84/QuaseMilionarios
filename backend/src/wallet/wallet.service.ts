@@ -302,96 +302,103 @@ export class WalletService {
   }
 
   async createWithdrawalRequest(user: AppUser, dto: CreateWithdrawalDto) {
-    const freshUser = await this.prisma.appUser.findUnique({
-      where: { id: user.id },
-      select: { id: true, pixKey: true },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      await this.participationsService.lockUserForBalanceMutation(tx, user.id);
 
-    const pixKey = (dto.pixKey?.trim() || freshUser?.pixKey?.trim() || '').trim();
-    if (!pixKey) {
-      throw new BadRequestException(
-        'Informe sua chave PIX (ou cadastre em Meu Perfil) para solicitar o saque.',
-      );
-    }
-
-    const available = await this.participationsService.getAvailablePrizeCredits(
-      user.id,
-    );
-    if (available.totalAvailable <= 0 || available.sources.length === 0) {
-      throw new BadRequestException(
-        'Você não possui saldo de prêmios disponível para saque no momento.',
-      );
-    }
-
-    const targetSources = dto.sourcePoolId
-      ? available.sources.filter((s) => s.sourcePoolId === dto.sourcePoolId)
-      : available.sources;
-
-    if (targetSources.length === 0) {
-      throw new BadRequestException(
-        'Nenhum saldo disponível encontrado para o bolão selecionado.',
-      );
-    }
-
-    // If user didn't have a pixKey saved on their profile yet, save it automatically for convenience
-    if (!freshUser?.pixKey && pixKey) {
-      await this.prisma.appUser.update({
+      const freshUser = await tx.appUser.findUnique({
         where: { id: user.id },
-        data: { pixKey },
+        select: { id: true, pixKey: true },
       });
-    }
 
-    const created: Array<{
-      id: string;
-      userId: string;
-      sourcePoolId: string;
-      amount: number;
-      pixKey: string;
-      notes: string | null;
-      status: WithdrawalStatus;
-      createdAt: Date;
-      sourcePool: {
+      const pixKey = (
+        dto.pixKey?.trim() ||
+        freshUser?.pixKey?.trim() ||
+        ''
+      ).trim();
+      if (!pixKey) {
+        throw new BadRequestException(
+          'Informe sua chave PIX (ou cadastre em Meu Perfil) para solicitar o saque.',
+        );
+      }
+
+      const available =
+        await this.participationsService.getAvailablePrizeCredits(user.id, tx);
+      if (available.totalAvailable <= 0 || available.sources.length === 0) {
+        throw new BadRequestException(
+          'Você não possui saldo de prêmios disponível para saque no momento.',
+        );
+      }
+
+      const targetSources = dto.sourcePoolId
+        ? available.sources.filter((s) => s.sourcePoolId === dto.sourcePoolId)
+        : available.sources;
+
+      if (targetSources.length === 0) {
+        throw new BadRequestException(
+          'Nenhum saldo disponível encontrado para o bolão selecionado.',
+        );
+      }
+
+      // If user didn't have a pixKey saved on their profile yet, save it automatically for convenience
+      if (!freshUser?.pixKey && pixKey) {
+        await tx.appUser.update({
+          where: { id: user.id },
+          data: { pixKey },
+        });
+      }
+
+      const created: Array<{
         id: string;
-        name: string;
-        lotteryType: string;
-        drawReference: string;
-      };
-    }> = [];
-    for (const src of targetSources) {
-      if (src.availableAmount <= 0) continue;
-      const req = await this.prisma.prizeWithdrawalRequest.create({
-        data: {
-          userId: user.id,
-          sourcePoolId: src.sourcePoolId,
-          amount: src.availableAmount,
-          pixKey,
-          notes: dto.notes?.trim() || null,
-          status: WithdrawalStatus.PENDING,
-        },
-        include: {
-          sourcePool: {
-            select: {
-              id: true,
-              name: true,
-              lotteryType: true,
-              drawReference: true,
+        userId: string;
+        sourcePoolId: string;
+        amount: number;
+        pixKey: string;
+        notes: string | null;
+        status: WithdrawalStatus;
+        createdAt: Date;
+        sourcePool: {
+          id: string;
+          name: string;
+          lotteryType: string;
+          drawReference: string;
+        };
+      }> = [];
+      for (const src of targetSources) {
+        if (src.availableAmount <= 0) continue;
+        const req = await tx.prizeWithdrawalRequest.create({
+          data: {
+            userId: user.id,
+            sourcePoolId: src.sourcePoolId,
+            amount: src.availableAmount,
+            pixKey,
+            notes: dto.notes?.trim() || null,
+            status: WithdrawalStatus.PENDING,
+          },
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+              },
             },
           },
-        },
-      });
-      created.push({
-        ...req,
-        amount: Number(req.amount),
-      });
-    }
+        });
+        created.push({
+          ...req,
+          amount: Number(req.amount),
+        });
+      }
 
-    return {
-      count: created.length,
-      totalRequested: Number(
-        created.reduce((s, r) => s + r.amount, 0).toFixed(2),
-      ),
-      requests: created,
-    };
+      return {
+        count: created.length,
+        totalRequested: Number(
+          created.reduce((s, r) => s + r.amount, 0).toFixed(2),
+        ),
+        requests: created,
+      };
+    });
   }
 
   async cancelMyWithdrawal(id: string, userId: string) {

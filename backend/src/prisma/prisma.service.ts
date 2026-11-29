@@ -18,6 +18,8 @@ const MODEL_TO_TABLE: Record<string, string> = {
   SiteConfig: 'site_configs',
   UserFeedback: 'user_feedbacks',
   FeedbackMessage: 'feedback_messages',
+  PrizeCreditUsage: 'prize_credit_usages',
+  PrizeWithdrawalRequest: 'prize_withdrawal_requests',
 };
 
 const MODEL_TO_DELEGATE: Record<string, string> = {
@@ -31,6 +33,8 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   SiteConfig: 'siteConfig',
   UserFeedback: 'userFeedback',
   FeedbackMessage: 'feedbackMessage',
+  PrizeCreditUsage: 'prizeCreditUsage',
+  PrizeWithdrawalRequest: 'prizeWithdrawalRequest',
 };
 
 function maskCpf(raw: string): string {

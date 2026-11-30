@@ -21,6 +21,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  RefreshCw,
   Shield,
   ShieldCheck,
   Trash2,
@@ -112,6 +113,8 @@ export function AdminPage() {
     Record<string, boolean>
   >({});
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState('');
 
   const [newDomain, setNewDomain] = useState('');
@@ -146,9 +149,13 @@ export function AdminPage() {
   const [ltDescription, setLtDescription] = useState('');
   const [savingLotteryType, setSavingLotteryType] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const loadAll = useCallback(async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [
         paymentsRes,
@@ -210,17 +217,47 @@ export function AdminPage() {
         return next;
       });
       setHomePageVariant(siteConfigRes.data.homePageVariant);
+      setLastUpdatedAt(new Date());
     } catch (err) {
-      setError(
-        extractErrorMessage(err, 'Erro ao carregar dados administrativos.'),
-      );
+      if (!silent) {
+        setError(
+          extractErrorMessage(err, 'Erro ao carregar dados administrativos.'),
+        );
+      }
     } finally {
-      setLoading(false);
+      if (silent) {
+        setRefreshing(false);
+      } else {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
+  }, [loadAll]);
+
+  // Atualização automática silenciosa a cada 20s e ao voltar o foco para a aba
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAll(true);
+      }
+    }, 20_000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        loadAll(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
   }, [loadAll]);
 
   const handlePaymentAction = async (
@@ -662,14 +699,40 @@ export function AdminPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
-            Painel Administrativo
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Confirme pagamentos PIX, aprove cadastros e gerencie os domínios de
-            confiança.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+              Painel Administrativo
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Confirme pagamentos PIX, aprove cadastros e gerencie os domínios
+              de confiança.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {lastUpdatedAt && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Atualizado às{' '}
+                {lastUpdatedAt.toLocaleTimeString('pt-BR', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => loadAll(true)}
+              disabled={refreshing}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
+              />
+              <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">

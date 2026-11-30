@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   Ticket,
@@ -104,6 +105,8 @@ export function OrganizationPage() {
 
   const [pools, setPools] = useState<PoolSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
 
   const [pool, setPool] = useState<PoolDetail | null>(null);
@@ -145,52 +148,66 @@ export function OrganizationPage() {
   >(null);
   const [copiedPixUserId, setCopiedPixUserId] = useState<string | null>(null);
 
-  const loadPools = useCallback(async () => {
-    setLoadingList(true);
+  const loadPools = useCallback(async (silent = false) => {
+    if (!silent) setLoadingList(true);
     try {
       const { data } = await api.get<PoolSummary[]>('/pools', {
         params: { mine: 'true' },
       });
       setPools(data);
+      setLastUpdatedAt(new Date());
       return data;
     } catch (err) {
-      setError(extractErrorMessage(err, 'Erro ao carregar os bolões.'));
+      if (!silent) {
+        setError(extractErrorMessage(err, 'Erro ao carregar os bolões.'));
+      }
       return [] as PoolSummary[];
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }, []);
 
-  const loadPoolDetail = useCallback(async (poolId: string) => {
-    if (!poolId) {
-      setPool(null);
-      return;
-    }
-    setLoadingDetail(true);
-    try {
-      const { data } = await api.get<PoolDetail>(`/pools/${poolId}`);
-      setPool(data);
-      setClosingNotesInput(data.closingNotes || '');
-      setDrawnNumbersInput(data.drawnNumbers || '');
-      setResultNotesInput(data.resultNotes || '');
-      setWonPrizeInput(
-        data.wonPrizeAmount && data.wonPrizeAmount > 0
-          ? String(data.wonPrizeAmount)
-          : '',
-      );
-      setError('');
-    } catch (err) {
-      setError(
-        extractErrorMessage(err, 'Não foi possível carregar os dados do bolão.'),
-      );
-      setPool(null);
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
+  const loadPoolDetail = useCallback(
+    async (poolId: string, silent = false) => {
+      if (!poolId) {
+        setPool(null);
+        return;
+      }
+      if (!silent) setLoadingDetail(true);
+      try {
+        const { data } = await api.get<PoolDetail>(`/pools/${poolId}`);
+        setPool(data);
+        if (!silent) {
+          setClosingNotesInput(data.closingNotes || '');
+          setDrawnNumbersInput(data.drawnNumbers || '');
+          setResultNotesInput(data.resultNotes || '');
+          setWonPrizeInput(
+            data.wonPrizeAmount && data.wonPrizeAmount > 0
+              ? String(data.wonPrizeAmount)
+              : '',
+          );
+          setError('');
+        }
+        setLastUpdatedAt(new Date());
+      } catch (err) {
+        if (!silent) {
+          setError(
+            extractErrorMessage(
+              err,
+              'Não foi possível carregar os dados do bolão.',
+            ),
+          );
+          setPool(null);
+        }
+      } finally {
+        if (!silent) setLoadingDetail(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    loadPools();
+    loadPools(false);
   }, [loadPools]);
 
   useEffect(() => {
@@ -198,8 +215,10 @@ export function OrganizationPage() {
     if (selectedPoolId && !pools.some((item) => item.id === selectedPoolId)) {
       setSearchParams({}, { replace: true });
       setPool(null);
-      return;
     }
+  }, [selectedPoolId, pools, loadingList, setSearchParams]);
+
+  useEffect(() => {
     if (selectedPoolId) {
       setEditingGameId(null);
       setGameLabel('');
@@ -207,18 +226,51 @@ export function OrganizationPage() {
       setTicketTitle('');
       setTicketFile(null);
       setFeedback('');
-      loadPoolDetail(selectedPoolId);
+      loadPoolDetail(selectedPoolId, false);
     } else {
       setPool(null);
     }
-  }, [selectedPoolId, pools, loadingList, setSearchParams, loadPoolDetail]);
+  }, [selectedPoolId, loadPoolDetail]);
 
-  const refreshSelected = async () => {
-    await Promise.all([
-      loadPools(),
-      selectedPoolId ? loadPoolDetail(selectedPoolId) : Promise.resolve(),
-    ]);
-  };
+  const refreshSelected = useCallback(
+    async (silent = false) => {
+      if (silent) setRefreshing(true);
+      try {
+        await Promise.all([
+          loadPools(silent),
+          selectedPoolId
+            ? loadPoolDetail(selectedPoolId, silent)
+            : Promise.resolve(),
+        ]);
+      } finally {
+        if (silent) setRefreshing(false);
+      }
+    },
+    [loadPools, loadPoolDetail, selectedPoolId],
+  );
+
+  // Atualização automática silenciosa a cada 20s e ao voltar o foco para a aba
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshSelected(true);
+      }
+    }, 20_000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSelected(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [refreshSelected]);
 
   const handleSelectPool = (id: string) => {
     setSearchParams({ bolao: id });
@@ -646,13 +698,36 @@ export function OrganizationPage() {
           </div>
         </div>
 
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
-        >
-          <Plus className="h-5 w-5" />
-          <span>Abrir Novo Bolão</span>
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          {lastUpdatedAt && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Atualizado às{' '}
+              {lastUpdatedAt.toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => refreshSelected(true)}
+            disabled={refreshing}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
+            />
+            <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
+          </button>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
+          >
+            <Plus className="h-5 w-5" />
+            <span>Abrir Novo Bolão</span>
+          </button>
+        </div>
       </section>
 
       {feedback && (

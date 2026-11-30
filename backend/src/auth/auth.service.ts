@@ -1018,6 +1018,15 @@ export class AuthService {
       where: { email: user.email.toLowerCase() },
     });
 
+    // Remove a chave PIX em texto claro de solicitações históricas de saque (LGPD)
+    await this.prisma.prizeWithdrawalRequest.updateMany({
+      where: { userId: user.id },
+      data: {
+        pixKey: '[Removido - LGPD]',
+        notes: null,
+      },
+    });
+
     const anonEmail = `anonimo_${user.id}@removido.local`;
     const lgpdMarker = {
       anonymizedByLgpd: true,
@@ -1057,22 +1066,83 @@ export class AuthService {
       where: { id: userId },
     });
 
-    const participations = await this.prisma.poolParticipation.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        pool: {
-          select: {
-            id: true,
-            name: true,
-            lotteryType: true,
-            drawReference: true,
-            drawAt: true,
-            status: true,
+    const [participations, prizeCreditUsages, withdrawalRequests, feedbacks] =
+      await Promise.all([
+        this.prisma.poolParticipation.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            pool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+                drawAt: true,
+                status: true,
+              },
+            },
           },
-        },
-      },
-    });
+        }),
+        this.prisma.prizeCreditUsage.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+              },
+            },
+            targetParticipation: {
+              select: {
+                id: true,
+                paymentStatus: true,
+                pool: {
+                  select: {
+                    id: true,
+                    name: true,
+                    lotteryType: true,
+                    drawReference: true,
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.prizeWithdrawalRequest.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
+              },
+            },
+          },
+        }),
+        this.prisma.userFeedback.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            messages: {
+              orderBy: { createdAt: 'asc' },
+              select: {
+                id: true,
+                authorId: true,
+                content: true,
+                editedAt: true,
+                createdAt: true,
+              },
+            },
+          },
+        }),
+      ]);
 
     return {
       exportedAt: new Date().toISOString(),
@@ -1100,6 +1170,7 @@ export class AuthService {
         pool: p.pool,
         quotas: p.quotas,
         totalAmount: Number(p.totalAmount),
+        prizeCreditUsed: Number(p.prizeCreditUsed || 0),
         serviceFeeApplied: Number(p.serviceFeeApplied),
         serviceFeeAcknowledged: p.serviceFeeAcknowledged,
         serviceFeeAcknowledgedAt: p.serviceFeeAcknowledgedAt,
@@ -1107,7 +1178,42 @@ export class AuthService {
         notes: p.notes,
         hasReceipt: Boolean(p.receiptUrl),
         confirmedAt: p.confirmedAt,
+        refundedAt: p.refundedAt,
+        refundReason: p.refundReason,
+        refundCreditAmount: Number(p.refundCreditAmount || 0),
+        refundCreditPaidAt: p.refundCreditPaidAt,
         createdAt: p.createdAt,
+      })),
+      prizeCreditUsages: prizeCreditUsages.map((u) => ({
+        id: u.id,
+        amount: Number(u.amount),
+        sourcePool: u.sourcePool,
+        targetPool: u.targetParticipation.pool,
+        targetParticipationStatus: u.targetParticipation.paymentStatus,
+        settledAt: u.settledAt,
+        createdAt: u.createdAt,
+      })),
+      withdrawalRequests: withdrawalRequests.map((w) => ({
+        id: w.id,
+        amount: Number(w.amount),
+        pixKey: w.pixKey,
+        status: w.status,
+        notes: w.notes,
+        adminNotes: w.adminNotes,
+        sourcePool: w.sourcePool,
+        processedAt: w.processedAt,
+        createdAt: w.createdAt,
+      })),
+      feedbacks: feedbacks.map((f) => ({
+        id: f.id,
+        category: f.category,
+        subject: f.subject,
+        message: f.message,
+        status: f.status,
+        adminReply: f.adminReply,
+        repliedAt: f.repliedAt,
+        createdAt: f.createdAt,
+        messages: f.messages,
       })),
     };
   }

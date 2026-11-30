@@ -1178,37 +1178,45 @@ export function OrganizationPage() {
                     }
 
                     return (
-                      <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/70 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/60">
+                      <div className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/60">
                         {confirmedList.map((p, idx) => (
                           <div
                             key={p.id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                            className="flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-white/80 dark:hover:bg-slate-900/50"
                           >
-                            <div className="flex items-center gap-3">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                                 {idx + 1}
                               </span>
-                              <div>
-                                <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                   <span className="text-sm font-bold text-slate-900 dark:text-white">
                                     {getUserDisplayName(p.user)}
                                   </span>
                                   {p.user?.displayName &&
                                     p.user.displayName !== p.user.name && (
                                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                                        [{p.user.name}]
+                                        (cadastro: {p.user.name})
                                       </span>
                                     )}
                                 </div>
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                  {p.user?.email && <span>{p.user.email}</span>}
-                                  {p.user?.whatsappPhone && (
-                                    <span className="font-medium text-brand-700 dark:text-brand-300">
-                                      • WhatsApp: {p.user.whatsappPhone}
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                  {p.user?.email && (
+                                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                                      {p.user.email}
                                     </span>
                                   )}
+                                  {p.user?.whatsappPhone && (
+                                    <>
+                                      <span aria-hidden="true">•</span>
+                                      <span className="font-medium text-brand-700 dark:text-brand-300">
+                                        WhatsApp: {p.user.whatsappPhone}
+                                      </span>
+                                    </>
+                                  )}
+                                  <span aria-hidden="true">•</span>
                                   <span>
-                                    • Confirmado em{' '}
+                                    Confirmado em{' '}
                                     {p.confirmedAt
                                       ? formatDateTime(p.confirmedAt)
                                       : '—'}
@@ -1217,11 +1225,11 @@ export function OrganizationPage() {
                               </div>
                             </div>
 
-                            <div className="text-right">
-                              <span className="inline-block rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                            <div className="min-w-[92px] shrink-0 text-right">
+                              <span className="inline-block whitespace-nowrap rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
                                 {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'}
                               </span>
-                              <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              <p className="mt-1 whitespace-nowrap font-display text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200">
                                 {formatCurrency(p.totalAmount)}
                               </p>
                             </div>

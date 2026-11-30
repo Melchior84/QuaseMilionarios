@@ -8,7 +8,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { AppUser, UserRole } from '@prisma/client';
+import { AppUser, PoolStatus, UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -70,11 +70,25 @@ export class UploadsController {
     } else {
       const ticket = await this.prisma.poolTicket.findFirst({
         where: { fileUrl: dbPath },
-        select: { id: true },
+        select: {
+          id: true,
+          pool: { select: { status: true } },
+        },
       });
 
       if (!ticket) {
         throw new NotFoundException('Bilhete não encontrado.');
+      }
+
+      const isAdminOrAuditor =
+        user.role === UserRole.ADMIN ||
+        user.isAuditor ||
+        user.role === UserRole.AUDITOR;
+
+      if (!isAdminOrAuditor && ticket.pool.status === PoolStatus.OPEN) {
+        throw new ForbiddenException(
+          'Os bilhetes ficam disponíveis aos participantes após o fechamento do bolão.',
+        );
       }
     }
 

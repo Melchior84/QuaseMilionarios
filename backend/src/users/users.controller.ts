@@ -15,6 +15,10 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import {
+  UpdateUserAuditorDto,
+  UpdateUserRoleDto,
+} from './dto/update-user-access.dto';
 import { UsersService } from './users.service';
 
 @Controller('users')
@@ -41,18 +45,15 @@ export class UsersController {
   @Patch(':id/role')
   updateRole(
     @Param('id') id: string,
-    @Body('role') role: UserRole,
+    @Body() dto: UpdateUserRoleDto,
     @CurrentUser() admin: AppUser,
   ) {
-    return this.usersService.updateRole(id, role, admin.id);
+    return this.usersService.updateRole(id, dto.role, admin.id);
   }
 
   @Patch(':id/auditor')
-  updateAuditor(
-    @Param('id') id: string,
-    @Body('isAuditor') isAuditor: boolean,
-  ) {
-    return this.usersService.updateAuditor(id, isAuditor);
+  updateAuditor(@Param('id') id: string, @Body() dto: UpdateUserAuditorDto) {
+    return this.usersService.updateAuditor(id, dto.isAuditor);
   }
 
   @HttpCode(200)

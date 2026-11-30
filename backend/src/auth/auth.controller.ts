@@ -50,11 +50,12 @@ export class AuthController {
     @Body() dto: GoogleAuthDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.loginWithGoogle(dto.credential);
-    if (result?.accessToken) {
-      setAuthCookie(res, result.accessToken);
+    const { accessToken, ...safeResult } =
+      await this.authService.loginWithGoogle(dto.credential);
+    if (accessToken) {
+      setAuthCookie(res, accessToken);
     }
-    return result;
+    return safeResult;
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
@@ -66,6 +67,8 @@ export class AuthController {
     const result = await this.authService.register(dto);
     if ('accessToken' in result && result.accessToken) {
       setAuthCookie(res, result.accessToken);
+      const { accessToken: _omitted, ...safeResult } = result;
+      return safeResult;
     }
     return result;
   }
@@ -76,11 +79,11 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.login(dto);
-    if (result?.accessToken) {
-      setAuthCookie(res, result.accessToken);
+    const { accessToken, ...safeResult } = await this.authService.login(dto);
+    if (accessToken) {
+      setAuthCookie(res, accessToken);
     }
-    return result;
+    return safeResult;
   }
 
   @HttpCode(200)
@@ -97,11 +100,13 @@ export class AuthController {
     @Body() dto: VerifyEmailDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.verifyEmail(dto.token);
-    if (result?.accessToken) {
-      setAuthCookie(res, result.accessToken);
+    const { accessToken, ...safeResult } = await this.authService.verifyEmail(
+      dto.token,
+    );
+    if (accessToken) {
+      setAuthCookie(res, accessToken);
     }
-    return result;
+    return safeResult;
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 3 } })

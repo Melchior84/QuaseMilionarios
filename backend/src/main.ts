@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import * as fs from 'fs';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { AUTH_COOKIE_NAME } from './auth/auth-cookie.util';
 import { getRequiredJwtSecret } from './auth/jwt.config';
 import { getUploadsRoot } from './common/multer.config';
 
@@ -26,6 +28,33 @@ async function bootstrap() {
     }),
   );
   app.use(cookieParser());
+
+  // Proteção anti-CSRF para requisições mutáveis autenticadas via cookie HttpOnly:
+  // formulários HTML cross-site não conseguem enviar headers customizados sem preflight CORS.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const method = req.method.toUpperCase();
+    const isMutating =
+      method === 'POST' ||
+      method === 'PUT' ||
+      method === 'PATCH' ||
+      method === 'DELETE';
+
+    if (
+      isMutating &&
+      req.cookies?.[AUTH_COOKIE_NAME] &&
+      !req.headers.authorization
+    ) {
+      const requestedWith = req.headers['x-requested-with'];
+      if (requestedWith !== 'XMLHttpRequest') {
+        return res.status(403).json({
+          statusCode: 403,
+          message: 'Requisição bloqueada pela proteção anti-CSRF.',
+        });
+      }
+    }
+
+    return next();
+  });
 
   app.setGlobalPrefix('api');
 

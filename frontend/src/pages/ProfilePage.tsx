@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   Sun,
   Trash2,
   User,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -73,10 +74,24 @@ export function ProfilePage() {
     }
   };
 
+  const [justSaved, setJustSaved] = useState(false);
+  const [toast, setToast] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+    setToast(null);
+    setJustSaved(false);
     setSaving(true);
 
     try {
@@ -93,11 +108,20 @@ export function ProfilePage() {
       setWhatsappPhone(data.whatsappPhone || '');
       setPixKey(data.pixKey || '');
       setReceiveEmails(data.receiveEmails !== false);
-      setSuccess('Perfil atualizado com sucesso!');
+      const msg = 'Perfil atualizado com sucesso!';
+      setSuccess(msg);
+      setJustSaved(true);
+      setToast({ type: 'success', message: msg });
+      setTimeout(() => setJustSaved(false), 3000);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setError(
-        extractErrorMessage(err, 'Não foi possível salvar seu perfil.'),
+      const msg = extractErrorMessage(
+        err,
+        'Não foi possível salvar seu perfil.',
       );
+      setError(msg);
+      setToast({ type: 'error', message: msg });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -132,6 +156,33 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-xl transition-all ${
+            toast.type === 'success'
+              ? 'border-brand-300 bg-brand-600 text-white shadow-brand-600/25 dark:border-brand-400/40 dark:bg-brand-500 dark:text-slate-950'
+              : 'border-rose-300 bg-rose-600 text-white shadow-rose-600/25 dark:border-rose-400/40 dark:bg-rose-500 dark:text-white'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          )}
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Fechar aviso"
+            className="rounded-lg p-0.5 opacity-80 transition hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div>
         <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
           Meu Perfil
@@ -312,14 +363,30 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <div className="flex justify-end pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            {success && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-brand-300">
+                <CheckCircle2 className="h-4 w-4" />
+                {success}
+              </span>
+            )}
             <button
               type="submit"
               disabled={saving}
               className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
             >
-              <Save className="h-4 w-4" />
-              <span>{saving ? 'Salvando...' : 'Salvar Perfil'}</span>
+              {justSaved ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              <span>
+                {saving
+                  ? 'Salvando...'
+                  : justSaved
+                    ? 'Perfil Salvo!'
+                    : 'Salvar Perfil'}
+              </span>
             </button>
           </div>
         </form>

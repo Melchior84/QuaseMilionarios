@@ -11,6 +11,7 @@ import {
   Ticket,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
@@ -29,6 +30,44 @@ export function PoolsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'ACTIVE' | 'FINISHED' | 'ALL'>('ACTIVE');
+  const reminderStorageKey = user?.id
+    ? `qm_hide_profile_reminder_${user.id}`
+    : '';
+  const [profileReminderDismissed, setProfileReminderDismissed] = useState(
+    () => {
+      if (!reminderStorageKey) return false;
+      try {
+        return localStorage.getItem(reminderStorageKey) === '1';
+      } catch {
+        return false;
+      }
+    },
+  );
+
+  useEffect(() => {
+    if (!reminderStorageKey) {
+      setProfileReminderDismissed(false);
+      return;
+    }
+    try {
+      setProfileReminderDismissed(
+        localStorage.getItem(reminderStorageKey) === '1',
+      );
+    } catch {
+      setProfileReminderDismissed(false);
+    }
+  }, [reminderStorageKey]);
+
+  const handleDismissProfileReminder = () => {
+    setProfileReminderDismissed(true);
+    if (reminderStorageKey) {
+      try {
+        localStorage.setItem(reminderStorageKey, '1');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
 
   const loadPools = useCallback(async () => {
     setLoading(true);
@@ -64,23 +103,53 @@ export function PoolsPage() {
   });
 
   const openCount = pools.filter((p) => p.effectiveStatus === 'OPEN').length;
-  const isProfileIncomplete = !user?.cpf || !user?.whatsappPhone;
+  const missingCpf = !user?.cpf;
+  const missingWhatsapp = !user?.whatsappPhone;
+  const isProfileIncomplete = missingCpf || missingWhatsapp;
+  const showProfileReminder = isProfileIncomplete && !profileReminderDismissed;
 
   return (
     <div className="space-y-8">
-      {isProfileIncomplete && (
+      {showProfileReminder && (
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-3.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 sm:flex-row sm:items-center">
-          <p className="text-xs sm:text-sm">
-            Complete seu perfil informando seu <strong>CPF</strong> e{' '}
-            <strong>Celular / WhatsApp</strong> para facilitar a comunicação dos
-            bolões.
+          <p className="text-xs leading-relaxed sm:text-sm">
+            {missingCpf && missingWhatsapp ? (
+              <>
+                Se desejar, complete seu perfil informando seu{' '}
+                <strong>CPF</strong> e <strong>Celular / WhatsApp</strong>{' '}
+                (opcionais) para facilitar a conferência e comunicação dos
+                bolões.
+              </>
+            ) : missingCpf ? (
+              <>
+                Seu <strong>Celular / WhatsApp</strong> já está cadastrado! Se
+                desejar, você também pode informar seu <strong>CPF</strong>{' '}
+                (opcional) para agilizar a conferência de pagamentos.
+              </>
+            ) : (
+              <>
+                Seu <strong>CPF</strong> já está cadastrado! Se desejar,
+                informe também seu <strong>Celular / WhatsApp</strong>{' '}
+                (opcional) para facilitar a comunicação dos bolões.
+              </>
+            )}
           </p>
-          <Link
-            to="/perfil"
-            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
-          >
-            Completar Perfil
-          </Link>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              to="/perfil"
+              className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-500 dark:bg-gold-500 dark:text-slate-950 dark:hover:bg-gold-400"
+            >
+              Completar Perfil
+            </Link>
+            <button
+              type="button"
+              onClick={handleDismissProfileReminder}
+              className="inline-flex items-center gap-1 rounded-xl border border-amber-300/80 bg-white/80 px-3 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-slate-900/60 dark:text-amber-200 dark:hover:bg-amber-500/20"
+            >
+              <X className="h-3.5 w-3.5" />
+              Não mostrar novamente
+            </button>
+          </div>
         </div>
       )}
       <section className="relative overflow-hidden rounded-3xl border border-brand-200 bg-gradient-to-br from-white via-brand-50/50 to-brand-100/60 p-6 shadow-sm dark:border-brand-500/20 dark:from-slate-900 dark:via-slate-900 dark:to-brand-950/60 dark:shadow-none sm:p-8">

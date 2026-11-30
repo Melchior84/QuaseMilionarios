@@ -304,6 +304,9 @@ export class PrismaService
 
     return new Proxy(this, {
       get(target, prop, receiver) {
+        if (prop === '$transaction') {
+          return (...args: any[]) => (extended as any).$transaction(...args);
+        }
         if (
           typeof prop === 'string' &&
           Object.values(MODEL_TO_DELEGATE).includes(prop)

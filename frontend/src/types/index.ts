@@ -9,7 +9,12 @@ export type EffectivePoolStatus =
   | 'AWAITING_RESULT'
   | 'FINISHED'
   | 'CANCELLED';
-export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED';
+export type PaymentStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'REFUNDED';
 export type ThemePreference = 'DARK' | 'LIGHT';
 export type FeedbackCategory =
   | 'FEEDBACK'
@@ -129,7 +134,9 @@ export interface PrizeCreditSource {
   poolName: string;
   lotteryType: string;
   drawReference: string;
+  creditKind?: 'PRIZE' | 'REFUND' | 'MIXED';
   prizeShare: number;
+  refundCreditAmount?: number;
   usedAmount: number;
   availableAmount: number;
 }
@@ -166,6 +173,11 @@ export interface PoolParticipation {
   totalAmount: number;
   prizeCreditUsed?: number;
   pixAmountDue?: number;
+  refundedAt?: string | null;
+  refundReason?: string | null;
+  refundCreditAmount?: number;
+  canWithdrawByRegret?: boolean;
+  regretDeadlineAt?: string | null;
   prizeCreditUsages?: PrizeCreditUsageItem[];
   receiptUrl?: string | null;
   notes?: string | null;
@@ -192,6 +204,11 @@ export interface PoolParticipation {
     quotaPrice: number;
     joinDeadlineAt?: string;
     paymentConfirmationDeadlineAt?: string;
+    createdBy?: {
+      id: string;
+      name: string;
+      displayName?: string | null;
+    };
   };
 }
 
@@ -223,6 +240,7 @@ export interface PoolSummary {
   createdBy: {
     id: string;
     name: string;
+    displayName?: string | null;
     email: string;
   };
   stats: {
@@ -287,6 +305,8 @@ export interface PoolDetail extends PoolSummary {
   myRemainingPrizeShare?: number | null;
   myPrizePaid?: boolean;
   myPrizePaidAt?: string | null;
+  myRegretCount?: number;
+  isBlockedByRegretLimit?: boolean;
   prizeDistribution?: PrizeDistributionItem[];
   resultRecordedAt?: string | null;
   bestHitsCount?: number | null;
@@ -327,6 +347,7 @@ export type WithdrawalStatus = 'PENDING' | 'PAID' | 'CANCELLED';
 
 export type WalletStatementType =
   | 'PRIZE_EARNED'
+  | 'REFUND_CREDIT'
   | 'CREDIT_USED'
   | 'CREDIT_REFUNDED'
   | 'WITHDRAWAL_REQUESTED'
@@ -369,6 +390,11 @@ export interface PrizeWithdrawalRequestItem {
     name: string;
     lotteryType: string;
     drawReference: string;
+    createdBy?: {
+      id: string;
+      name: string;
+      displayName?: string | null;
+    };
   };
   processedBy?: {
     id: string;
@@ -382,6 +408,7 @@ export interface MyWalletResponse {
   summary: {
     totalAvailable: number;
     totalEarned: number;
+    totalRefundedCredits?: number;
     totalUsedInCredits: number;
     totalPendingWithdrawal: number;
     totalWithdrawn: number;
@@ -426,6 +453,11 @@ export interface OrganizerSettlementItem {
     name: string;
     lotteryType: string;
     drawReference: string;
+    createdBy?: {
+      id: string;
+      name: string;
+      displayName?: string | null;
+    };
   };
   targetPool: {
     id: string;

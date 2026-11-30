@@ -133,6 +133,11 @@ export const PAYMENT_STATUS_META: Record<
     className:
       'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
   },
+  REFUNDED: {
+    label: 'Desistência (Estornado)',
+    className:
+      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+  },
 };
 
 export const LOTTERY_OPTIONS = [

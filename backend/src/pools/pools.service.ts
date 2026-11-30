@@ -278,14 +278,20 @@ export class PoolsService {
     };
   }
 
-  async findAll(currentUser: AppUser, status?: PoolStatus) {
+  async findAll(currentUser: AppUser, status?: PoolStatus, mineOnly = false) {
     await this.expireOverduePendingParticipations();
 
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+    if (mineOnly) where.createdById = currentUser.id;
+
     const pools = await this.prisma.pool.findMany({
-      where: status ? { status } : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: [{ status: 'asc' }, { drawAt: 'asc' }],
       include: {
-        createdBy: { select: { id: true, name: true, email: true } },
+        createdBy: {
+          select: { id: true, name: true, displayName: true, email: true },
+        },
         participations: {
           select: {
             id: true,
@@ -432,13 +438,45 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
+    const nowForRegret = new Date();
+    const REGRET_WINDOW_MS = 72 * 60 * 60 * 1000;
+    const REGRET_CLOSING_BUFFER_MS = 24 * 60 * 60 * 1000;
+    const poolRegretClosingCutoff = new Date(
+      pool.joinDeadlineAt.getTime() - REGRET_CLOSING_BUFFER_MS,
+    );
+
     const mappedParticipations = pool.participations.map((p) => {
       const totalAmount = Number(p.totalAmount);
       const prizeCreditUsed = Number(p.prizeCreditUsed || 0);
+      const regretWindowEnd = new Date(
+        p.createdAt.getTime() + REGRET_WINDOW_MS,
+      );
+      const effectiveRegretDeadline =
+        regretWindowEnd < poolRegretClosingCutoff
+          ? regretWindowEnd
+          : poolRegretClosingCutoff;
+      const canWithdrawByRegret =
+        p.userId === currentUser.id &&
+        p.paymentStatus === PaymentStatus.CONFIRMED &&
+        pool.status === PoolStatus.OPEN &&
+        nowForRegret <= regretWindowEnd &&
+        nowForRegret < poolRegretClosingCutoff;
+
       return {
         ...p,
         totalAmount,
         prizeCreditUsed,
+        refundCreditAmount: Number(p.refundCreditAmount || 0),
+        refundedAt: p.refundedAt ? p.refundedAt.toISOString() : null,
+        refundCreditPaidAt: p.refundCreditPaidAt
+          ? p.refundCreditPaidAt.toISOString()
+          : null,
+        canWithdrawByRegret,
+        regretDeadlineAt:
+          p.paymentStatus === PaymentStatus.CONFIRMED &&
+          pool.status === PoolStatus.OPEN
+            ? effectiveRegretDeadline.toISOString()
+            : null,
         pixAmountDue: Math.max(
           0,
           Number((totalAmount - prizeCreditUsed).toFixed(2)),
@@ -779,10 +817,16 @@ export class PoolsService {
           ? 0
           : Math.max(0, Number((myPrizeShare - myPrizeCreditUsed).toFixed(2)))
         : null;
+    const myRegretCount = myParticipations.filter(
+      (p) => p.paymentStatus === PaymentStatus.REFUNDED,
+    ).length;
+    const isBlockedByRegretLimit = myRegretCount >= 2;
 
     return {
       ...poolData,
       effectiveStatus,
+      myRegretCount,
+      isBlockedByRegretLimit,
       prizeAmount: Number(pool.prizeAmount),
       wonPrizeAmount,
       prizePerQuota,

@@ -13,6 +13,7 @@ import {
   MessageSquareText,
   Minus,
   Plus,
+  RotateCcw,
   Sparkles,
   Trophy,
   Users,
@@ -21,6 +22,7 @@ import {
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { PixQrCard } from '../components/PixQrCard';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
+import { RegretRightTooltip } from '../components/RegretRightTooltip';
 import { useAuth } from '../contexts/AuthContext';
 import {
   api,
@@ -56,6 +58,50 @@ export function PoolDetailPage() {
   const [gamesExpanded, setGamesExpanded] = useState(true);
   const [ticketsExpanded, setTicketsExpanded] = useState(true);
   const [newQuotasExpanded, setNewQuotasExpanded] = useState(false);
+  const [withdrawingParticipationId, setWithdrawingParticipationId] = useState<
+    string | null
+  >(null);
+
+  const handleWithdrawByRegret = async (participationId: string, amount: number) => {
+    const currentRegretCount = pool?.myRegretCount ?? 0;
+    const nextRegretNumber = currentRegretCount + 1;
+    const warningText =
+      nextRegretNumber >= 2
+        ? '\n\n⚠️ ATENÇÃO: Esta é sua 2ª desistência neste bolão. Ao confirmar, você NÃO poderá mais retornar a este bolão (nem via PIX, nem usando créditos da carteira).'
+        : '\n\nAviso: Caso você desista uma 2ª vez deste mesmo bolão no futuro, não poderá mais retornar a ele (nem via PIX, nem usando créditos da carteira).';
+
+    const confirmed = window.confirm(
+      `Deseja exercer o Direito ao Arrependimento para esta participação (${formatCurrency(amount)})?\n\nVocê sairá deste bolão e o valor pago será creditado imediatamente na sua Carteira, onde poderá reutilizar em outro bolão ou solicitar o saque via PIX.${warningText}`,
+    );
+    if (!confirmed) return;
+
+    const reason = window.prompt(
+      'Motivo da desistência (opcional):',
+    );
+    if (reason === null) return;
+
+    setWithdrawingParticipationId(participationId);
+    setError('');
+    setJoinFeedback('');
+    try {
+      await api.post(`/participations/${participationId}/withdraw-regret`, {
+        reason: reason.trim() || undefined,
+      });
+      setJoinFeedback(
+        `Desistência registrada com sucesso! O valor de ${formatCurrency(amount)} foi creditado na sua Carteira (onde você pode usar em outro bolão ou solicitar o saque via PIX).`,
+      );
+      await loadPool();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Não foi possível exercer o direito ao arrependimento.',
+        ),
+      );
+    } finally {
+      setWithdrawingParticipationId(null);
+    }
+  };
 
   const loadPool = useCallback(async () => {
     if (!id) return;
@@ -246,6 +292,14 @@ export function PoolDetailPage() {
         <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
           {pool.name}
         </h1>
+        {pool.createdBy && (
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Organizador:{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {getUserDisplayName(pool.createdBy)}
+            </span>
+          </p>
+        )}
 
         {pool.description && (
           <p className="mt-2 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
@@ -472,7 +526,7 @@ export function PoolDetailPage() {
         <div className="space-y-8 lg:col-span-7">
           {/* Lista Oficial de Participantes (apenas CONFIRMED) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Participantes Confirmados
@@ -482,7 +536,7 @@ export function PoolDetailPage() {
                   organizador aparecem nesta lista.
                 </p>
               </div>
-              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                 {pool.stats.confirmedQuotas} cota(s)
               </span>
             </div>
@@ -796,63 +850,112 @@ export function PoolDetailPage() {
                   return (
                     <div
                       key={p.id}
-                      className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
                     >
-                      <div className="space-y-0.5">
-                        <p className="text-sm font-bold text-slate-900 dark:text-white">
-                          {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'} •{' '}
-                          {formatCurrency(p.totalAmount)}
-                        </p>
-                        {showTransparentFee && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300">
-                            Cota do Jogo:{' '}
-                            <strong className="text-brand-700 dark:text-brand-300">
-                              {formatCurrency(gamesPart)}
-                            </strong>{' '}
-                            • Rateio de Custos:{' '}
-                            <strong className="text-slate-800 dark:text-slate-100">
-                              {formatCurrency(feePart)}
-                            </strong>
-                            <CostSharingTooltip align="right" />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold text-slate-900 dark:text-white">
+                            {p.quotas} {p.quotas === 1 ? 'cota' : 'cotas'} •{' '}
+                            {formatCurrency(p.totalAmount)}
                           </p>
-                        )}
-                        {p.prizeCreditUsed !== undefined &&
-                          p.prizeCreditUsed > 0 && (
-                            <p className="text-xs text-amber-800 dark:text-gold-300">
-                              Crédito de prêmio:{' '}
-                              <strong>
-                                {formatCurrency(p.prizeCreditUsed)}
+                          {showTransparentFee && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300">
+                              Cota do Jogo:{' '}
+                              <strong className="text-brand-700 dark:text-brand-300">
+                                {formatCurrency(gamesPart)}
                               </strong>{' '}
-                              •{' '}
-                              {(p.pixAmountDue ??
-                                Math.max(0, p.totalAmount - p.prizeCreditUsed)) >
-                              0 ? (
-                                <>
-                                  PIX restante:{' '}
-                                  <strong>
-                                    {formatCurrency(
-                                      p.pixAmountDue ??
-                                        Math.max(
-                                          0,
-                                          p.totalAmount - p.prizeCreditUsed,
-                                        ),
-                                    )}
-                                  </strong>
-                                </>
-                              ) : (
-                                <strong>100% coberto por créditos</strong>
-                              )}
+                              • Rateio de Custos:{' '}
+                              <strong className="text-slate-800 dark:text-slate-100">
+                                {formatCurrency(feePart)}
+                              </strong>
+                              <CostSharingTooltip align="right" />
                             </p>
                           )}
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Enviado em {formatDateTime(p.createdAt)}
-                        </p>
+                          {p.prizeCreditUsed !== undefined &&
+                            p.prizeCreditUsed > 0 && (
+                              <p className="text-xs text-amber-800 dark:text-gold-300">
+                                Crédito usado:{' '}
+                                <strong>
+                                  {formatCurrency(p.prizeCreditUsed)}
+                                </strong>{' '}
+                                •{' '}
+                                {(p.pixAmountDue ??
+                                  Math.max(
+                                    0,
+                                    p.totalAmount - p.prizeCreditUsed,
+                                  )) > 0 ? (
+                                  <>
+                                    PIX restante:{' '}
+                                    <strong>
+                                      {formatCurrency(
+                                        p.pixAmountDue ??
+                                          Math.max(
+                                            0,
+                                            p.totalAmount - p.prizeCreditUsed,
+                                          ),
+                                      )}
+                                    </strong>
+                                  </>
+                                ) : (
+                                  <strong>100% coberto por créditos</strong>
+                                )}
+                              </p>
+                            )}
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Enviado em {formatDateTime(p.createdAt)}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
+                        >
+                          {meta.label}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
-                      >
-                        {meta.label}
-                      </span>
+
+                      {p.paymentStatus === 'REFUNDED' && (
+                        <div className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-[11px] text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+                          Estornado por direito ao arrependimento
+                          <RegretRightTooltip align="left" />
+                          {p.refundedAt
+                            ? ` em ${formatDateTime(p.refundedAt)}`
+                            : ''}
+                          . O valor foi devolvido como crédito na sua{' '}
+                          <Link
+                            to="/carteira"
+                            className="font-bold underline hover:text-sky-700 dark:hover:text-sky-100"
+                          >
+                            Carteira
+                          </Link>
+                          .
+                        </div>
+                      )}
+
+                      {p.canWithdrawByRegret && (
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 dark:border-slate-800">
+                          <span className="inline-flex items-center text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>
+                              Direito ao arrependimento disponível
+                              {p.regretDeadlineAt
+                                ? ` até ${formatDateTime(p.regretDeadlineAt)}`
+                                : ''}
+                            </span>
+                            <RegretRightTooltip align="left" />
+                          </span>
+                          <button
+                            type="button"
+                            disabled={withdrawingParticipationId === p.id}
+                            onClick={() =>
+                              handleWithdrawByRegret(p.id, p.totalAmount)
+                            }
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            {withdrawingParticipationId === p.id
+                              ? 'Processando...'
+                              : 'Desistir (Arrependimento)'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -877,6 +980,30 @@ export function PoolDetailPage() {
                   {formatDateTime(pool.paymentConfirmationDeadlineAt)}
                 </span>{' '}
                 (1h após o fechamento).
+              </p>
+            </section>
+          ) : pool.isBlockedByRegretLimit ? (
+            <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 text-center shadow-sm dark:border-rose-500/30 dark:bg-rose-500/10 dark:shadow-none">
+              <RotateCcw className="mx-auto mb-2 h-8 w-8 text-rose-600 dark:text-rose-400" />
+              <p className="inline-flex items-center justify-center font-display text-base font-bold text-rose-900 dark:text-rose-200">
+                Reingresso bloqueado neste bolão
+                <RegretRightTooltip align="right" />
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-rose-800 dark:text-rose-200/90">
+                Você já exerceu o <strong>direito ao arrependimento</strong> 2
+                vezes neste bolão. Conforme a regra anti-abuso, não é mais
+                possível retornar a este bolão (nem via PIX, nem usando créditos
+                da carteira).
+              </p>
+              <p className="mt-2 text-[11px] text-rose-700/90 dark:text-rose-300/80">
+                Seus créditos continuam disponíveis na sua{' '}
+                <Link
+                  to="/carteira"
+                  className="font-bold underline hover:text-rose-900 dark:hover:text-white"
+                >
+                  Carteira
+                </Link>{' '}
+                para uso em outros bolões ou saque via PIX.
               </p>
             </section>
           ) : hasActiveSingleQuotaParticipation ? (
@@ -926,6 +1053,16 @@ export function PoolDetailPage() {
 
               {isJoinFormVisible && (
                 <>
+                  {(pool.myRegretCount ?? 0) === 1 && (
+                    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 dark:border-gold-500/40 dark:bg-gold-500/10 dark:text-amber-100">
+                      <strong>Atenção:</strong> você já utilizou o direito ao
+                      arrependimento <strong>1 vez</strong> neste bolão
+                      <RegretRightTooltip align="left" />. Caso solicite uma{' '}
+                      <strong>2ª desistência</strong> neste mesmo bolão, não
+                      poderá mais retornar a ele (nem via PIX, nem usando
+                      créditos da carteira).
+                    </div>
+                  )}
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                     Ingresso aberto até{' '}
                     <span className="font-semibold text-slate-700 dark:text-slate-200">

@@ -102,3 +102,5 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-11-29 | Hardening: Lock Transacional + Auditoria Financeira | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-29 | Hardening: Helmet, CORS, Cookie HttpOnly & mustChangePassword | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-29 | Hardening: Multer, Anti-CSRF, DTOs e Uploads | `npm audit fix` (multer corrigido), `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-11-30 | Direito ao Arrependimento (Schema + Build Frontend) | `prisma db push --skip-generate` (`REFUNDED` e campos `refund_*` sincronizados no MySQL local) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-11-30 | Regra Anti-Abuso (2ª Desistência) + Auditoria em Transações | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

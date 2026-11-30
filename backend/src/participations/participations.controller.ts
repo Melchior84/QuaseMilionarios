@@ -22,6 +22,7 @@ import {
   validateUploadedFileSignature,
 } from '../common/multer.config';
 import { CreateParticipationDto } from './dto/create-participation.dto';
+import { WithdrawRegretDto } from './dto/withdraw-regret.dto';
 import { ParticipationsService } from './participations.service';
 
 @Controller()
@@ -69,5 +70,14 @@ export class ParticipationsController {
   @Roles(UserRole.ADMIN)
   revert(@Param('id') id: string, @CurrentUser() admin: AppUser) {
     return this.service.updateStatus(id, PaymentStatus.PENDING, admin.id);
+  }
+
+  @Post('participations/:id/withdraw-regret')
+  withdrawByRegret(
+    @Param('id') id: string,
+    @CurrentUser() user: AppUser,
+    @Body() dto: WithdrawRegretDto,
+  ) {
+    return this.service.withdrawByRegret(id, user.id, dto.reason);
   }
 }

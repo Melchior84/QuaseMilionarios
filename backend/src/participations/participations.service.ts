@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +16,9 @@ import {
 } from '../pools/pools.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateParticipationDto } from './dto/create-participation.dto';
+
+export const REGRET_WINDOW_MS = 72 * 60 * 60 * 1000;
+export const REGRET_CLOSING_BUFFER_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class ParticipationsService {
@@ -52,36 +56,132 @@ export class ParticipationsService {
   ) {
     await this.expireOverduePendingParticipations(undefined, db);
 
-    const wonPools = await db.pool.findMany({
-      where: {
-        wonPrizeAmount: { gt: 0 },
-        participations: {
-          some: {
-            userId,
-            paymentStatus: PaymentStatus.CONFIRMED,
+    const [wonPools, refundedParticipations] = await Promise.all([
+      db.pool.findMany({
+        where: {
+          wonPrizeAmount: { gt: 0 },
+          participations: {
+            some: {
+              userId,
+              paymentStatus: PaymentStatus.CONFIRMED,
+            },
           },
         },
-      },
-      orderBy: [{ drawAt: 'asc' }, { createdAt: 'asc' }],
-      select: {
-        id: true,
-        name: true,
-        lotteryType: true,
-        drawReference: true,
-        drawAt: true,
-        wonPrizeAmount: true,
-        participations: {
-          where: { paymentStatus: PaymentStatus.CONFIRMED },
-          select: {
-            userId: true,
-            quotas: true,
-            prizePaidAt: true,
+        orderBy: [{ drawAt: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          lotteryType: true,
+          drawReference: true,
+          drawAt: true,
+          wonPrizeAmount: true,
+          participations: {
+            where: { paymentStatus: PaymentStatus.CONFIRMED },
+            select: {
+              userId: true,
+              quotas: true,
+              prizePaidAt: true,
+            },
           },
         },
-      },
-    });
+      }),
+      db.poolParticipation.findMany({
+        where: {
+          userId,
+          paymentStatus: PaymentStatus.REFUNDED,
+          refundCreditAmount: { gt: 0 },
+          refundCreditPaidAt: null,
+        },
+        orderBy: [{ refundedAt: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          poolId: true,
+          refundCreditAmount: true,
+          refundedAt: true,
+          pool: {
+            select: {
+              id: true,
+              name: true,
+              lotteryType: true,
+              drawReference: true,
+              drawAt: true,
+            },
+          },
+        },
+      }),
+    ]);
 
-    if (wonPools.length === 0) {
+    const poolMetaMap = new Map<
+      string,
+      {
+        sourcePoolId: string;
+        poolName: string;
+        lotteryType: string;
+        drawReference: string;
+        sortDate: Date;
+        prizeShare: number;
+        refundCreditAmount: number;
+      }
+    >();
+
+    for (const pool of wonPools) {
+      const wonPrizeAmount = Number(pool.wonPrizeAmount || 0);
+      if (wonPrizeAmount <= 0) continue;
+
+      const totalConfirmedQuotas = pool.participations.reduce(
+        (sum, p) => sum + p.quotas,
+        0,
+      );
+      if (totalConfirmedQuotas <= 0) continue;
+
+      const userEntries = pool.participations.filter(
+        (p) => p.userId === userId,
+      );
+      if (userEntries.length === 0) continue;
+
+      const alreadyPaidViaPix = userEntries.every((p) => Boolean(p.prizePaidAt));
+      if (alreadyPaidViaPix) continue;
+
+      const userQuotas = userEntries.reduce((sum, p) => sum + p.quotas, 0);
+      const prizeShare = Number(
+        ((wonPrizeAmount * userQuotas) / totalConfirmedQuotas).toFixed(2),
+      );
+      if (prizeShare <= 0) continue;
+
+      poolMetaMap.set(pool.id, {
+        sourcePoolId: pool.id,
+        poolName: pool.name,
+        lotteryType: pool.lotteryType,
+        drawReference: pool.drawReference,
+        sortDate: pool.drawAt,
+        prizeShare,
+        refundCreditAmount: 0,
+      });
+    }
+
+    for (const refund of refundedParticipations) {
+      const amount = Number(refund.refundCreditAmount || 0);
+      if (amount <= 0) continue;
+      const existing = poolMetaMap.get(refund.poolId);
+      if (existing) {
+        existing.refundCreditAmount = Number(
+          (existing.refundCreditAmount + amount).toFixed(2),
+        );
+      } else {
+        poolMetaMap.set(refund.poolId, {
+          sourcePoolId: refund.pool.id,
+          poolName: refund.pool.name,
+          lotteryType: refund.pool.lotteryType,
+          drawReference: refund.pool.drawReference,
+          sortDate: refund.refundedAt || refund.pool.drawAt,
+          prizeShare: 0,
+          refundCreditAmount: amount,
+        });
+      }
+    }
+
+    const sourcePoolIds = Array.from(poolMetaMap.keys());
+    if (sourcePoolIds.length === 0) {
       return { totalAvailable: 0, sources: [] };
     }
 
@@ -89,7 +189,7 @@ export class ParticipationsService {
       db.prizeCreditUsage.findMany({
         where: {
           userId,
-          sourcePoolId: { in: wonPools.map((p) => p.id) },
+          sourcePoolId: { in: sourcePoolIds },
           targetParticipation: {
             paymentStatus: {
               in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
@@ -104,7 +204,7 @@ export class ParticipationsService {
       db.prizeWithdrawalRequest.findMany({
         where: {
           userId,
-          sourcePoolId: { in: wonPools.map((p) => p.id) },
+          sourcePoolId: { in: sourcePoolIds },
           status: WithdrawalStatus.PENDING,
         },
         select: {
@@ -136,51 +236,47 @@ export class ParticipationsService {
       poolName: string;
       lotteryType: string;
       drawReference: string;
+      creditKind: 'PRIZE' | 'REFUND' | 'MIXED';
       prizeShare: number;
+      refundCreditAmount: number;
       usedAmount: number;
       pendingWithdrawalAmount: number;
       availableAmount: number;
     }> = [];
 
-    for (const pool of wonPools) {
-      const wonPrizeAmount = Number(pool.wonPrizeAmount || 0);
-      if (wonPrizeAmount <= 0) continue;
+    const orderedPools = Array.from(poolMetaMap.values()).sort(
+      (a, b) => a.sortDate.getTime() - b.sortDate.getTime(),
+    );
 
-      const totalConfirmedQuotas = pool.participations.reduce(
-        (sum, p) => sum + p.quotas,
-        0,
+    for (const item of orderedPools) {
+      const totalGross = Number(
+        (item.prizeShare + item.refundCreditAmount).toFixed(2),
       );
-      if (totalConfirmedQuotas <= 0) continue;
-
-      const userEntries = pool.participations.filter(
-        (p) => p.userId === userId,
-      );
-      if (userEntries.length === 0) continue;
-
-      const alreadyPaidViaPix = userEntries.every((p) => Boolean(p.prizePaidAt));
-      if (alreadyPaidViaPix) continue;
-
-      const userQuotas = userEntries.reduce((sum, p) => sum + p.quotas, 0);
-      const prizeShare = Number(
-        ((wonPrizeAmount * userQuotas) / totalConfirmedQuotas).toFixed(2),
-      );
-      const usedAmount = usedBySourcePool.get(pool.id) || 0;
+      const usedAmount = usedBySourcePool.get(item.sourcePoolId) || 0;
       const pendingWithdrawalAmount =
-        pendingWithdrawalBySourcePool.get(pool.id) || 0;
+        pendingWithdrawalBySourcePool.get(item.sourcePoolId) || 0;
       const availableAmount = Math.max(
         0,
         Number(
-          (prizeShare - usedAmount - pendingWithdrawalAmount).toFixed(2),
+          (totalGross - usedAmount - pendingWithdrawalAmount).toFixed(2),
         ),
       );
 
       if (availableAmount > 0) {
+        const creditKind: 'PRIZE' | 'REFUND' | 'MIXED' =
+          item.prizeShare > 0 && item.refundCreditAmount > 0
+            ? 'MIXED'
+            : item.refundCreditAmount > 0
+              ? 'REFUND'
+              : 'PRIZE';
         sources.push({
-          sourcePoolId: pool.id,
-          poolName: pool.name,
-          lotteryType: pool.lotteryType,
-          drawReference: pool.drawReference,
-          prizeShare,
+          sourcePoolId: item.sourcePoolId,
+          poolName: item.poolName,
+          lotteryType: item.lotteryType,
+          drawReference: item.drawReference,
+          creditKind,
+          prizeShare: item.prizeShare,
+          refundCreditAmount: item.refundCreditAmount,
           usedAmount,
           pendingWithdrawalAmount,
           availableAmount,
@@ -267,6 +363,19 @@ export class ParticipationsService {
     const participation = await this.prisma.$transaction(async (tx) => {
       await this.lockUserForBalanceMutation(tx, userId);
 
+      const regretCountInPool = await tx.poolParticipation.count({
+        where: {
+          poolId,
+          userId,
+          paymentStatus: PaymentStatus.REFUNDED,
+        },
+      });
+      if (regretCountInPool >= 2) {
+        throw new BadRequestException(
+          'Você já solicitou arrependimento 2 vezes neste bolão e não pode mais retornar a ele (nem via PIX, nem usando créditos da carteira).',
+        );
+      }
+
       if (!pool.allowMultipleQuotas) {
         const existingActive = await tx.poolParticipation.findFirst({
           where: {
@@ -322,7 +431,7 @@ export class ParticipationsService {
         );
       }
 
-      return tx.poolParticipation.create({
+      const createdParticipation = await tx.poolParticipation.create({
         data: {
           poolId,
           userId,
@@ -335,34 +444,50 @@ export class ParticipationsService {
           notes: dto.notes?.trim() || null,
           receiptUrl: receipt ? `/uploads/receipts/${receipt.filename}` : null,
           paymentStatus: PaymentStatus.PENDING,
-          ...(creditAllocations.length > 0
-            ? {
-                prizeCreditUsages: {
-                  create: creditAllocations.map((alloc) => ({
-                    userId,
-                    sourcePoolId: alloc.sourcePoolId,
-                    amount: alloc.amount,
-                  })),
-                },
-              }
-            : {}),
         },
         include: {
           user: { select: { id: true, name: true, email: true } },
-          prizeCreditUsages: {
-            include: {
-              sourcePool: {
-                select: {
-                  id: true,
-                  name: true,
-                  lotteryType: true,
-                  drawReference: true,
-                },
+        },
+      });
+
+      const createdUsages: Array<{
+        id: string;
+        sourcePoolId: string;
+        amount: Prisma.Decimal;
+        sourcePool: {
+          id: string;
+          name: string;
+          lotteryType: string;
+          drawReference: string;
+        };
+      }> = [];
+
+      for (const alloc of creditAllocations) {
+        const usage = await tx.prizeCreditUsage.create({
+          data: {
+            userId,
+            sourcePoolId: alloc.sourcePoolId,
+            targetParticipationId: createdParticipation.id,
+            amount: alloc.amount,
+          },
+          include: {
+            sourcePool: {
+              select: {
+                id: true,
+                name: true,
+                lotteryType: true,
+                drawReference: true,
               },
             },
           },
-        },
-      });
+        });
+        createdUsages.push(usage);
+      }
+
+      return {
+        ...createdParticipation,
+        prizeCreditUsages: createdUsages,
+      };
     });
 
     const mappedCreditUsed = Number(participation.prizeCreditUsed);
@@ -411,6 +536,13 @@ export class ParticipationsService {
             quotaPrice: true,
             joinDeadlineAt: true,
             createdById: true,
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                displayName: true,
+              },
+            },
           },
         },
         prizeCreditUsages: {
@@ -486,6 +618,12 @@ export class ParticipationsService {
     });
     if (!existing) {
       throw new NotFoundException('Participação não encontrada.');
+    }
+
+    if (existing.paymentStatus === PaymentStatus.REFUNDED) {
+      throw new BadRequestException(
+        'Participações estornadas por direito ao arrependimento não podem ter seu status alterado.',
+      );
     }
 
     const confirmationDeadline = getPaymentConfirmationDeadline(
@@ -565,5 +703,94 @@ export class ParticipationsService {
         Number((totalAmount - prizeCreditUsed).toFixed(2)),
       ),
     };
+  }
+
+  async withdrawByRegret(id: string, userId: string, reason?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockUserForBalanceMutation(tx, userId);
+
+      const existing = await tx.poolParticipation.findUnique({
+        where: { id },
+        include: {
+          pool: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              joinDeadlineAt: true,
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Participação não encontrada.');
+      }
+
+      if (existing.userId !== userId) {
+        throw new ForbiddenException(
+          'Você só pode exercer o direito ao arrependimento para suas próprias participações.',
+        );
+      }
+
+      if (existing.paymentStatus !== PaymentStatus.CONFIRMED) {
+        throw new BadRequestException(
+          'O direito ao arrependimento só pode ser exercido em participações com pagamento confirmado.',
+        );
+      }
+
+      if (existing.pool.status !== PoolStatus.OPEN) {
+        throw new BadRequestException(
+          'Este bolão não está mais aberto para desistências.',
+        );
+      }
+
+      const now = new Date();
+      const regretDeadline = new Date(
+        existing.createdAt.getTime() + REGRET_WINDOW_MS,
+      );
+      if (now > regretDeadline) {
+        throw new BadRequestException(
+          'O prazo de 72 horas a partir do registro do pagamento para exercer o direito ao arrependimento já expirou.',
+        );
+      }
+
+      const closingCutoff = new Date(
+        existing.pool.joinDeadlineAt.getTime() - REGRET_CLOSING_BUFFER_MS,
+      );
+      if (now >= closingCutoff) {
+        throw new BadRequestException(
+          'O direito ao arrependimento deve ser solicitado com mais de 24 horas de antecedência do fechamento do bolão.',
+        );
+      }
+
+      const totalAmount = Number(existing.totalAmount);
+      const prizeCreditUsed = Number(existing.prizeCreditUsed || 0);
+      const pixPaidAmount = Math.max(
+        0,
+        Number((totalAmount - prizeCreditUsed).toFixed(2)),
+      );
+
+      const updated = await tx.poolParticipation.update({
+        where: { id },
+        data: {
+          paymentStatus: PaymentStatus.REFUNDED,
+          refundedAt: now,
+          refundReason: reason?.trim() || null,
+          refundCreditAmount: pixPaidAmount,
+        },
+      });
+
+      return {
+        id: updated.id,
+        poolId: updated.poolId,
+        poolName: existing.pool.name,
+        paymentStatus: updated.paymentStatus,
+        refundedAt: now.toISOString(),
+        refundedTotalAmount: totalAmount,
+        returnedPreviousCredits: prizeCreditUsed,
+        newWalletCreditAmount: pixPaidAmount,
+      };
+    });
   }
 }

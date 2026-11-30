@@ -826,13 +826,20 @@ export function AdminPage() {
                 >
                   <div className="space-y-1">
                     {p.pool && (
-                      <Link
-                        to={`/boloes/${p.pool.id}`}
-                        className="inline-block text-xs font-bold text-brand-600 hover:underline dark:text-brand-400"
-                      >
-                        {p.pool.name} ({p.pool.lotteryType} •{' '}
-                        {p.pool.drawReference})
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/boloes/${p.pool.id}`}
+                          className="inline-block text-xs font-bold text-brand-600 hover:underline dark:text-brand-400"
+                        >
+                          {p.pool.name} ({p.pool.lotteryType} •{' '}
+                          {p.pool.drawReference})
+                        </Link>
+                        {p.pool.createdBy && (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-gold-500/35 dark:bg-gold-500/15 dark:text-gold-300">
+                            Organizador: {getUserDisplayName(p.pool.createdBy)}
+                          </span>
+                        )}
+                      </div>
                     )}
                     <p className="text-sm font-bold text-slate-900 dark:text-white">
                       {getUserDisplayName(p.user)}{' '}
@@ -1019,6 +1026,12 @@ export function AdminPage() {
                               ? 'Transferido'
                               : 'Cancelado'}
                         </span>
+                        {w.sourcePool?.createdBy && (
+                          <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
+                            Organizador:{' '}
+                            {getUserDisplayName(w.sourcePool.createdBy)}
+                          </span>
+                        )}
                       </div>
 
                       <p className="text-xs text-slate-600 dark:text-slate-300">

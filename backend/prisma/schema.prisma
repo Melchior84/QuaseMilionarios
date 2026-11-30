@@ -52,6 +52,7 @@ enum PaymentStatus {
   CONFIRMED
   REJECTED
   EXPIRED
+  REFUNDED
 }
 
 enum ThemePreference {
@@ -165,9 +166,13 @@ model PoolParticipation {
   paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
   confirmedById String?       @map("confirmed_by_id")
   confirmedAt   DateTime?     @map("confirmed_at")
-  prizePaidAt   DateTime?     @map("prize_paid_at")
-  prizePaidById String?       @map("prize_paid_by_id")
-  createdAt     DateTime      @default(now()) @map("created_at")
+  prizePaidAt        DateTime?     @map("prize_paid_at")
+  prizePaidById      String?       @map("prize_paid_by_id")
+  refundedAt         DateTime?     @map("refunded_at")
+  refundReason       String?       @map("refund_reason") @db.VarChar(400)
+  refundCreditAmount Decimal       @default(0) @map("refund_credit_amount") @db.Decimal(10, 2)
+  refundCreditPaidAt DateTime?     @map("refund_credit_paid_at")
+  createdAt          DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
   pool              Pool               @relation(fields: [poolId], references: [id], onDelete: Cascade)

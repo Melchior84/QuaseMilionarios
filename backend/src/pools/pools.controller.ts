@@ -40,8 +40,9 @@ export class PoolsController {
   findAll(
     @CurrentUser() user: AppUser,
     @Query('status') status?: PoolStatus,
+    @Query('mine') mine?: string,
   ) {
-    return this.poolsService.findAll(user, status);
+    return this.poolsService.findAll(user, status, mine === 'true');
   }
 
   @Get(':id')

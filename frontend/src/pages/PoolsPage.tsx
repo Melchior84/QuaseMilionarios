@@ -20,6 +20,7 @@ import {
   EFFECTIVE_POOL_STATUS_META,
   formatCurrency,
   formatDateTime,
+  getUserDisplayName,
 } from '../utils/format';
 
 export function PoolsPage() {
@@ -274,6 +275,14 @@ export function PoolsPage() {
                   <h2 className="font-display text-xl font-bold text-slate-900 transition-colors group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300">
                     {pool.name}
                   </h2>
+                  {pool.createdBy && (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Organizador:{' '}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {getUserDisplayName(pool.createdBy)}
+                      </span>
+                    </p>
+                  )}
 
                   <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
                     <div>

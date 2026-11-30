@@ -11,6 +11,7 @@ import { CreateWithdrawalDto } from './dto/create-withdrawal.dto';
 
 export type WalletStatementType =
   | 'PRIZE_EARNED'
+  | 'REFUND_CREDIT'
   | 'CREDIT_USED'
   | 'CREDIT_REFUNDED'
   | 'WITHDRAWAL_REQUESTED'
@@ -41,38 +42,69 @@ export class WalletService {
       user.id,
     );
 
-    const [wonPools, allCreditUsages, withdrawalRequests, freshUser] =
-      await Promise.all([
-        this.prisma.pool.findMany({
-          where: {
-            wonPrizeAmount: { gt: 0 },
-            participations: {
-              some: {
-                userId: user.id,
-                paymentStatus: PaymentStatus.CONFIRMED,
-              },
+    const [
+      wonPools,
+      refundedParticipations,
+      allCreditUsages,
+      withdrawalRequests,
+      freshUser,
+    ] = await Promise.all([
+      this.prisma.pool.findMany({
+        where: {
+          wonPrizeAmount: { gt: 0 },
+          participations: {
+            some: {
+              userId: user.id,
+              paymentStatus: PaymentStatus.CONFIRMED,
             },
           },
-          orderBy: [{ resultRecordedAt: 'desc' }, { drawAt: 'desc' }],
-          select: {
-            id: true,
-            name: true,
-            lotteryType: true,
-            drawReference: true,
-            drawAt: true,
-            resultRecordedAt: true,
-            wonPrizeAmount: true,
-            participations: {
-              where: { paymentStatus: PaymentStatus.CONFIRMED },
-              select: {
-                userId: true,
-                quotas: true,
-                prizePaidAt: true,
-              },
+        },
+        orderBy: [{ resultRecordedAt: 'desc' }, { drawAt: 'desc' }],
+        select: {
+          id: true,
+          name: true,
+          lotteryType: true,
+          drawReference: true,
+          drawAt: true,
+          resultRecordedAt: true,
+          wonPrizeAmount: true,
+          participations: {
+            where: { paymentStatus: PaymentStatus.CONFIRMED },
+            select: {
+              userId: true,
+              quotas: true,
+              prizePaidAt: true,
             },
           },
-        }),
-        this.prisma.prizeCreditUsage.findMany({
+        },
+      }),
+      this.prisma.poolParticipation.findMany({
+        where: {
+          userId: user.id,
+          paymentStatus: PaymentStatus.REFUNDED,
+          refundCreditAmount: { gt: 0 },
+        },
+        orderBy: [{ refundedAt: 'desc' }, { updatedAt: 'desc' }],
+        select: {
+          id: true,
+          poolId: true,
+          quotas: true,
+          refundCreditAmount: true,
+          refundedAt: true,
+          refundCreditPaidAt: true,
+          refundReason: true,
+          updatedAt: true,
+          pool: {
+            select: {
+              id: true,
+              name: true,
+              lotteryType: true,
+              drawReference: true,
+            },
+          },
+        },
+      }),
+      this.prisma.prizeCreditUsage.findMany({
           where: { userId: user.id },
           orderBy: { createdAt: 'desc' },
           include: {
@@ -238,11 +270,52 @@ export class WalletService {
           amount,
           direction: 'NEUTRAL',
           title: `Crédito devolvido — ${targetPool.name}`,
-          subtitle: `Participação ${st === PaymentStatus.REJECTED ? 'recusada' : 'expirada'} • Origem: ${usage.sourcePool.name}`,
+          subtitle: `Participação ${
+            st === PaymentStatus.REJECTED
+              ? 'recusada'
+              : st === PaymentStatus.REFUNDED
+                ? 'estornada por arrependimento'
+                : 'expirada'
+          } • Origem: ${usage.sourcePool.name}`,
           statusLabel: 'Estornado',
           poolId: targetPool.id,
           poolName: targetPool.name,
           createdAt: usage.targetParticipation.updatedAt.toISOString(),
+        });
+      }
+    }
+
+    let totalRefundedCredits = 0;
+    for (const refund of refundedParticipations) {
+      const amount = Number(refund.refundCreditAmount || 0);
+      if (amount <= 0) continue;
+      totalRefundedCredits = Number((totalRefundedCredits + amount).toFixed(2));
+      statement.push({
+        id: `regret-refund-${refund.id}`,
+        type: 'REFUND_CREDIT',
+        amount,
+        direction: 'CREDIT',
+        title: `Estorno por arrependimento — ${refund.pool.name}`,
+        subtitle: `${refund.pool.lotteryType} • ${refund.pool.drawReference} (${refund.quotas} ${refund.quotas === 1 ? 'cota' : 'cotas'})`,
+        statusLabel: 'Crédito em carteira',
+        poolId: refund.poolId,
+        poolName: refund.pool.name,
+        createdAt: (refund.refundedAt || refund.updatedAt).toISOString(),
+      });
+
+      if (refund.refundCreditPaidAt) {
+        totalWithdrawn = Number((totalWithdrawn + amount).toFixed(2));
+        statement.push({
+          id: `regret-paid-${refund.id}`,
+          type: 'PRIZE_PAID',
+          amount,
+          direction: 'DEBIT',
+          title: `Saque PIX (arrependimento) — ${refund.pool.name}`,
+          subtitle: `${refund.pool.lotteryType} • ${refund.pool.drawReference}`,
+          statusLabel: 'Transferido',
+          poolId: refund.poolId,
+          poolName: refund.pool.name,
+          createdAt: refund.refundCreditPaidAt.toISOString(),
         });
       }
     }
@@ -279,6 +352,7 @@ export class WalletService {
       summary: {
         totalAvailable: available.totalAvailable,
         totalEarned,
+        totalRefundedCredits,
         totalUsedInCredits,
         totalPendingWithdrawal,
         totalWithdrawn,
@@ -453,6 +527,13 @@ export class WalletService {
             name: true,
             lotteryType: true,
             drawReference: true,
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+                displayName: true,
+              },
+            },
           },
         },
         processedBy: {
@@ -536,6 +617,27 @@ export class WalletService {
         data: {
           prizePaidAt: now,
           prizePaidById: adminId,
+        },
+      });
+    }
+
+    // Also mark any regret-refund credits from this source pool as paid via PIX
+    const refundedEntries = await this.prisma.poolParticipation.findMany({
+      where: {
+        poolId: existing.sourcePoolId,
+        userId: existing.userId,
+        paymentStatus: PaymentStatus.REFUNDED,
+        refundCreditAmount: { gt: 0 },
+        refundCreditPaidAt: null,
+      },
+      select: { id: true },
+    });
+
+    for (const entry of refundedEntries) {
+      await this.prisma.poolParticipation.update({
+        where: { id: entry.id },
+        data: {
+          refundCreditPaidAt: now,
         },
       });
     }

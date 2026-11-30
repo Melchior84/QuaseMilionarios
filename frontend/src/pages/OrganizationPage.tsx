@@ -29,6 +29,7 @@ import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
 import { PoolFormModal } from '../components/PoolFormModal';
 import { PoolInviteGenerator } from '../components/PoolInviteGenerator';
+import { RegretRightTooltip } from '../components/RegretRightTooltip';
 import {
   api,
   extractErrorMessage,
@@ -147,7 +148,9 @@ export function OrganizationPage() {
   const loadPools = useCallback(async () => {
     setLoadingList(true);
     try {
-      const { data } = await api.get<PoolSummary[]>('/pools');
+      const { data } = await api.get<PoolSummary[]>('/pools', {
+        params: { mine: 'true' },
+      });
       setPools(data);
       return data;
     } catch (err) {
@@ -191,6 +194,12 @@ export function OrganizationPage() {
   }, [loadPools]);
 
   useEffect(() => {
+    if (loadingList) return;
+    if (selectedPoolId && !pools.some((item) => item.id === selectedPoolId)) {
+      setSearchParams({}, { replace: true });
+      setPool(null);
+      return;
+    }
     if (selectedPoolId) {
       setEditingGameId(null);
       setGameLabel('');
@@ -202,7 +211,7 @@ export function OrganizationPage() {
     } else {
       setPool(null);
     }
-  }, [selectedPoolId, loadPoolDetail]);
+  }, [selectedPoolId, pools, loadingList, setSearchParams, loadPoolDetail]);
 
   const refreshSelected = async () => {
     await Promise.all([
@@ -1279,13 +1288,17 @@ export function OrganizationPage() {
                               0,
                               p.totalAmount - (p.prizeCreditUsed ?? 0),
                             )) === 0;
+                        const isRefunded = p.paymentStatus === 'REFUNDED';
                         const canConfirm =
+                          !isRefunded &&
                           p.paymentStatus !== 'CONFIRMED' &&
                           isPaymentConfirmationOpen;
                         const canReject =
+                          !isRefunded &&
                           p.paymentStatus !== 'REJECTED' &&
                           p.paymentStatus !== 'EXPIRED';
                         const canRevert =
+                          !isRefunded &&
                           p.paymentStatus !== 'PENDING' &&
                           isPaymentConfirmationOpen;
                         const hasActions =
@@ -1418,6 +1431,26 @@ export function OrganizationPage() {
                               <p className="mt-2 text-xs italic text-slate-500 dark:text-slate-400">
                                 Obs: &ldquo;{p.notes}&rdquo;
                               </p>
+                            )}
+
+                            {isRefunded && (
+                              <div className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/90 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+                                <p className="font-semibold">
+                                  ↩️ Participante exerceu o direito ao
+                                  arrependimento
+                                  <RegretRightTooltip align="left" />
+                                  {p.refundedAt
+                                    ? ` em ${formatDateTime(p.refundedAt)}`
+                                    : ''}
+                                  . O valor pago foi devolvido como crédito na
+                                  carteira dele.
+                                </p>
+                                {p.refundReason && (
+                                  <p className="mt-0.5 text-[11px] italic">
+                                    Motivo: &ldquo;{p.refundReason}&rdquo;
+                                  </p>
+                                )}
+                              </div>
                             )}
 
                             {hasActions && (

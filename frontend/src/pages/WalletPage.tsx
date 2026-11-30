@@ -14,6 +14,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import { RegretRightTooltip } from '../components/RegretRightTooltip';
 import { api, extractErrorMessage } from '../services/api';
 import {
   MyWalletResponse,
@@ -149,6 +150,12 @@ export function WalletPage() {
         return (
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-gold-500/20 dark:text-gold-300">
             <Trophy className="h-4 w-4" />
+          </div>
+        );
+      case 'REFUND_CREDIT':
+        return (
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
+            <RotateCcw className="h-4 w-4" />
           </div>
         );
       case 'CREDIT_USED':
@@ -405,11 +412,28 @@ export function WalletPage() {
                     to={`/boloes/${src.sourcePoolId}`}
                     className="text-sm font-bold text-slate-900 hover:text-brand-600 hover:underline dark:text-white dark:hover:text-brand-400"
                   >
-                    🏆 {src.poolName}
+                    {src.creditKind === 'REFUND' ? '↩️' : '🏆'} {src.poolName}
                   </Link>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {src.lotteryType} • {src.drawReference} • Prêmio total:{' '}
-                    <strong>{formatCurrency(src.prizeShare)}</strong>
+                    {src.lotteryType} • {src.drawReference}
+                    {src.prizeShare > 0 && (
+                      <>
+                        {' '}
+                        • Prêmio:{' '}
+                        <strong>{formatCurrency(src.prizeShare)}</strong>
+                      </>
+                    )}
+                    {(src.refundCreditAmount ?? 0) > 0 && (
+                      <>
+                        {' '}
+                        • Estorno (direito ao arrependimento
+                        <RegretRightTooltip align="left" />
+                        ):{' '}
+                        <strong>
+                          {formatCurrency(src.refundCreditAmount ?? 0)}
+                        </strong>
+                      </>
+                    )}
                     {src.usedAmount > 0 && (
                       <>
                         {' '}
@@ -566,6 +590,9 @@ export function WalletPage() {
                         <span className="text-sm font-bold text-slate-900 dark:text-white">
                           {entry.title}
                         </span>
+                      )}
+                      {entry.type === 'REFUND_CREDIT' && (
+                        <RegretRightTooltip align="left" />
                       )}
                       {entry.statusLabel && (
                         <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">

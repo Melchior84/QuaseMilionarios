@@ -353,13 +353,22 @@ export function PoolsPage() {
                     </p>
                   )}
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
-                    <div>
+                  <div className="mt-4 grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
+                    <div className="min-w-0">
                       <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        <Trophy className="h-3.5 w-3.5 text-amber-500 dark:text-gold-400" />
-                        Prêmio estimado
+                        <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-gold-400" />
+                        <span className="truncate">Prêmio estimado</span>
                       </p>
-                      <p className="mt-1 font-display text-lg font-extrabold text-amber-600 dark:text-gold-300">
+                      <p
+                        title={formatCurrency(pool.prizeAmount)}
+                        className={`mt-1 whitespace-nowrap font-display font-extrabold text-amber-600 dark:text-gold-300 ${
+                          formatCurrency(pool.prizeAmount).length > 16
+                            ? 'text-sm'
+                            : formatCurrency(pool.prizeAmount).length > 13
+                              ? 'text-base'
+                              : 'text-lg'
+                        }`}
+                      >
                         {formatCurrency(pool.prizeAmount)}
                       </p>
                       {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
@@ -368,11 +377,11 @@ export function PoolsPage() {
                         </p>
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Valor da cota
                       </p>
-                      <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                      <p className="mt-1 whitespace-nowrap font-display text-lg font-extrabold text-slate-900 dark:text-white">
                         {formatCurrency(
                           pool.effectiveQuotaPrice ?? pool.quotaPrice,
                         )}

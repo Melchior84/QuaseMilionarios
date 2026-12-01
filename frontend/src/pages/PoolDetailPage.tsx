@@ -307,17 +307,26 @@ export function PoolDetailPage() {
           </p>
         )}
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
             <p className="flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-              <Trophy className="h-4 w-4 text-amber-500 dark:text-gold-400" />
+              <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
               Prêmio Estimado
             </p>
-            <p className="mt-1.5 font-display text-xl font-extrabold text-amber-600 dark:text-gold-300">
+            <p
+              title={formatCurrency(pool.prizeAmount)}
+              className={`mt-1.5 whitespace-nowrap font-display font-extrabold text-amber-600 dark:text-gold-300 ${
+                formatCurrency(pool.prizeAmount).length > 17
+                  ? 'text-base'
+                  : formatCurrency(pool.prizeAmount).length > 14
+                    ? 'text-lg'
+                    : 'text-xl'
+              }`}
+            >
               {formatCurrency(pool.prizeAmount)}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
             <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
               Valor da Cota
             </p>

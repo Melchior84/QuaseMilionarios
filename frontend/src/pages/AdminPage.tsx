@@ -22,6 +22,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Search,
   Shield,
   ShieldCheck,
   Trash2,
@@ -99,6 +100,13 @@ export function AdminPage() {
     string | null
   >(null);
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userSearchField, setUserSearchField] = useState<
+    'ALL' | 'NAME' | 'EMAIL' | 'PHONE' | 'CPF'
+  >('ALL');
+  const [userStatusFilter, setUserStatusFilter] = useState<
+    'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
+  >('ALL');
   const [domains, setDomains] = useState<TrustedDomain[]>([]);
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
   const [feedbacks, setFeedbacks] = useState<UserFeedbackItem[]>([]);
@@ -710,9 +718,9 @@ export function AdminPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             {lastUpdatedAt && (
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                 Atualizado às{' '}
                 {lastUpdatedAt.toLocaleTimeString('pt-BR', {
                   hour: '2-digit',
@@ -725,10 +733,10 @@ export function AdminPage() {
               type="button"
               onClick={() => loadAll(true)}
               disabled={refreshing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
+              className="inline-flex h-9 min-w-[116px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
               />
               <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
             </button>
@@ -1387,18 +1395,191 @@ export function AdminPage() {
             </div>
           )}
         </section>
-      ) : tab === 'users' ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
-          <h2 className="mb-1 font-display text-lg font-bold text-slate-900 dark:text-white">
-            Usuários & Aprovações ({users.length})
-          </h2>
-          <p className="mb-5 text-xs text-slate-500 dark:text-slate-400">
-            Usuários que se cadastram com e-mail fora dos domínios de confiança
-            ficam pendentes até um admin aprovar.
-          </p>
+      ) : tab === 'users' ? (() => {
+        const normalizeText = (value?: string | null) =>
+          (value || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+        const normalizeDigits = (value?: string | null) =>
+          (value || '').replace(/\D/g, '');
 
+        const rawQuery = userSearch.trim();
+        const textQuery = normalizeText(rawQuery);
+        const digitQuery = normalizeDigits(rawQuery);
+
+        const filteredUsers = users
+          .filter((u) => {
+            if (
+              userStatusFilter !== 'ALL' &&
+              u.approvalStatus !== userStatusFilter
+            ) {
+              return false;
+            }
+            if (!textQuery) return true;
+
+            const matchesName =
+              normalizeText(u.name).includes(textQuery) ||
+              normalizeText(u.displayName).includes(textQuery);
+            const matchesEmail = normalizeText(u.email).includes(textQuery);
+            const matchesPhone =
+              normalizeText(u.whatsappPhone).includes(textQuery) ||
+              (digitQuery.length > 0 &&
+                normalizeDigits(u.whatsappPhone).includes(digitQuery));
+            const matchesCpf =
+              normalizeText(u.cpf).includes(textQuery) ||
+              (digitQuery.length > 0 &&
+                normalizeDigits(u.cpf).includes(digitQuery));
+
+            if (userSearchField === 'NAME') return matchesName;
+            if (userSearchField === 'EMAIL') return matchesEmail;
+            if (userSearchField === 'PHONE') return matchesPhone;
+            if (userSearchField === 'CPF') return matchesCpf;
+            return matchesName || matchesEmail || matchesPhone || matchesCpf;
+          })
+          .sort((a, b) => {
+            const byDisplay = getUserDisplayName(a).localeCompare(
+              getUserDisplayName(b),
+              'pt-BR',
+              { sensitivity: 'base' },
+            );
+            if (byDisplay !== 0) return byDisplay;
+            return a.name.localeCompare(b.name, 'pt-BR', {
+              sensitivity: 'base',
+            });
+          });
+
+        const hasActiveUserFilters =
+          Boolean(rawQuery) ||
+          userSearchField !== 'ALL' ||
+          userStatusFilter !== 'ALL';
+
+        return (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Usuários & Aprovações ({users.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Usuários que se cadastram com e-mail fora dos domínios de
+                confiança ficam pendentes até um admin aprovar. Lista em ordem
+                alfabética (A–Z).
+              </p>
+            </div>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              {filteredUsers.length} de {users.length} exibido(s)
+            </span>
+          </div>
+
+          <div className="mb-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
+            <div className="grid gap-2.5 sm:grid-cols-12">
+              <div className="relative sm:col-span-7">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder={
+                    userSearchField === 'NAME'
+                      ? 'Buscar por nome ou apelido...'
+                      : userSearchField === 'EMAIL'
+                        ? 'Buscar por e-mail...'
+                        : userSearchField === 'PHONE'
+                          ? 'Buscar por telefone / WhatsApp...'
+                          : userSearchField === 'CPF'
+                            ? 'Buscar por CPF...'
+                            : 'Buscar por nome, apelido, e-mail, telefone ou CPF...'
+                  }
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-8 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                />
+                {userSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setUserSearch('')}
+                    aria-label="Limpar busca"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="sm:col-span-5">
+                <select
+                  value={userSearchField}
+                  onChange={(e) =>
+                    setUserSearchField(
+                      e.target.value as
+                        | 'ALL'
+                        | 'NAME'
+                        | 'EMAIL'
+                        | 'PHONE'
+                        | 'CPF',
+                    )
+                  }
+                  aria-label="Campo de busca"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <option value="ALL">Buscar em: Todos os campos</option>
+                  <option value="NAME">Buscar por: Nome / Apelido</option>
+                  <option value="EMAIL">Buscar por: E-mail</option>
+                  <option value="PHONE">Buscar por: Telefone / WhatsApp</option>
+                  <option value="CPF">Buscar por: CPF</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: 'Todos' },
+                    { id: 'PENDING', label: 'Pendentes' },
+                    { id: 'APPROVED', label: 'Aprovados' },
+                    { id: 'REJECTED', label: 'Recusados' },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setUserStatusFilter(st.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      userStatusFilter === st.id
+                        ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+
+              {hasActiveUserFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserSearch('');
+                    setUserSearchField('ALL');
+                    setUserStatusFilter('ALL');
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+              Nenhum usuário encontrado com os filtros informados.
+            </div>
+          ) : (
           <div className="space-y-3">
-            {users.map((u) => (
+            {filteredUsers.map((u) => (
               <div
                 key={u.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/75 dark:hover:border-slate-700"
@@ -1540,8 +1721,10 @@ export function AdminPage() {
               </div>
             ))}
           </div>
+          )}
         </section>
-      ) : tab === 'domains' ? (
+        );
+      })() : tab === 'domains' ? (
         <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">

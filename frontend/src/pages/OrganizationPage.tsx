@@ -22,6 +22,7 @@ import {
   Trash2,
   Trophy,
   Upload,
+  UserPlus,
   Users,
   X,
   XCircle,
@@ -36,7 +37,7 @@ import {
   extractErrorMessage,
   openAuthenticatedFile,
 } from '../services/api';
-import { PoolDetail, PoolSummary } from '../types';
+import { AppUser, PoolDetail, PoolSummary } from '../types';
 import {
   calculateCombinations,
   EFFECTIVE_POOL_STATUS_META,
@@ -148,6 +149,19 @@ export function OrganizationPage() {
   >(null);
   const [copiedPixUserId, setCopiedPixUserId] = useState<string | null>(null);
 
+  // Inclusão manual de participante (quando o PIX foi feito fora do fluxo)
+  const [showManualAdd, setShowManualAdd] = useState(false);
+  const [approvedUsers, setApprovedUsers] = useState<AppUser[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [manualUserSearch, setManualUserSearch] = useState('');
+  const [manualUserId, setManualUserId] = useState('');
+  const [manualQuotas, setManualQuotas] = useState(1);
+  const [manualStatus, setManualStatus] = useState<'CONFIRMED' | 'PENDING'>(
+    'CONFIRMED',
+  );
+  const [manualNotes, setManualNotes] = useState('');
+  const [savingManual, setSavingManual] = useState(false);
+
   const loadPools = useCallback(async (silent = false) => {
     if (!silent) setLoadingList(true);
     try {
@@ -225,6 +239,12 @@ export function OrganizationPage() {
       setGameNumbers('');
       setTicketTitle('');
       setTicketFile(null);
+      setShowManualAdd(false);
+      setManualUserId('');
+      setManualUserSearch('');
+      setManualQuotas(1);
+      setManualStatus('CONFIRMED');
+      setManualNotes('');
       setFeedback('');
       loadPoolDetail(selectedPoolId, false);
     } else {
@@ -287,6 +307,71 @@ export function OrganizationPage() {
       await refreshSelected();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao atualizar pagamento.'));
+    }
+  };
+
+  const handleToggleManualAdd = async () => {
+    const nextOpen = !showManualAdd;
+    setShowManualAdd(nextOpen);
+    if (nextOpen && approvedUsers.length === 0) {
+      setLoadingUsers(true);
+      try {
+        const { data } = await api.get<AppUser[]>('/users', {
+          params: { status: 'APPROVED' },
+        });
+        const sorted = [...data].sort((a, b) =>
+          getUserDisplayName(a).localeCompare(getUserDisplayName(b), 'pt-BR', {
+            sensitivity: 'base',
+          }),
+        );
+        setApprovedUsers(sorted);
+      } catch (err) {
+        setError(
+          extractErrorMessage(
+            err,
+            'Não foi possível carregar a lista de usuários aprovados.',
+          ),
+        );
+      } finally {
+        setLoadingUsers(false);
+      }
+    }
+  };
+
+  const handleManualAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pool || !manualUserId) return;
+    setSavingManual(true);
+    setError('');
+    setFeedback('');
+    try {
+      await api.post(`/pools/${pool.id}/participations/manual`, {
+        userId: manualUserId,
+        quotas: pool.allowMultipleQuotas ? manualQuotas : 1,
+        paymentStatus: manualStatus,
+        notes: manualNotes.trim() || undefined,
+      });
+      const addedUser = approvedUsers.find((u) => u.id === manualUserId);
+      const addedName = addedUser ? getUserDisplayName(addedUser) : 'Participante';
+      setManualUserId('');
+      setManualUserSearch('');
+      setManualQuotas(1);
+      setManualStatus('CONFIRMED');
+      setManualNotes('');
+      setShowManualAdd(false);
+      setFeedback(
+        `${addedName} incluído(a) manualmente com status ${manualStatus === 'CONFIRMED' ? 'Confirmado' : 'Pendente'}!`,
+      );
+      await refreshSelected();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Não foi possível incluir o participante manualmente.',
+        ),
+      );
+    } finally {
+      setSavingManual(false);
     }
   };
 
@@ -583,7 +668,7 @@ export function OrganizationPage() {
     if (!pool) return;
     if (
       !window.confirm(
-        'Deseja enviar o e-mail com o resultado e a conferência de acertos para todos os participantes confirmados e organizadores?',
+        'Deseja enviar o e-mail com o resultado e a conferência de acertos para todos os participantes confirmados e o organizador do bolão?',
       )
     ) {
       return;
@@ -698,35 +783,36 @@ export function OrganizationPage() {
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          {lastUpdatedAt && (
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Atualizado às{' '}
-              {lastUpdatedAt.toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => refreshSelected(true)}
-            disabled={refreshing}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
-            />
-            <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
-          </button>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
-          >
-            <Plus className="h-5 w-5" />
-            <span>Abrir Novo Bolão</span>
-          </button>
+        <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => refreshSelected(true)}
+              disabled={refreshing}
+              className="inline-flex h-11 min-w-[120px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none dark:hover:bg-slate-800"
+            >
+              <RefreshCw
+                className={`h-4 w-4 shrink-0 ${refreshing ? 'animate-spin text-brand-600 dark:text-brand-400' : ''}`}
+              />
+              <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
+            </button>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-600 px-5 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:shadow-brand-500/20 dark:hover:bg-brand-400"
+            >
+              <Plus className="h-5 w-5" />
+              <span>Abrir Novo Bolão</span>
+            </button>
+          </div>
+          <span className="min-h-[16px] whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+            {lastUpdatedAt
+              ? `Atualizado às ${lastUpdatedAt.toLocaleTimeString('pt-BR', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}`
+              : ''}
+          </span>
         </div>
       </section>
 
@@ -1341,10 +1427,232 @@ export function OrganizationPage() {
                         (1h após o fechamento).
                       </p>
                     </div>
-                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
-                      {pool.stats.pendingPaymentsCount || 0} pendente(s)
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
+                        {pool.stats.pendingPaymentsCount || 0} pendente(s)
+                      </span>
+                      {pool.status !== 'FINISHED' &&
+                        pool.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            onClick={handleToggleManualAdd}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            {showManualAdd
+                              ? 'Fechar inclusão'
+                              : 'Incluir Participante'}
+                          </button>
+                        )}
+                    </div>
                   </div>
+
+                  {showManualAdd &&
+                    pool.status !== 'FINISHED' &&
+                    pool.status !== 'CANCELLED' && (() => {
+                      const searchTerm = manualUserSearch.trim().toLowerCase();
+                      const activeUserIds = new Set(
+                        (pool.allParticipations || [])
+                          .filter(
+                            (p) =>
+                              p.paymentStatus === 'PENDING' ||
+                              p.paymentStatus === 'CONFIRMED',
+                          )
+                          .map((p) => p.userId),
+                      );
+                      const filteredUsers = approvedUsers.filter((u) => {
+                        if (!searchTerm) return true;
+                        return (
+                          u.name.toLowerCase().includes(searchTerm) ||
+                          (u.displayName || '')
+                            .toLowerCase()
+                            .includes(searchTerm) ||
+                          u.email.toLowerCase().includes(searchTerm)
+                        );
+                      });
+                      const unitPrice =
+                        pool.effectiveQuotaPrice ?? pool.quotaPrice;
+                      const previewQuotas = pool.allowMultipleQuotas
+                        ? manualQuotas
+                        : 1;
+                      const previewTotal = Number(
+                        (unitPrice * previewQuotas).toFixed(2),
+                      );
+
+                      return (
+                        <form
+                          onSubmit={handleManualAddSubmit}
+                          className="mb-5 space-y-3.5 rounded-xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/30 dark:bg-brand-500/10"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h4 className="flex items-center gap-1.5 font-display text-sm font-bold text-brand-900 dark:text-brand-200">
+                                <UserPlus className="h-4 w-4" />
+                                Incluir Participante Manualmente
+                              </h4>
+                              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                                Use quando alguém já fez o PIX no seu banco mas
+                                esqueceu de registrar a cota no sistema.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowManualAdd(false)}
+                              className="rounded-lg p-1 text-slate-400 hover:bg-white/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                              aria-label="Fechar"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                Participante (usuários aprovados)
+                              </label>
+                              <input
+                                type="text"
+                                value={manualUserSearch}
+                                onChange={(e) =>
+                                  setManualUserSearch(e.target.value)
+                                }
+                                placeholder="Filtrar por nome, apelido ou e-mail..."
+                                className="mb-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              />
+                              <select
+                                required
+                                value={manualUserId}
+                                onChange={(e) =>
+                                  setManualUserId(e.target.value)
+                                }
+                                disabled={loadingUsers}
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              >
+                                <option value="">
+                                  {loadingUsers
+                                    ? 'Carregando usuários...'
+                                    : filteredUsers.length === 0
+                                      ? 'Nenhum usuário encontrado'
+                                      : `Selecione um usuário (${filteredUsers.length})`}
+                                </option>
+                                {filteredUsers.map((u) => {
+                                  const alreadyIn =
+                                    !pool.allowMultipleQuotas &&
+                                    activeUserIds.has(u.id);
+                                  const labelName = getUserDisplayName(u);
+                                  return (
+                                    <option
+                                      key={u.id}
+                                      value={u.id}
+                                      disabled={alreadyIn}
+                                    >
+                                      {labelName}
+                                      {u.displayName && u.displayName !== u.name
+                                        ? ` (${u.name})`
+                                        : ''}{' '}
+                                      — {u.email}
+                                      {alreadyIn ? ' [já participa]' : ''}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                Quantidade de cotas
+                              </label>
+                              {pool.allowMultipleQuotas ? (
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  required
+                                  value={manualQuotas}
+                                  onChange={(e) =>
+                                    setManualQuotas(
+                                      Math.max(
+                                        1,
+                                        Math.min(
+                                          100,
+                                          Number(e.target.value) || 1,
+                                        ),
+                                      ),
+                                    )
+                                  }
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                                />
+                              ) : (
+                                <div className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+                                  1 cota (Cota única)
+                                </div>
+                              )}
+                              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                                Valor total:{' '}
+                                <strong className="text-brand-700 dark:text-brand-300">
+                                  {formatCurrency(previewTotal)}
+                                </strong>
+                              </p>
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                Status do pagamento
+                              </label>
+                              <select
+                                value={manualStatus}
+                                onChange={(e) =>
+                                  setManualStatus(
+                                    e.target.value as 'CONFIRMED' | 'PENDING',
+                                  )
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              >
+                                <option value="CONFIRMED">
+                                  Confirmado (PIX já recebido)
+                                </option>
+                                <option value="PENDING">
+                                  Pendente (aguardando PIX)
+                                </option>
+                              </select>
+                            </div>
+
+                            <div className="sm:col-span-2">
+                              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                Observação (opcional)
+                              </label>
+                              <input
+                                type="text"
+                                value={manualNotes}
+                                onChange={(e) => setManualNotes(e.target.value)}
+                                placeholder="Ex: PIX recebido direto no banco"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setShowManualAdd(false)}
+                              className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingManual || !manualUserId}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {savingManual
+                                ? 'Incluindo...'
+                                : 'Confirmar inclusão'}
+                            </button>
+                          </div>
+                        </form>
+                      );
+                    })()}
 
                   {!pool.allParticipations ||
                   pool.allParticipations.length === 0 ? (

@@ -13,9 +13,11 @@ import {
   MessageSquareText,
   Minus,
   Plus,
+  QrCode,
   RotateCcw,
   Sparkles,
   Trophy,
+  Upload,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -48,13 +50,18 @@ export function PoolDetailPage() {
 
   const [quotas, setQuotas] = useState(1);
   const [notes, setNotes] = useState('');
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [feeAcknowledged, setFeeAcknowledged] = useState(false);
   const [usePrizeCredit, setUsePrizeCredit] = useState(false);
   const [prizeCredits, setPrizeCredits] =
     useState<AvailablePrizeCredits | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState('');
+  const [expandedPixIds, setExpandedPixIds] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [uploadingReceiptId, setUploadingReceiptId] = useState<string | null>(
+    null,
+  );
   const [gamesExpanded, setGamesExpanded] = useState(true);
   const [ticketsExpanded, setTicketsExpanded] = useState(true);
   const [newQuotasExpanded, setNewQuotasExpanded] = useState(false);
@@ -145,25 +152,45 @@ export function PoolDetailPage() {
         String(pool.allowMultipleQuotas ? quotas : 1),
       );
       if (notes.trim()) formData.append('notes', notes.trim());
-      if (receiptFile) formData.append('receipt', receiptFile);
       formData.append('serviceFeeAcknowledged', String(feeAcknowledged));
       formData.append('usePrizeCredit', String(willUseCredit));
 
-      await api.post(`/pools/${pool.id}/participations`, formData, {
+      const { data: created } = await api.post<{
+        id: string;
+        totalAmount: number;
+        prizeCreditUsed?: number;
+        pixAmountDue?: number;
+      }>(`/pools/${pool.id}/participations`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
+      const createdPixDue =
+        created.pixAmountDue ??
+        Math.max(
+          0,
+          Number(
+            ((created.totalAmount ?? 0) - (created.prizeCreditUsed ?? 0)).toFixed(
+              2,
+            ),
+          ),
+        );
+
       setQuotas(1);
       setNotes('');
-      setReceiptFile(null);
       setFeeAcknowledged(false);
       setUsePrizeCredit(false);
       setNewQuotasExpanded(false);
-      setJoinFeedback(
-        willUseCredit
-          ? 'Solicitação registrada com uso de créditos de prêmio! O organizador foi informado e, assim que confirmar, seu nome aparecerá na lista oficial de participantes.'
-          : 'Solicitação registrada! Assim que o organizador confirmar seu pagamento PIX, seu nome aparecerá na lista oficial de participantes.',
-      );
+
+      if (createdPixDue > 0) {
+        setExpandedPixIds((prev) => ({ ...prev, [created.id]: true }));
+        setJoinFeedback(
+          'Cota reservada com sucesso! Agora faça o PIX abaixo — mesmo que feche a página depois de pagar, sua participação já está registrada e aguardando a confirmação do organizador.',
+        );
+      } else {
+        setJoinFeedback(
+          'Participação registrada com uso de créditos de prêmio! O organizador foi informado e, assim que confirmar, seu nome aparecerá na lista oficial de participantes.',
+        );
+      }
       await loadPool();
     } catch (err) {
       setError(
@@ -171,6 +198,35 @@ export function PoolDetailPage() {
       );
     } finally {
       setJoining(false);
+    }
+  };
+
+  const handleAttachReceipt = async (
+    participationId: string,
+    file: File | null,
+  ) => {
+    if (!file) return;
+    if (file.size > 500 * 1024) {
+      setError('O comprovante excede o limite máximo de 500 KB.');
+      return;
+    }
+    setUploadingReceiptId(participationId);
+    setError('');
+    setJoinFeedback('');
+    try {
+      const formData = new FormData();
+      formData.append('receipt', file);
+      await api.patch(`/participations/${participationId}/receipt`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setJoinFeedback(
+        'Comprovante anexado com sucesso! O organizador já pode conferi-lo.',
+      );
+      await loadPool();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao anexar o comprovante.'));
+    } finally {
+      setUploadingReceiptId(null);
     }
   };
 
@@ -856,6 +912,17 @@ export function PoolDetailPage() {
                   const gamesPart = showTransparentFee
                     ? Math.max(0, Number((p.totalAmount - feePart).toFixed(2)))
                     : p.totalAmount;
+                  const pixDue =
+                    p.pixAmountDue ??
+                    Math.max(
+                      0,
+                      Number(
+                        (p.totalAmount - (p.prizeCreditUsed ?? 0)).toFixed(2),
+                      ),
+                    );
+                  const showPendingPixTools =
+                    p.paymentStatus === 'PENDING' && pixDue > 0;
+                  const isPixOpen = Boolean(expandedPixIds[p.id]);
                   return (
                     <div
                       key={p.id}
@@ -920,6 +987,104 @@ export function PoolDetailPage() {
                           {meta.label}
                         </span>
                       </div>
+
+                      {showPendingPixTools && (
+                        <div className="mt-2.5 space-y-2.5 border-t border-slate-200/80 pt-2.5 dark:border-slate-800">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPixIds((prev) => ({
+                                  ...prev,
+                                  [p.id]: !prev[p.id],
+                                }))
+                              }
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                            >
+                              <QrCode className="h-3.5 w-3.5" />
+                              {isPixOpen
+                                ? 'Ocultar QR Code PIX'
+                                : `Ver QR Code / Pagar PIX (${formatCurrency(pixDue)})`}
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {p.receiptUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openAuthenticatedFile(p.receiptUrl!).catch(
+                                      (err) =>
+                                        setError(
+                                          extractErrorMessage(
+                                            err,
+                                            'Não foi possível abrir o comprovante.',
+                                          ),
+                                        ),
+                                    )
+                                  }
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Comprovante anexado
+                                </button>
+                              )}
+                              <label
+                                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 ${
+                                  uploadingReceiptId === p.id
+                                    ? 'pointer-events-none opacity-60'
+                                    : ''
+                                }`}
+                              >
+                                <Upload className="h-3 w-3" />
+                                <span>
+                                  {uploadingReceiptId === p.id
+                                    ? 'Enviando...'
+                                    : p.receiptUrl
+                                      ? 'Trocar comprovante'
+                                      : 'Anexar comprovante (opcional)'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                                  disabled={uploadingReceiptId === p.id}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0] || null;
+                                    e.target.value = '';
+                                    handleAttachReceipt(p.id, file);
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
+                          </div>
+
+                          {isPixOpen && (
+                            <div className="pt-1">
+                              <PixQrCard
+                                pixPayload={pool.pixPayload}
+                                receiverName={pool.pixReceiverName}
+                                amount={pixDue}
+                                creditApplied={p.prizeCreditUsed ?? 0}
+                                originalTotal={p.totalAmount}
+                                breakdown={
+                                  showTransparentFee
+                                    ? {
+                                        quotaAmount: gamesPart,
+                                        costSharingAmount: feePart,
+                                      }
+                                    : undefined
+                                }
+                              />
+                              <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                                Sua cota já está reservada! Após pagar o PIX no
+                                seu banco, não precisa clicar em mais nada — é só
+                                aguardar a confirmação do organizador (se quiser,
+                                anexe o comprovante acima).
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {p.paymentStatus === 'REFUNDED' && (
                         <div className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-[11px] text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
@@ -1157,15 +1322,7 @@ export function PoolDetailPage() {
                     <input
                       type="checkbox"
                       checked={usePrizeCredit}
-                      onChange={(e) => {
-                        setUsePrizeCredit(e.target.checked);
-                        if (
-                          e.target.checked &&
-                          availablePrizeCredit >= totalForSelectedQuotas
-                        ) {
-                          setReceiptFile(null);
-                        }
-                      }}
+                      onChange={(e) => setUsePrizeCredit(e.target.checked)}
                       className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500"
                     />
                     <span>
@@ -1264,10 +1421,9 @@ export function PoolDetailPage() {
 
               <div className="mt-4">
                 {showTransparentFee && !feeAcknowledged ? (
-                  <div className="rounded-xl border border-dashed border-amber-300 bg-slate-50 px-4 py-6 text-center text-xs text-slate-600 dark:border-gold-500/30 dark:bg-slate-950/60 dark:text-slate-400">
+                  <div className="rounded-xl border border-dashed border-amber-300 bg-slate-50 px-4 py-5 text-center text-xs text-slate-600 dark:border-gold-500/30 dark:bg-slate-950/60 dark:text-slate-400">
                     Confirme acima que está ciente do rateio de custos
-                    operacionais para visualizar o QR Code e o código PIX Copia
-                    e Cola.
+                    operacionais para reservar sua cota e gerar o PIX.
                   </div>
                 ) : appliedPrizeCredit > 0 && pixAmountRemaining === 0 ? (
                   <div className="rounded-2xl border border-brand-300 bg-brand-50/80 p-5 text-center dark:border-brand-500/35 dark:bg-brand-500/10">
@@ -1276,34 +1432,30 @@ export function PoolDetailPage() {
                       100% coberto pelos seus créditos de prêmio!
                     </p>
                     <p className="mt-1 text-xs text-brand-800/90 dark:text-brand-300">
-                      Não é necessário realizar pagamento via PIX. Basta enviar
-                      sua solicitação abaixo para que o organizador confirme o
-                      uso dos seus créditos ({formatCurrency(appliedPrizeCredit)}
-                      ).
+                      Não é necessário realizar pagamento via PIX. Basta
+                      confirmar abaixo para que o organizador valide o uso dos
+                      seus créditos ({formatCurrency(appliedPrizeCredit)}).
                     </p>
                   </div>
                 ) : (
-                  <PixQrCard
-                    pixPayload={pool.pixPayload}
-                    receiverName={pool.pixReceiverName}
-                    amount={pixAmountRemaining}
-                    creditApplied={appliedPrizeCredit}
-                    originalTotal={totalForSelectedQuotas}
-                    breakdown={
-                      showTransparentFee
-                        ? {
-                            quotaAmount: Number(
-                              (pool.quotaPrice * effectiveQuotas).toFixed(2),
-                            ),
-                            costSharingAmount: Number(
-                              (
-                                (pool.serviceFee || 0) * effectiveQuotas
-                              ).toFixed(2),
-                            ),
-                          }
-                        : undefined
-                    }
-                  />
+                  <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand-800 dark:text-brand-300">
+                        <QrCode className="h-4 w-4" />
+                        Valor a pagar via PIX
+                      </span>
+                      <span className="font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
+                        {formatCurrency(pixAmountRemaining)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      Ao clicar no botão abaixo, sua cota é{' '}
+                      <strong>reservada imediatamente</strong> e o QR Code +
+                      código PIX Copia e Cola são exibidos na hora. Assim você
+                      não corre o risco de pagar e esquecer de registrar sua
+                      participação!
+                    </p>
+                  </div>
                 )}
               </div>
 
@@ -1313,34 +1465,7 @@ export function PoolDetailPage() {
                 </div>
               )}
 
-              <form onSubmit={handleParticipate} className="mt-5 space-y-3.5">
-                {pixAmountRemaining > 0 && (
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      Comprovante de pagamento (opcional — JPG, PNG, WEBP, GIF ou
-                      PDF, máx. 500 KB)
-                    </label>
-                    <input
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,image/jpeg,image/png,image/webp,image/gif,application/pdf"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0] || null;
-                        if (file && file.size > 500 * 1024) {
-                          setError(
-                            'O comprovante excede o limite máximo de 500 KB.',
-                          );
-                          e.target.value = '';
-                          setReceiptFile(null);
-                          return;
-                        }
-                        setError('');
-                        setReceiptFile(file);
-                      }}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-white"
-                    />
-                  </div>
-                )}
-
+              <form onSubmit={handleParticipate} className="mt-4 space-y-3.5">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                     Observação para o organizador (opcional)
@@ -1349,7 +1474,7 @@ export function PoolDetailPage() {
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Ex: Paguei pela conta da Maria"
+                    placeholder="Ex: Vou pagar pela conta da Maria"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
                   />
                 </div>
@@ -1360,12 +1485,12 @@ export function PoolDetailPage() {
                   className="w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 py-3 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:brightness-105 disabled:opacity-60 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950 dark:shadow-brand-500/20"
                 >
                   {joining
-                    ? 'Enviando solicitação...'
+                    ? 'Reservando cota...'
                     : appliedPrizeCredit > 0 && pixAmountRemaining === 0
-                      ? `Usar créditos de prêmio (${formatCurrency(appliedPrizeCredit)})`
+                      ? `Confirmar participação com créditos (${formatCurrency(appliedPrizeCredit)})`
                       : appliedPrizeCredit > 0
-                        ? `Confirmar: ${formatCurrency(appliedPrizeCredit)} crédito + ${formatCurrency(pixAmountRemaining)} PIX`
-                        : `Já fiz o PIX (${formatCurrency(totalForSelectedQuotas)})`}
+                        ? `Reservar e gerar PIX (${formatCurrency(appliedPrizeCredit)} crédito + ${formatCurrency(pixAmountRemaining)} PIX)`
+                        : `Participar e gerar PIX (${formatCurrency(totalForSelectedQuotas)})`}
                 </button>
               </form>
                 </>

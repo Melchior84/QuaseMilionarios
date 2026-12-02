@@ -1253,24 +1253,13 @@ export class PoolsService {
       attachments: ticketAttachments,
     };
 
-    const admins = await this.prisma.appUser.findMany({
-      where: { role: UserRole.ADMIN },
-      select: { email: true, name: true, displayName: true, receiveEmails: true },
-    });
-
+    // E-mail [Organizador] deve ser enviado apenas para o organizador (criador) do bolão
     const organizerRecipients = new Map<string, string>();
     if (pool.createdBy?.email && pool.createdBy.receiveEmails !== false) {
       organizerRecipients.set(
         pool.createdBy.email.toLowerCase(),
         pool.createdBy.displayName?.trim() || pool.createdBy.name,
       );
-    }
-    for (const adm of admins) {
-      if (adm.receiveEmails === false) continue;
-      const key = adm.email.toLowerCase();
-      if (!organizerRecipients.has(key)) {
-        organizerRecipients.set(key, adm.displayName?.trim() || adm.name);
-      }
     }
 
     const participantTasks = participantesDetalhados
@@ -1660,7 +1649,7 @@ export class PoolsService {
       ? Number((wonPrizeAmount! / totalQuotas).toFixed(2))
       : null;
 
-    // Destinatários: participantes confirmados + organizador/admins que optaram por receber e-mails
+    // Destinatários: participantes confirmados + organizador (criador) do bolão que optaram por receber e-mails
     const recipients = new Map<string, { nome: string; quotas: number }>();
     for (const p of pool.participations) {
       if (!p.user?.email || p.user.receiveEmails === false) continue;
@@ -1680,21 +1669,6 @@ export class PoolsService {
       if (!recipients.has(key)) {
         recipients.set(key, {
           nome: pool.createdBy.displayName?.trim() || pool.createdBy.name,
-          quotas: 0,
-        });
-      }
-    }
-
-    const admins = await this.prisma.appUser.findMany({
-      where: { role: UserRole.ADMIN },
-      select: { email: true, name: true, displayName: true, receiveEmails: true },
-    });
-    for (const adm of admins) {
-      if (adm.receiveEmails === false) continue;
-      const key = adm.email.toLowerCase();
-      if (!recipients.has(key)) {
-        recipients.set(key, {
-          nome: adm.displayName?.trim() || adm.name,
           quotas: 0,
         });
       }

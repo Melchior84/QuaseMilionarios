@@ -105,3 +105,6 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-11-30 | Direito ao Arrependimento (Schema + Build Frontend) | `prisma db push --skip-generate` (`REFUNDED` e campos `refund_*` sincronizados no MySQL local) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-30 | Regra Anti-Abuso (2ª Desistência) + Auditoria em Transações | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-11-30 | Atualização LGPD & Termos de Uso | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-02 | Fluxo PIX invertido + Inclusão manual pelo organizador | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-02 | Correção de destinatário do e-mail `[Organizador]` e layout auto-refresh | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-02 | Filtros e ordenação alfabética em Admin > Usuários | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

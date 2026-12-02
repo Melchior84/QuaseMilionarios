@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -21,6 +22,7 @@ import {
   createMulterOptions,
   validateUploadedFileSignature,
 } from '../common/multer.config';
+import { AdminCreateParticipationDto } from './dto/admin-create-participation.dto';
 import { CreateParticipationDto } from './dto/create-participation.dto';
 import { WithdrawRegretDto } from './dto/withdraw-regret.dto';
 import { ParticipationsService } from './participations.service';
@@ -41,6 +43,31 @@ export class ParticipationsController {
   ) {
     validateUploadedFileSignature(receipt);
     return this.service.create(poolId, user.id, dto, receipt);
+  }
+
+  @Post('pools/:poolId/participations/manual')
+  @Roles(UserRole.ADMIN)
+  createManual(
+    @Param('poolId') poolId: string,
+    @CurrentUser() admin: AppUser,
+    @Body() dto: AdminCreateParticipationDto,
+  ) {
+    return this.service.createManualByAdmin(poolId, admin.id, dto);
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
+  @Patch('participations/:id/receipt')
+  @UseInterceptors(FileInterceptor('receipt', createMulterOptions('receipts')))
+  attachReceipt(
+    @Param('id') id: string,
+    @CurrentUser() user: AppUser,
+    @UploadedFile() receipt?: Express.Multer.File,
+  ) {
+    if (!receipt) {
+      throw new BadRequestException('Selecione o arquivo do comprovante.');
+    }
+    validateUploadedFileSignature(receipt);
+    return this.service.attachReceipt(id, user.id, receipt);
   }
 
   @Get('participations/my-prize-credits')

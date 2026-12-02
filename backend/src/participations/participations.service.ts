@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ApprovalStatus,
   PaymentStatus,
   PoolStatus,
   Prisma,
@@ -15,6 +16,7 @@ import {
   PAYMENT_CONFIRMATION_GRACE_MS,
 } from '../pools/pools.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminCreateParticipationDto } from './dto/admin-create-participation.dto';
 import { CreateParticipationDto } from './dto/create-participation.dto';
 
 export const REGRET_WINDOW_MS = 72 * 60 * 60 * 1000;
@@ -792,5 +794,152 @@ export class ParticipationsService {
         newWalletCreditAmount: pixPaidAmount,
       };
     });
+  }
+
+  async attachReceipt(
+    id: string,
+    userId: string,
+    receipt: Express.Multer.File,
+  ) {
+    const existing = await this.prisma.poolParticipation.findUnique({
+      where: { id },
+      select: { id: true, userId: true, paymentStatus: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Participação não encontrada.');
+    }
+
+    if (existing.userId !== userId) {
+      throw new ForbiddenException(
+        'Você só pode anexar comprovantes às suas próprias participações.',
+      );
+    }
+
+    if (existing.paymentStatus !== PaymentStatus.PENDING) {
+      throw new BadRequestException(
+        'Só é possível anexar comprovante enquanto o pagamento estiver aguardando confirmação.',
+      );
+    }
+
+    const updated = await this.prisma.poolParticipation.update({
+      where: { id },
+      data: {
+        receiptUrl: `/uploads/receipts/${receipt.filename}`,
+      },
+    });
+
+    return {
+      id: updated.id,
+      receiptUrl: updated.receiptUrl,
+    };
+  }
+
+  async createManualByAdmin(
+    poolId: string,
+    adminId: string,
+    dto: AdminCreateParticipationDto,
+  ) {
+    const pool = await this.prisma.pool.findUnique({ where: { id: poolId } });
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (
+      pool.status === PoolStatus.FINISHED ||
+      pool.status === PoolStatus.CANCELLED
+    ) {
+      throw new BadRequestException(
+        'Não é possível incluir participantes em um bolão encerrado ou cancelado.',
+      );
+    }
+
+    const targetUser = await this.prisma.appUser.findUnique({
+      where: { id: dto.userId },
+      select: {
+        id: true,
+        name: true,
+        displayName: true,
+        email: true,
+        approvalStatus: true,
+        deletedAt: true,
+      },
+    });
+    if (!targetUser || targetUser.deletedAt) {
+      throw new NotFoundException('Participante selecionado não encontrado.');
+    }
+    if (targetUser.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException(
+        'Este usuário ainda não está aprovado no sistema. Aprove o cadastro dele antes de incluí-lo no bolão.',
+      );
+    }
+
+    const effectiveQuotas = pool.allowMultipleQuotas ? dto.quotas : 1;
+    if (!pool.allowMultipleQuotas && dto.quotas > 1) {
+      throw new BadRequestException(
+        'Este bolão permite apenas 1 cota única por participante.',
+      );
+    }
+
+    const unitFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
+    const unitPrice = Number((Number(pool.quotaPrice) + unitFee).toFixed(2));
+    const totalAmount = Number((unitPrice * effectiveQuotas).toFixed(2));
+    const serviceFeeApplied = Number((unitFee * effectiveQuotas).toFixed(2));
+    const desiredStatus =
+      dto.paymentStatus === 'PENDING'
+        ? PaymentStatus.PENDING
+        : PaymentStatus.CONFIRMED;
+    const now = new Date();
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      if (!pool.allowMultipleQuotas) {
+        const existingActive = await tx.poolParticipation.findFirst({
+          where: {
+            poolId,
+            userId: targetUser.id,
+            paymentStatus: {
+              in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+            },
+          },
+        });
+        if (existingActive) {
+          throw new BadRequestException(
+            'Este bolão é de cota única e o participante selecionado já possui uma cota ativa ou pendente nele.',
+          );
+        }
+      }
+
+      return tx.poolParticipation.create({
+        data: {
+          poolId,
+          userId: targetUser.id,
+          quotas: effectiveQuotas,
+          totalAmount,
+          prizeCreditUsed: 0,
+          serviceFeeApplied,
+          serviceFeeAcknowledged: Boolean(pool.hasServiceFee && unitFee > 0),
+          serviceFeeAcknowledgedAt:
+            pool.hasServiceFee && unitFee > 0 ? now : null,
+          notes:
+            dto.notes?.trim() || 'Incluído manualmente pelo organizador.',
+          paymentStatus: desiredStatus,
+          confirmedById:
+            desiredStatus === PaymentStatus.CONFIRMED ? adminId : null,
+          confirmedAt: desiredStatus === PaymentStatus.CONFIRMED ? now : null,
+        },
+        include: {
+          user: {
+            select: { id: true, name: true, displayName: true, email: true },
+          },
+        },
+      });
+    });
+
+    return {
+      ...created,
+      totalAmount: Number(created.totalAmount),
+      prizeCreditUsed: Number(created.prizeCreditUsed),
+      pixAmountDue: Number(created.totalAmount),
+      serviceFeeApplied: Number(created.serviceFeeApplied),
+    };
   }
 }

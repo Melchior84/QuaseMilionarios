@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   ShieldCheck,
   Ticket,
+  Trophy,
   UserCircle2,
   Wallet,
   X,
@@ -112,6 +113,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               <Ticket className="h-3.5 w-3.5" />
               <span>Bolões</span>
+            </Link>
+
+            <Link
+              to="/resultados"
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/resultados'), 'brand')}`}
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              <span>Resultados</span>
             </Link>
 
             {user?.role !== 'AUDITOR' && (
@@ -290,6 +299,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <Ticket className="h-4 w-4" />
                 <span>Bolões</span>
+              </Link>
+              <Link
+                to="/resultados"
+                className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/resultados'), 'brand')}`}
+              >
+                <Trophy className="h-4 w-4" />
+                <span>Resultados</span>
               </Link>
               {user?.role !== 'AUDITOR' && (
                 <Link

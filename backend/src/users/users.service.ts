@@ -318,6 +318,10 @@ export class UsersService {
           where: { repliedById: source.id },
           data: { repliedById: target.id },
         }),
+        tx.drawResult.updateMany({
+          where: { recordedById: source.id },
+          data: { recordedById: target.id },
+        }),
         tx.emailVerificationToken.updateMany({
           where: { appUserId: source.id, usedAt: null },
           data: { usedAt: now },

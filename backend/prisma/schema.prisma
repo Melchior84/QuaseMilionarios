@@ -98,6 +98,7 @@ model AppUser {
   settledPrizeCredits      PrizeCreditUsage[]       @relation("PrizeCreditSettler")
   withdrawalRequests       PrizeWithdrawalRequest[] @relation("UserWithdrawalRequests")
   processedWithdrawals     PrizeWithdrawalRequest[] @relation("WithdrawalProcessor")
+  recordedDrawResults      DrawResult[]             @relation("DrawResultRecorder")
 
   @@map("app_users")
 }
@@ -368,4 +369,23 @@ model FeedbackMessage {
 
   @@index([feedbackId, createdAt])
   @@map("feedback_messages")
+}
+
+model DrawResult {
+  id           String    @id @default(cuid())
+  lotteryType  String    @map("lottery_type") @db.VarChar(80)
+  drawReference String   @map("draw_reference") @db.VarChar(80)
+  drawKey      String    @map("draw_key") @db.VarChar(80)
+  drawDate     DateTime? @map("draw_date")
+  drawnNumbers String    @map("drawn_numbers") @db.VarChar(255)
+  notes        String?   @db.Text
+  recordedById String?   @map("recorded_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  recordedBy AppUser? @relation("DrawResultRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([lotteryType, drawKey])
+  @@index([lotteryType, createdAt])
+  @@map("draw_results")
 }

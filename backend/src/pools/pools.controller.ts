@@ -76,8 +76,12 @@ export class PoolsController {
 
   @Patch(':id/result')
   @Roles(UserRole.ADMIN)
-  recordResult(@Param('id') id: string, @Body() dto: RecordResultDto) {
-    return this.poolsService.recordResult(id, dto);
+  recordResult(
+    @Param('id') id: string,
+    @Body() dto: RecordResultDto,
+    @CurrentUser() admin: AppUser,
+  ) {
+    return this.poolsService.recordResult(id, dto, admin.id);
   }
 
   @Post(':id/send-result-emails')

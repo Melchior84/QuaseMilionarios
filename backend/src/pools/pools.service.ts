@@ -8,6 +8,7 @@ import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getUploadsRoot } from '../common/multer.config';
+import { DrawResultsService } from '../draw-results/draw-results.service';
 import { calculateCombinations } from '../lottery-types/lottery-types.service';
 import { EmailAttachment, MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -96,6 +97,7 @@ export class PoolsService {
   constructor(
     private prisma: PrismaService,
     private mailService: MailService,
+    private drawResultsService: DrawResultsService,
   ) {}
 
   /**
@@ -436,6 +438,36 @@ export class PoolsService {
 
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    // Consome automaticamente da Central de Resultados caso exista resultado para este sorteio
+    const centralResult =
+      pool.status !== PoolStatus.CANCELLED
+        ? await this.drawResultsService.findMatchingForPool(
+            pool.lotteryType,
+            pool.drawReference,
+          )
+        : null;
+
+    if (centralResult && pool.drawnNumbers !== centralResult.drawnNumbers) {
+      const syncedAt = pool.resultRecordedAt || centralResult.updatedAt;
+      await this.prisma.pool.update({
+        where: { id: pool.id },
+        data: {
+          drawnNumbers: centralResult.drawnNumbers,
+          resultRecordedAt: syncedAt,
+          status: PoolStatus.FINISHED,
+          ...(!pool.resultNotes?.trim() && centralResult.notes?.trim()
+            ? { resultNotes: centralResult.notes.trim() }
+            : {}),
+        },
+      });
+      pool.drawnNumbers = centralResult.drawnNumbers;
+      pool.resultRecordedAt = syncedAt;
+      pool.status = PoolStatus.FINISHED;
+      if (!pool.resultNotes?.trim() && centralResult.notes?.trim()) {
+        pool.resultNotes = centralResult.notes.trim();
+      }
     }
 
     const nowForRegret = new Date();
@@ -1486,7 +1518,7 @@ export class PoolsService {
     return { deleted: true };
   }
 
-  async recordResult(poolId: string, dto: RecordResultDto) {
+  async recordResult(poolId: string, dto: RecordResultDto, _adminId?: string) {
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
     });
@@ -1494,57 +1526,17 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
-    const rawTokens = dto.drawnNumbers
-      .split(/[\s,;|-]+/)
-      .map((n) => n.trim())
-      .filter(Boolean);
-    const drawnList = parseNormalizedNumbers(dto.drawnNumbers);
+    const centralResult = await this.drawResultsService.findMatchingForPool(
+      existing.lotteryType,
+      existing.drawReference,
+    );
+    const effectiveDrawnNumbers =
+      centralResult?.drawnNumbers || existing.drawnNumbers;
 
-    if (drawnList.length === 0) {
+    if (!effectiveDrawnNumbers?.trim()) {
       throw new BadRequestException(
-        'Informe as dezenas sorteadas válidas.',
+        'O resultado deste concurso ainda não foi lançado na Central de Resultados. Cadastre as dezenas na Central de Resultados primeiro.',
       );
-    }
-
-    if (rawTokens.length !== drawnList.length) {
-      throw new BadRequestException(
-        'Existem dezenas repetidas no resultado. Informe apenas dezenas distintas.',
-      );
-    }
-
-    const lotteryTypeConfig = await this.prisma.lotteryGameType.findUnique({
-      where: { name: existing.lotteryType },
-    });
-
-    if (lotteryTypeConfig) {
-      if (drawnList.length !== lotteryTypeConfig.drawnNumbersCount) {
-        throw new BadRequestException(
-          `Para ${lotteryTypeConfig.name}, o resultado deve conter exatamente ${lotteryTypeConfig.drawnNumbersCount} dezenas distintas (você informou ${drawnList.length}).`,
-        );
-      }
-
-      const invalidNumbers = drawnList.filter((token) => {
-        if (!/^\d+$/.test(token)) return true;
-        const val = Number(token);
-        return (
-          val < lotteryTypeConfig.numberRangeMin ||
-          val > lotteryTypeConfig.numberRangeMax
-        );
-      });
-
-      if (invalidNumbers.length > 0) {
-        const minStr = String(lotteryTypeConfig.numberRangeMin).padStart(
-          2,
-          '0',
-        );
-        const maxStr = String(lotteryTypeConfig.numberRangeMax).padStart(
-          2,
-          '0',
-        );
-        throw new BadRequestException(
-          `Dezena(s) sorteada(s) fora do volante de ${lotteryTypeConfig.name}: ${invalidNumbers.join(', ')}. Permitido apenas do ${minStr} ao ${maxStr}.`,
-        );
-      }
     }
 
     const nextWonPrizeAmount =
@@ -1557,10 +1549,13 @@ export class PoolsService {
     return this.prisma.pool.update({
       where: { id: poolId },
       data: {
-        drawnNumbers: drawnList.join(' - '),
-        resultNotes: dto.resultNotes?.trim() || null,
+        drawnNumbers: effectiveDrawnNumbers,
+        resultNotes:
+          dto.resultNotes !== undefined
+            ? dto.resultNotes.trim() || null
+            : existing.resultNotes,
         wonPrizeAmount: nextWonPrizeAmount,
-        resultRecordedAt: new Date(),
+        resultRecordedAt: existing.resultRecordedAt || new Date(),
         status: PoolStatus.FINISHED,
       },
     });

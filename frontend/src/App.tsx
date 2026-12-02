@@ -26,6 +26,7 @@ import { PoolsPage } from './pages/PoolsPage';
 import { PrivacyTermsPage } from './pages/PrivacyTermsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { ResultsCenterPage } from './pages/ResultsCenterPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { WalletPage } from './pages/WalletPage';
 
@@ -99,6 +100,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<PoolsPage />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
+        <Route path="/resultados" element={<ResultsCenterPage />} />
         <Route path="/carteira" element={<WalletPage />} />
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/perfil" element={<ProfilePage />} />

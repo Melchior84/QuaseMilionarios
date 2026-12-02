@@ -480,3 +480,40 @@ export interface OrganizerSettlementsResponse {
   pendingPairs: OrganizerSettlementPair[];
   items: OrganizerSettlementItem[];
 }
+
+export interface DrawResultLinkedPool {
+  id: string;
+  name: string;
+  drawReference: string;
+  status: PoolStatus;
+  wonPrizeAmount?: number | null;
+  gamesCount: number;
+  bestHitsCount: number;
+  organizer?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+  } | null;
+  userParticipates?: boolean;
+  myConfirmedQuotas?: number;
+}
+
+export interface DrawResultItem {
+  id: string;
+  lotteryType: string;
+  drawReference: string;
+  drawKey: string;
+  drawDate?: string | null;
+  drawnNumbers: string;
+  drawnNumbersList: string[];
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  recordedBy?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+  } | null;
+  linkedPools: DrawResultLinkedPool[];
+  userParticipatesInAnyPool?: boolean;
+}

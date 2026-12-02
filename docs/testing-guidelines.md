@@ -110,3 +110,4 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-02 | Filtros e ordenação alfabética em Admin > Usuários | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Remoção do checkbox "Marcar bolão como Encerrado" | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Mesclagem de contas duplicadas + CPF único + detector de duplicados | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-02 | Clareza UX de participação em Bolões (`PoolsPage`) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

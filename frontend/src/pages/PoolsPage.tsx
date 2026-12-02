@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
+  CircleDashed,
   Clock,
   FileText,
   Sparkles,
@@ -30,6 +31,9 @@ export function PoolsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'ACTIVE' | 'FINISHED' | 'ALL'>('ACTIVE');
+  const [participationFilter, setParticipationFilter] = useState<
+    'ALL' | 'NOT_JOINED' | 'JOINED'
+  >('ALL');
   const reminderStorageKey = user?.id
     ? `qm_hide_profile_reminder_${user.id}`
     : '';
@@ -86,7 +90,12 @@ export function PoolsPage() {
     loadPools();
   }, [loadPools]);
 
-  const filteredPools = pools.filter((pool) => {
+  const hasUserActiveParticipation = (pool: PoolSummary) =>
+    pool.myParticipations.some(
+      (p) => p.paymentStatus === 'CONFIRMED' || p.paymentStatus === 'PENDING',
+    );
+
+  const tabPools = pools.filter((pool) => {
     const st = pool.effectiveStatus;
     if (filter === 'ACTIVE') {
       return (
@@ -102,7 +111,28 @@ export function PoolsPage() {
     return true;
   });
 
-  const openCount = pools.filter((p) => p.effectiveStatus === 'OPEN').length;
+  const joinedInTabCount = tabPools.filter(hasUserActiveParticipation).length;
+  const availableToJoinInTabCount = tabPools.filter(
+    (pool) => !hasUserActiveParticipation(pool) && pool.isJoinOpen,
+  ).length;
+  const notJoinedInTabCount = tabPools.filter(
+    (pool) => !hasUserActiveParticipation(pool),
+  ).length;
+
+  const filteredPools = tabPools.filter((pool) => {
+    if (participationFilter === 'JOINED') {
+      return hasUserActiveParticipation(pool);
+    }
+    if (participationFilter === 'NOT_JOINED') {
+      return !hasUserActiveParticipation(pool);
+    }
+    return true;
+  });
+
+  const openPools = pools.filter((p) => p.effectiveStatus === 'OPEN');
+  const openCount = openPools.length;
+  const openJoinedCount = openPools.filter(hasUserActiveParticipation).length;
+  const openNotJoinedCount = openCount - openJoinedCount;
   const missingCpf = !user?.cpf;
   const missingWhatsapp = !user?.whatsappPhone;
   const isProfileIncomplete = missingCpf || missingWhatsapp;
@@ -156,14 +186,31 @@ export function PoolsPage() {
         <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-brand-400/20 blur-3xl dark:bg-brand-500/15" />
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
           <div>
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-brand-300/70 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {openCount}{' '}
-                {openCount === 1
-                  ? 'bolão aberto agora'
-                  : 'bolões abertos agora'}
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-300/70 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {openCount}{' '}
+                  {openCount === 1
+                    ? 'bolão aberto agora'
+                    : 'bolões abertos agora'}
+                </span>
               </span>
+              {openJoinedCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-brand-300/80 bg-white/80 px-2.5 py-1 text-xs font-bold text-brand-700 dark:border-brand-500/30 dark:bg-slate-900/70 dark:text-brand-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Você participa de {openJoinedCount}
+                </span>
+              )}
+              {openNotJoinedCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-300/80 bg-sky-50/90 px-2.5 py-1 text-xs font-bold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                  <CircleDashed className="h-3.5 w-3.5" />
+                  {openNotJoinedCount}{' '}
+                  {openNotJoinedCount === 1
+                    ? 'disponível sem cota sua'
+                    : 'disponíveis sem cota sua'}
+                </span>
+              )}
             </div>
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Bolões em andamento
@@ -177,27 +224,75 @@ export function PoolsPage() {
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-          {(
-            [
-              { id: 'ACTIVE', label: 'Ativos' },
-              { id: 'FINISHED', label: 'Encerrados' },
-              { id: 'ALL', label: 'Todos' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setFilter(tab.id)}
-              className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
-                filter === tab.id
-                  ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+            {(
+              [
+                { id: 'ACTIVE', label: 'Ativos' },
+                { id: 'FINISHED', label: 'Encerrados' },
+                { id: 'ALL', label: 'Todos' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setFilter(tab.id);
+                  setParticipationFilter('ALL');
+                }}
+                className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+                  filter === tab.id
+                    ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {tabPools.length > 0 && (
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+              <button
+                type="button"
+                onClick={() => setParticipationFilter('ALL')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  participationFilter === 'ALL'
+                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Todos ({tabPools.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setParticipationFilter('JOINED')}
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  participationFilter === 'JOINED'
+                    ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                    : 'text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {filter === 'FINISHED' ? 'Participei' : 'Participando'} (
+                {joinedInTabCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setParticipationFilter('NOT_JOINED')}
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  participationFilter === 'NOT_JOINED'
+                    ? 'bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-500/10'
+                }`}
+              >
+                <CircleDashed className="h-3.5 w-3.5" />
+                {filter === 'ACTIVE' && availableToJoinInTabCount > 0
+                  ? `Sem cota (${notJoinedInTabCount})`
+                  : `Não participo (${notJoinedInTabCount})`}
+              </button>
+            </div>
+          )}
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -249,97 +344,115 @@ export function PoolsPage() {
             ).length;
 
             const isParticipating = myConfirmedQuotas > 0;
+            const isPendingOnly = !isParticipating && myPendingCount > 0;
+            const isOpenWithoutQuota =
+              !isParticipating && !isPendingOnly && pool.isJoinOpen;
             const isFinished = pool.effectiveStatus === 'FINISHED';
-            const participationRibbonLabel = isFinished
-              ? 'Participou'
-              : 'Participando';
+
+            const cardBorderClass = isParticipating
+              ? 'border-brand-400/90 ring-1 ring-brand-500/15 dark:border-brand-500/50'
+              : isPendingOnly
+                ? 'border-amber-400/90 ring-1 ring-amber-500/15 dark:border-amber-500/50'
+                : isOpenWithoutQuota
+                  ? 'border-sky-300/90 dark:border-sky-500/40'
+                  : 'border-slate-200 dark:border-slate-800/90';
+
+            const topStripClass = isParticipating
+              ? 'border-brand-200/80 bg-brand-50/90 text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/15 dark:text-brand-200'
+              : isPendingOnly
+                ? 'border-amber-200/80 bg-amber-50/95 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-200'
+                : isOpenWithoutQuota
+                  ? 'border-sky-200/80 bg-sky-50/90 text-sky-900 dark:border-sky-500/25 dark:bg-sky-500/10 dark:text-sky-200'
+                  : 'border-slate-200/80 bg-slate-50/90 text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400';
 
             return (
               <Link
                 key={pool.id}
                 to={`/boloes/${pool.id}`}
-                className={`group relative flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-sm transition-all hover:border-brand-400 hover:shadow-md dark:bg-slate-900/75 dark:shadow-none dark:hover:border-brand-500/40 dark:hover:bg-slate-900 ${
-                  isOrganizer
-                    ? 'border-amber-300/80 dark:border-gold-500/35'
-                    : isParticipating
-                      ? 'border-brand-300/80 dark:border-brand-500/35'
-                      : 'border-slate-200 dark:border-slate-800/90'
-                }`}
+                className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-sm transition-all hover:border-brand-400 hover:shadow-md dark:bg-slate-900/75 dark:shadow-none dark:hover:border-brand-500/50 dark:hover:bg-slate-900 ${cardBorderClass}`}
               >
-                {(isOrganizer || isParticipating) && (
-                  <div className="absolute -top-px right-5 z-10 flex items-start gap-1.5">
-                    {isParticipating && (
-                      <div
-                        title={
-                          isFinished
-                            ? `Você participou com ${myConfirmedQuotas} ${myConfirmedQuotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}`
-                            : `Você está participando com ${myConfirmedQuotas} ${myConfirmedQuotas === 1 ? 'cota confirmada' : 'cotas confirmadas'}`
-                        }
-                        style={{
-                          clipPath:
-                            'polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%)',
-                        }}
-                        className="flex items-center gap-0 bg-gradient-to-b from-brand-500 to-brand-600 px-2 pb-2.5 pt-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-md shadow-brand-600/25 transition-all duration-300 group-hover:gap-1 group-hover:px-2.5 group-hover:pb-4 group-hover:pt-2.5 dark:from-brand-400 dark:to-brand-600 dark:text-slate-950"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" />
-                        <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-[110px] group-hover:opacity-100">
-                          {participationRibbonLabel}
+                {/* Faixa superior sempre visível indicando o vínculo do usuário com o bolão */}
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5 text-xs font-bold ${topStripClass}`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    {isParticipating ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 shrink-0 stroke-[2.4]" />
+                        <span>
+                          {isFinished
+                            ? 'Você participou'
+                            : 'Você está participando'}{' '}
+                          • {myConfirmedQuotas}{' '}
+                          {myConfirmedQuotas === 1 ? 'cota' : 'cotas'}
+                          {myPendingCount > 0 ? ' (+ PIX em análise)' : ''}
                         </span>
-                      </div>
-                    )}
-                    {isOrganizer && (
-                      <div
-                        title="Você é o organizador deste bolão"
-                        style={{
-                          clipPath:
-                            'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
-                        }}
-                        className="flex items-center gap-1 bg-gradient-to-b from-amber-400 to-amber-500 px-2.5 pb-3 pt-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-md shadow-amber-500/25 dark:from-gold-400 dark:to-gold-600"
-                      >
-                        <Bookmark className="h-3 w-3 fill-slate-950 stroke-[2.2]" />
-                        <span>Organizador</span>
-                      </div>
+                      </>
+                    ) : isPendingOnly ? (
+                      <>
+                        <Clock className="h-4 w-4 shrink-0 stroke-[2.3]" />
+                        <span>
+                          Cota reservada • Aguardando confirmação PIX
+                        </span>
+                      </>
+                    ) : isOpenWithoutQuota ? (
+                      <>
+                        <CircleDashed className="h-4 w-4 shrink-0 stroke-[2.3]" />
+                        <span>
+                          Aberto • Você ainda não adquiriu cota
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <CircleDashed className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                        <span className="font-semibold">
+                          {isFinished
+                            ? 'Você não participou deste bolão'
+                            : 'Inscrições encerradas • Sem cota sua'}
+                        </span>
+                      </>
                     )}
                   </div>
-                )}
 
-                <div>
-                  <div
-                    className={`mb-3 flex flex-wrap items-center justify-between gap-2 ${
-                      isOrganizer && isParticipating
-                        ? 'pr-40'
-                        : isOrganizer
-                          ? 'pr-28'
-                          : isParticipating
-                            ? 'pr-12'
-                            : ''
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
-                        {pool.lotteryType} • {pool.drawReference}
-                      </span>
-                      <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800/90 dark:text-slate-300">
-                        {pool.allowMultipleQuotas
-                          ? 'Múltiplas cotas'
-                          : 'Cota única'}
-                      </span>
-                      {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
-                        <span
-                          title={`Bolão premiado! Prêmio recebido: ${formatCurrency(pool.wonPrizeAmount)}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-950 shadow-sm shadow-amber-500/30 dark:from-gold-400 dark:to-gold-500"
-                        >
-                          <Trophy className="h-3 w-3 stroke-[2.5]" />
-                          Premiado
-                        </span>
-                      )}
-                    </div>
+                  {isOrganizer && (
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                      title="Você é o organizador deste bolão"
+                      className="inline-flex items-center gap-1 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-sm dark:bg-gold-400"
                     >
-                      {statusMeta.label}
+                      <Bookmark className="h-3 w-3 fill-slate-950 stroke-[2.2]" />
+                      Organizador
                     </span>
-                  </div>
+                  )}
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between p-6">
+                  <div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                          {pool.lotteryType} • {pool.drawReference}
+                        </span>
+                        <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800/90 dark:text-slate-300">
+                          {pool.allowMultipleQuotas
+                            ? 'Múltiplas cotas'
+                            : 'Cota única'}
+                        </span>
+                        {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
+                          <span
+                            title={`Bolão premiado! Prêmio recebido: ${formatCurrency(pool.wonPrizeAmount)}`}
+                            className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-950 shadow-sm shadow-amber-500/30 dark:from-gold-400 dark:to-gold-500"
+                          >
+                            <Trophy className="h-3 w-3 stroke-[2.5]" />
+                            Premiado
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
 
                   <h2 className="font-display text-xl font-bold text-slate-900 transition-colors group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300">
                     {pool.name}
@@ -423,25 +536,54 @@ export function PoolsPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800/80">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {myConfirmedQuotas > 0 && (
-                      <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                        Você tem {myConfirmedQuotas} cota(s) confirmada(s)
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800/80">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {myConfirmedQuotas > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {myConfirmedQuotas}{' '}
+                          {myConfirmedQuotas === 1
+                            ? 'cota confirmada'
+                            : 'cotas confirmadas'}
+                        </span>
+                      )}
+                      {myPendingCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                          <Clock className="h-3 w-3" />
+                          PIX em análise
+                        </span>
+                      )}
+                      {isOpenWithoutQuota && (
+                        <span className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                          Pronto para participar
+                        </span>
+                      )}
+                    </div>
+
+                    {isOpenWithoutQuota ? (
+                      <span className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition group-hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:group-hover:bg-brand-400">
+                        Garantir cota
+                        <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                       </span>
-                    )}
-                    {myPendingCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                        <Clock className="h-3 w-3" />
-                        Pagamento em análise
+                    ) : isPendingOnly ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 transition-transform group-hover:translate-x-0.5 dark:text-gold-300">
+                        Ver PIX / status
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    ) : isParticipating &&
+                      pool.isJoinOpen &&
+                      pool.allowMultipleQuotas ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400">
+                        Ver / novas cotas
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-slate-300 dark:group-hover:text-brand-400">
+                        {isParticipating ? 'Ver minha cota' : 'Ver detalhes'}
+                        <ChevronRight className="h-4 w-4" />
                       </span>
                     )}
                   </div>
-
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400">
-                    Ver detalhes
-                    <ChevronRight className="h-4 w-4" />
-                  </span>
                 </div>
               </Link>
             );

@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
+  MessageCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -23,6 +24,10 @@ import {
   getUserDisplayName,
   parseNumbersInput,
 } from '../utils/format';
+import {
+  buildCentralResultWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '../utils/whatsapp';
 
 export function ResultsCenterPage() {
   const { user } = useAuth();
@@ -620,26 +625,44 @@ export function ResultsCenterPage() {
                     )}
                   </div>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(item)}
-                        title="Editar resultado"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item)}
-                        title="Excluir resultado"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-1">
+                    <a
+                      href={buildWhatsAppUrl(
+                        buildCentralResultWhatsAppMessage({
+                          lotteryType: item.lotteryType,
+                          drawReference: item.drawReference,
+                          drawnNumbersList: item.drawnNumbersList,
+                          notes: item.notes,
+                        }),
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Compartilhar resultado no WhatsApp"
+                      className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </a>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(item)}
+                          title="Editar resultado"
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          title="Excluir resultado"
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {/* Dezenas sorteadas */}

@@ -11,6 +11,7 @@ import {
   FileImage,
   Lock,
   Mail,
+  MessageCircle,
   MessageSquareText,
   Pencil,
   Plus,
@@ -47,6 +48,12 @@ import {
   parseNumbersInput,
   PAYMENT_STATUS_META,
 } from '../utils/format';
+import {
+  buildPaymentWhatsAppMessage,
+  buildPoolResultWhatsAppMessage,
+  buildWhatsAppUrl,
+  normalizeBrazilWhatsApp,
+} from '../utils/whatsapp';
 
 type OrgTab =
   | 'overview'
@@ -1661,10 +1668,44 @@ export function OrganizationPage() {
                           !isRefunded &&
                           p.paymentStatus !== 'PENDING' &&
                           isPaymentConfirmationOpen;
+                        const whatsappNumber = normalizeBrazilWhatsApp(
+                          p.user?.whatsappPhone,
+                        );
+                        const canWhatsApp =
+                          Boolean(whatsappNumber) &&
+                          (p.paymentStatus === 'PENDING' ||
+                            p.paymentStatus === 'CONFIRMED');
+                        const whatsappUrl = canWhatsApp
+                          ? buildWhatsAppUrl(
+                              buildPaymentWhatsAppMessage({
+                                participantName: getUserDisplayName(p.user),
+                                poolName: pool.name,
+                                poolId: pool.id,
+                                quotas: p.quotas,
+                                totalAmount: p.totalAmount,
+                                pixDue:
+                                  p.pixAmountDue ??
+                                  Math.max(
+                                    0,
+                                    Number(
+                                      (
+                                        p.totalAmount -
+                                        (p.prizeCreditUsed ?? 0)
+                                      ).toFixed(2),
+                                    ),
+                                  ),
+                                status: p.paymentStatus as
+                                  | 'PENDING'
+                                  | 'CONFIRMED',
+                              }),
+                              p.user?.whatsappPhone,
+                            )
+                          : null;
                         const hasActions =
                           canConfirm ||
                           canReject ||
                           canRevert ||
+                          canWhatsApp ||
                           Boolean(p.receiptUrl);
 
                         return (
@@ -1815,7 +1856,7 @@ export function OrganizationPage() {
 
                             {hasActions && (
                               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800/80">
-                                <div>
+                                <div className="flex flex-wrap items-center gap-2">
                                   {p.receiptUrl && (
                                     <button
                                       type="button"
@@ -1837,6 +1878,24 @@ export function OrganizationPage() {
                                       Ver comprovante
                                       <ExternalLink className="h-3 w-3" />
                                     </button>
+                                  )}
+                                  {whatsappUrl && (
+                                    <a
+                                      href={whatsappUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title={
+                                        p.paymentStatus === 'PENDING'
+                                          ? 'Enviar lembrete do PIX pelo WhatsApp'
+                                          : 'Enviar confirmação pelo WhatsApp'
+                                      }
+                                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                                    >
+                                      <MessageCircle className="h-3.5 w-3.5" />
+                                      {p.paymentStatus === 'PENDING'
+                                        ? 'Lembrar PIX (WhatsApp)'
+                                        : 'Avisar no WhatsApp'}
+                                    </a>
                                   )}
                                 </div>
 
@@ -2587,6 +2646,26 @@ export function OrganizationPage() {
                               ? 'Enviando...'
                               : 'Enviar E-mail com Resultado e Premiação'}
                           </button>
+
+                          <a
+                            href={buildWhatsAppUrl(
+                              buildPoolResultWhatsAppMessage({
+                                poolName: pool.name,
+                                lotteryType: pool.lotteryType,
+                                drawReference: pool.drawReference,
+                                drawnNumbersList: pool.drawnNumbersList || [],
+                                bestHitsCount: pool.bestHitsCount ?? 0,
+                                wonPrizeAmount: pool.wonPrizeAmount,
+                                poolId: pool.id,
+                              }),
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Compartilhar no WhatsApp
+                          </a>
                         </div>
                       </form>
                     </>

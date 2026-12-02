@@ -18,6 +18,7 @@ import {
   Globe,
   KeyRound,
   LayoutTemplate,
+  MessageCircle,
   MessageSquareText,
   PartyPopper,
   Pencil,
@@ -62,6 +63,10 @@ import {
   formatDateTime,
   getUserDisplayName,
 } from '../utils/format';
+import {
+  buildTempPasswordWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '../utils/whatsapp';
 
 export function AdminPage() {
   const { user: currentUser, refreshUser } = useAuth();
@@ -150,6 +155,7 @@ export function AdminPage() {
     userName: string;
     email: string;
     temporaryPassword: string;
+    whatsappPhone?: string | null;
   } | null>(null);
   const [copiedTempPass, setCopiedTempPass] = useState(false);
 
@@ -398,6 +404,7 @@ export function AdminPage() {
         userName: data.userName,
         email: data.email,
         temporaryPassword: data.temporaryPassword,
+        whatsappPhone: target.whatsappPhone,
       });
     } catch (err) {
       setError(
@@ -2874,7 +2881,25 @@ export function AdminPage() {
               </p>
             </div>
 
-            <div className="mt-5 flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <a
+                href={buildWhatsAppUrl(
+                  buildTempPasswordWhatsAppMessage({
+                    userName: tempPasswordModal.userName,
+                    email: tempPasswordModal.email,
+                    temporaryPassword: tempPasswordModal.temporaryPassword,
+                  }),
+                  tempPasswordModal.whatsappPhone,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {tempPasswordModal.whatsappPhone
+                  ? 'Enviar no WhatsApp'
+                  : 'Compartilhar no WhatsApp'}
+              </a>
               <button
                 type="button"
                 onClick={() => setTempPasswordModal(null)}

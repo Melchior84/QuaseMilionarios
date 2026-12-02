@@ -115,3 +115,4 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-02 | Aba Resultado da Organização restrita a Eventuais Prêmios + E-mail | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Saldo disponível para jogos em Organização > Jogos | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Filtro "Apenas bolões que participo" na Central de Resultados | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-02 | Integração WhatsApp (`wa.me`) em Organização, Resultados e Admin | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

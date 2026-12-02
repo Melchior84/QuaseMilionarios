@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Check,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   FileSearch,
   Flag,
   Flame,
+  GitMerge,
   Globe,
   KeyRound,
   LayoutTemplate,
@@ -107,6 +109,12 @@ export function AdminPage() {
   const [userStatusFilter, setUserStatusFilter] = useState<
     'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
   >('ALL');
+  const [userOnlyDuplicates, setUserOnlyDuplicates] = useState(false);
+  const [showMergePanel, setShowMergePanel] = useState(false);
+  const [mergeSourceId, setMergeSourceId] = useState('');
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [mergingUsers, setMergingUsers] = useState(false);
+  const [mergeSuccess, setMergeSuccess] = useState('');
   const [domains, setDomains] = useState<TrustedDomain[]>([]);
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
   const [feedbacks, setFeedbacks] = useState<UserFeedbackItem[]>([]);
@@ -397,6 +405,56 @@ export function AdminPage() {
       );
     } finally {
       setResettingUserId(null);
+    }
+  };
+
+  const handleMergeUsers = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId) {
+      return;
+    }
+    const sourceUser = users.find((u) => u.id === mergeSourceId);
+    const targetUser = users.find((u) => u.id === mergeTargetId);
+    if (!sourceUser || !targetUser) return;
+
+    const confirmed = window.confirm(
+      `Confirmar mesclagem de contas?\n\n` +
+        `• Conta DUPLICADA (será absorvida e encerrada): ${getUserDisplayName(sourceUser)} (${sourceUser.email})\n` +
+        `• Conta PRINCIPAL (será mantida): ${getUserDisplayName(targetUser)} (${targetUser.email})\n\n` +
+        `Todas as participações em bolões, créditos de prêmio, solicitações de saque, feedbacks e dados cadastrais faltantes serão transferidos para a conta principal. Essa ação não pode ser desfeita.`,
+    );
+    if (!confirmed) return;
+
+    setMergingUsers(true);
+    setError('');
+    setMergeSuccess('');
+    try {
+      const { data } = await api.post<{
+        message: string;
+        transferred: {
+          participations: number;
+          prizeCreditUsages: number;
+          withdrawalRequests: number;
+          feedbacks: number;
+          pools: number;
+        };
+      }>('/users/merge', {
+        sourceUserId: mergeSourceId,
+        targetUserId: mergeTargetId,
+      });
+      setMergeSourceId('');
+      setMergeTargetId('');
+      setShowMergePanel(false);
+      setMergeSuccess(
+        `${data.message} Transferidos: ${data.transferred.participations} participação(ões), ${data.transferred.prizeCreditUsages} crédito(s), ${data.transferred.withdrawalRequests} saque(s) e ${data.transferred.feedbacks} feedback(s).`,
+      );
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Não foi possível mesclar as contas.'),
+      );
+    } finally {
+      setMergingUsers(false);
     }
   };
 
@@ -1409,51 +1467,91 @@ export function AdminPage() {
         const textQuery = normalizeText(rawQuery);
         const digitQuery = normalizeDigits(rawQuery);
 
-        const filteredUsers = users
-          .filter((u) => {
-            if (
-              userStatusFilter !== 'ALL' &&
-              u.approvalStatus !== userStatusFilter
-            ) {
-              return false;
+        // Detecção automática de possíveis contas duplicadas (mesmo nome completo, CPF ou WhatsApp)
+        const byName = new Map<string, string[]>();
+        const byCpf = new Map<string, string[]>();
+        const byPhone = new Map<string, string[]>();
+        for (const u of users) {
+          const nName = normalizeText(u.name);
+          if (nName.length >= 4) {
+            byName.set(nName, [...(byName.get(nName) || []), u.id]);
+          }
+          const dCpf = normalizeDigits(u.cpf);
+          if (dCpf.length === 11) {
+            byCpf.set(dCpf, [...(byCpf.get(dCpf) || []), u.id]);
+          }
+          const dPhone = normalizeDigits(u.whatsappPhone);
+          if (dPhone.length >= 10) {
+            byPhone.set(dPhone, [...(byPhone.get(dPhone) || []), u.id]);
+          }
+        }
+        const duplicateReasonsByUserId = new Map<string, string[]>();
+        const flagGroup = (map: Map<string, string[]>, reason: string) => {
+          for (const ids of map.values()) {
+            if (ids.length > 1) {
+              for (const uid of ids) {
+                const prev = duplicateReasonsByUserId.get(uid) || [];
+                if (!prev.includes(reason)) {
+                  duplicateReasonsByUserId.set(uid, [...prev, reason]);
+                }
+              }
             }
-            if (!textQuery) return true;
+          }
+        };
+        flagGroup(byCpf, 'Mesmo CPF');
+        flagGroup(byPhone, 'Mesmo WhatsApp');
+        flagGroup(byName, 'Mesmo nome');
+        const duplicateCount = duplicateReasonsByUserId.size;
 
-            const matchesName =
-              normalizeText(u.name).includes(textQuery) ||
-              normalizeText(u.displayName).includes(textQuery);
-            const matchesEmail = normalizeText(u.email).includes(textQuery);
-            const matchesPhone =
-              normalizeText(u.whatsappPhone).includes(textQuery) ||
-              (digitQuery.length > 0 &&
-                normalizeDigits(u.whatsappPhone).includes(digitQuery));
-            const matchesCpf =
-              normalizeText(u.cpf).includes(textQuery) ||
-              (digitQuery.length > 0 &&
-                normalizeDigits(u.cpf).includes(digitQuery));
-
-            if (userSearchField === 'NAME') return matchesName;
-            if (userSearchField === 'EMAIL') return matchesEmail;
-            if (userSearchField === 'PHONE') return matchesPhone;
-            if (userSearchField === 'CPF') return matchesCpf;
-            return matchesName || matchesEmail || matchesPhone || matchesCpf;
-          })
-          .sort((a, b) => {
-            const byDisplay = getUserDisplayName(a).localeCompare(
-              getUserDisplayName(b),
-              'pt-BR',
-              { sensitivity: 'base' },
-            );
-            if (byDisplay !== 0) return byDisplay;
-            return a.name.localeCompare(b.name, 'pt-BR', {
-              sensitivity: 'base',
-            });
+        const sortedAllUsers = [...users].sort((a, b) => {
+          const byDisplay = getUserDisplayName(a).localeCompare(
+            getUserDisplayName(b),
+            'pt-BR',
+            { sensitivity: 'base' },
+          );
+          if (byDisplay !== 0) return byDisplay;
+          return a.name.localeCompare(b.name, 'pt-BR', {
+            sensitivity: 'base',
           });
+        });
+
+        const filteredUsers = sortedAllUsers.filter((u) => {
+          if (
+            userStatusFilter !== 'ALL' &&
+            u.approvalStatus !== userStatusFilter
+          ) {
+            return false;
+          }
+          if (userOnlyDuplicates && !duplicateReasonsByUserId.has(u.id)) {
+            return false;
+          }
+          if (!textQuery) return true;
+
+          const matchesName =
+            normalizeText(u.name).includes(textQuery) ||
+            normalizeText(u.displayName).includes(textQuery);
+          const matchesEmail = normalizeText(u.email).includes(textQuery);
+          const matchesPhone =
+            normalizeText(u.whatsappPhone).includes(textQuery) ||
+            (digitQuery.length > 0 &&
+              normalizeDigits(u.whatsappPhone).includes(digitQuery));
+          const matchesCpf =
+            normalizeText(u.cpf).includes(textQuery) ||
+            (digitQuery.length > 0 &&
+              normalizeDigits(u.cpf).includes(digitQuery));
+
+          if (userSearchField === 'NAME') return matchesName;
+          if (userSearchField === 'EMAIL') return matchesEmail;
+          if (userSearchField === 'PHONE') return matchesPhone;
+          if (userSearchField === 'CPF') return matchesCpf;
+          return matchesName || matchesEmail || matchesPhone || matchesCpf;
+        });
 
         const hasActiveUserFilters =
           Boolean(rawQuery) ||
           userSearchField !== 'ALL' ||
-          userStatusFilter !== 'ALL';
+          userStatusFilter !== 'ALL' ||
+          userOnlyDuplicates;
 
         return (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
@@ -1468,10 +1566,140 @@ export function AdminPage() {
                 alfabética (A–Z).
               </p>
             </div>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {filteredUsers.length} de {users.length} exibido(s)
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {filteredUsers.length} de {users.length} exibido(s)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowMergePanel((prev) => !prev)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+              >
+                <GitMerge className="h-3.5 w-3.5" />
+                {showMergePanel ? 'Fechar mesclagem' : 'Mesclar Contas'}
+              </button>
+            </div>
           </div>
+
+          {mergeSuccess && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-medium text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+              <span>{mergeSuccess}</span>
+              <button
+                type="button"
+                onClick={() => setMergeSuccess('')}
+                className="rounded p-0.5 text-brand-600 hover:bg-brand-100 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                aria-label="Fechar aviso"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {showMergePanel && (
+            <form
+              onSubmit={handleMergeUsers}
+              className="mb-5 space-y-3.5 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/10"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-indigo-950 dark:text-indigo-200">
+                    <GitMerge className="h-4 w-4" />
+                    Mesclar Contas Duplicadas
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                    Transfere todas as participações em bolões, créditos de
+                    prêmio, saques, feedbacks e dados faltantes (CPF, WhatsApp,
+                    PIX) da conta duplicada para a conta principal e encerra a
+                    duplicada.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMergePanel(false)}
+                  aria-label="Fechar"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    1. Conta duplicada (será absorvida e encerrada)
+                  </label>
+                  <select
+                    required
+                    value={mergeSourceId}
+                    onChange={(e) => setMergeSourceId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  >
+                    <option value="">Selecione a conta duplicada...</option>
+                    {sortedAllUsers
+                      .filter(
+                        (u) =>
+                          u.id !== currentUser?.id && u.id !== mergeTargetId,
+                      )
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {getUserDisplayName(u)} — {u.email}
+                          {u.cpf ? ` (${u.cpf})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-brand-700 dark:text-brand-300">
+                    2. Conta principal (será mantida ativa)
+                  </label>
+                  <select
+                    required
+                    value={mergeTargetId}
+                    onChange={(e) => setMergeTargetId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  >
+                    <option value="">Selecione a conta principal...</option>
+                    {sortedAllUsers
+                      .filter((u) => u.id !== mergeSourceId)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {getUserDisplayName(u)} — {u.email}
+                          {u.cpf ? ` (${u.cpf})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMergePanel(false);
+                    setMergeSourceId('');
+                    setMergeTargetId('');
+                  }}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    mergingUsers ||
+                    !mergeSourceId ||
+                    !mergeTargetId ||
+                    mergeSourceId === mergeTargetId
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400"
+                >
+                  <GitMerge className="h-3.5 w-3.5" />
+                  {mergingUsers ? 'Mesclando...' : 'Unificar contas'}
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="mb-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
             <div className="grid gap-2.5 sm:grid-cols-12">
@@ -1554,6 +1782,20 @@ export function AdminPage() {
                     {st.label}
                   </button>
                 ))}
+                {duplicateCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setUserOnlyDuplicates((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                      userOnlyDuplicates
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-gold-500/40 dark:bg-gold-500/15 dark:text-gold-300'
+                    }`}
+                  >
+                    <AlertTriangle className="h-3 w-3" />
+                    Possíveis duplicados ({duplicateCount})
+                  </button>
+                )}
               </div>
 
               {hasActiveUserFilters && (
@@ -1563,6 +1805,7 @@ export function AdminPage() {
                     setUserSearch('');
                     setUserSearchField('ALL');
                     setUserStatusFilter('ALL');
+                    setUserOnlyDuplicates(false);
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 >
@@ -1618,6 +1861,16 @@ export function AdminPage() {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {duplicateReasonsByUserId.has(u.id) && (
+                      <span
+                        title={`Possível conta duplicada: ${duplicateReasonsByUserId.get(u.id)?.join(', ')}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-gold-500/40 dark:bg-gold-500/15 dark:text-gold-300"
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        Possível duplicado (
+                        {duplicateReasonsByUserId.get(u.id)?.join(', ')})
+                      </span>
+                    )}
                     {u.role === 'ADMIN' && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
                         <ShieldCheck className="h-3 w-3" />
@@ -1679,6 +1932,21 @@ export function AdminPage() {
                         {resettingUserId === u.id
                           ? 'Gerando...'
                           : 'Zerar Senha'}
+                      </button>
+                    )}
+                    {u.id !== currentUser?.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMergeSourceId(u.id);
+                          setMergeTargetId('');
+                          setShowMergePanel(true);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+                      >
+                        <GitMerge className="h-3.5 w-3.5" />
+                        Mesclar
                       </button>
                     )}
                   </div>

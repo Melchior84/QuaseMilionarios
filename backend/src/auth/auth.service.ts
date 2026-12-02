@@ -912,7 +912,27 @@ export class AuthService {
         if (!this.isValidCpfDigits(digits)) {
           throw new BadRequestException('Informe um número de CPF válido.');
         }
-        data.cpf = this.formatCpf(digits);
+        const formattedCpf = this.formatCpf(digits);
+        const existingWithCpf = await this.prisma.appUser.findFirst({
+          where: {
+            deletedAt: null,
+            id: { not: userId },
+            OR: [{ cpf: formattedCpf }, { cpf: digits }],
+          },
+          select: { email: true },
+        });
+        if (existingWithCpf) {
+          const [local, domain] = existingWithCpf.email.split('@');
+          const maskedLocal =
+            local.length <= 2
+              ? `${local[0] || '*'}***`
+              : `${local.slice(0, 2)}***${local.slice(-1)}`;
+          const maskedEmail = domain ? `${maskedLocal}@${domain}` : '***';
+          throw new ConflictException(
+            `Este CPF já está cadastrado em outra conta (${maskedEmail}). Faça login com ela ou fale com o administrador para unificar suas contas.`,
+          );
+        }
+        data.cpf = formattedCpf;
       }
     }
 

@@ -427,10 +427,26 @@ export function AuthPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                  Nome completo
-                </label>
+              <>
+                <div className="rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+                  Já participou antes? Use o <strong>mesmo e-mail</strong> na aba{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError('');
+                    }}
+                    className="font-bold underline hover:text-sky-700 dark:hover:text-sky-100"
+                  >
+                    Entrar
+                  </button>{' '}
+                  para manter seu histórico e créditos na Carteira (se esqueceu a
+                  senha, clique em <em>Esqueci minha senha</em>).
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    Nome completo
+                  </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                   <input
@@ -442,7 +458,8 @@ export function AuthPage() {
                     className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder-slate-500"
                   />
                 </div>
-              </div>
+                </div>
+              </>
             )}
 
             <div>

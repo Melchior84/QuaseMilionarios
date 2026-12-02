@@ -13,6 +13,7 @@ import * as argon2 from 'argon2';
 import { randomInt } from 'crypto';
 import { AuthPrismaService } from '../prisma/auth-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MergeUsersDto } from './dto/merge-users.dto';
 
 function generateTemporaryPassword(length = 10): string {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -223,6 +224,186 @@ export class UsersService {
       temporaryPassword,
       message:
         'Senha provisória gerada com sucesso. O usuário será obrigado a definir uma nova senha no próximo login.',
+    };
+  }
+
+  async mergeUsers(dto: MergeUsersDto, admin: AppUser) {
+    if (dto.sourceUserId === dto.targetUserId) {
+      throw new BadRequestException(
+        'Selecione duas contas diferentes para realizar a mesclagem.',
+      );
+    }
+
+    if (dto.sourceUserId === admin.id) {
+      throw new BadRequestException(
+        'Você não pode encerrar a sua própria conta como conta duplicada.',
+      );
+    }
+
+    const [source, target] = await Promise.all([
+      this.prisma.appUser.findFirst({
+        where: { id: dto.sourceUserId, deletedAt: null },
+      }),
+      this.prisma.appUser.findFirst({
+        where: { id: dto.targetUserId, deletedAt: null },
+      }),
+    ]);
+
+    if (!source) {
+      throw new NotFoundException(
+        'Conta duplicada (origem) não encontrada ou já encerrada.',
+      );
+    }
+    if (!target) {
+      throw new NotFoundException(
+        'Conta principal (destino) não encontrada ou já encerrada.',
+      );
+    }
+
+    const now = new Date();
+
+    const transferred = await this.prisma.$transaction(async (tx) => {
+      const [
+        participationsRes,
+        creditUsagesRes,
+        withdrawalsRes,
+        feedbacksRes,
+        feedbackMessagesRes,
+        createdPoolsRes,
+      ] = await Promise.all([
+        tx.poolParticipation.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        }),
+        tx.prizeCreditUsage.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        }),
+        tx.prizeWithdrawalRequest.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        }),
+        tx.userFeedback.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        }),
+        tx.feedbackMessage.updateMany({
+          where: { authorId: source.id },
+          data: { authorId: target.id },
+        }),
+        tx.pool.updateMany({
+          where: { createdById: source.id },
+          data: { createdById: target.id },
+        }),
+      ]);
+
+      await Promise.all([
+        tx.poolParticipation.updateMany({
+          where: { confirmedById: source.id },
+          data: { confirmedById: target.id },
+        }),
+        tx.poolParticipation.updateMany({
+          where: { prizePaidById: source.id },
+          data: { prizePaidById: target.id },
+        }),
+        tx.prizeCreditUsage.updateMany({
+          where: { settledById: source.id },
+          data: { settledById: target.id },
+        }),
+        tx.prizeWithdrawalRequest.updateMany({
+          where: { processedById: source.id },
+          data: { processedById: target.id },
+        }),
+        tx.userFeedback.updateMany({
+          where: { repliedById: source.id },
+          data: { repliedById: target.id },
+        }),
+        tx.emailVerificationToken.updateMany({
+          where: { appUserId: source.id, usedAt: null },
+          data: { usedAt: now },
+        }),
+      ]);
+
+      // Completa dados cadastrais na conta principal se estiverem vazios
+      await tx.appUser.update({
+        where: { id: target.id },
+        data: {
+          displayName: target.displayName || source.displayName,
+          cpf: target.cpf || source.cpf,
+          whatsappPhone: target.whatsappPhone || source.whatsappPhone,
+          pixKey: target.pixKey || source.pixKey,
+          isAdultConfirmed:
+            target.isAdultConfirmed || source.isAdultConfirmed,
+          adultConfirmedAt:
+            target.adultConfirmedAt || source.adultConfirmedAt,
+          ...(target.approvalStatus !== ApprovalStatus.APPROVED &&
+          source.approvalStatus === ApprovalStatus.APPROVED
+            ? {
+                approvalStatus: ApprovalStatus.APPROVED,
+                approvedById: admin.id,
+                approvedAt: now,
+              }
+            : {}),
+        },
+      });
+
+      // Encerra/arquiva a conta duplicada no app preservando integridade
+      await tx.appUser.update({
+        where: { id: source.id },
+        data: {
+          email: `merged+${source.id}@archived.local`,
+          authUserId: `merged_${source.id}`,
+          cpf: null,
+          whatsappPhone: null,
+          pixKey: null,
+          receiveEmails: false,
+          approvalStatus: ApprovalStatus.REJECTED,
+          deletedAt: now,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tableName: 'AppUser',
+          recordId: target.id,
+          action: AuditAction.UPDATE,
+          actorId: admin.id,
+          actorName: admin.displayName?.trim() || admin.name,
+          actorEmail: admin.email,
+          previousData: {
+            mergedSourceUserId: source.id,
+            mergedSourceEmail: source.email,
+            mergedSourceName: source.name,
+          },
+          newData: {
+            targetUserId: target.id,
+            targetEmail: target.email,
+            transferredParticipations: participationsRes.count,
+            transferredPrizeCreditUsages: creditUsagesRes.count,
+            transferredWithdrawalRequests: withdrawalsRes.count,
+            transferredFeedbacks: feedbacksRes.count,
+            transferredFeedbackMessages: feedbackMessagesRes.count,
+            transferredCreatedPools: createdPoolsRes.count,
+          },
+          changedFields: ['mergedAccounts'],
+        },
+      });
+
+      return {
+        participations: participationsRes.count,
+        prizeCreditUsages: creditUsagesRes.count,
+        withdrawalRequests: withdrawalsRes.count,
+        feedbacks: feedbacksRes.count,
+        pools: createdPoolsRes.count,
+      };
+    });
+
+    return {
+      message: `Conta ${source.email} mesclada com sucesso em ${target.email}!`,
+      targetUserId: target.id,
+      sourceEmail: source.email,
+      targetEmail: target.email,
+      transferred,
     };
   }
 }

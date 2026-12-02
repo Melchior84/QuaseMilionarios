@@ -141,7 +141,6 @@ export function OrganizationPage() {
   const [drawnNumbersInput, setDrawnNumbersInput] = useState('');
   const [resultNotesInput, setResultNotesInput] = useState('');
   const [wonPrizeInput, setWonPrizeInput] = useState('');
-  const [markAsFinished, setMarkAsFinished] = useState(true);
   const [savingResult, setSavingResult] = useState(false);
   const [sendingResultEmail, setSendingResultEmail] = useState(false);
   const [updatingPayoutUserId, setUpdatingPayoutUserId] = useState<
@@ -612,7 +611,6 @@ export function OrganizationPage() {
           Number.isFinite(parsedWonPrize) && parsedWonPrize > 0
             ? parsedWonPrize
             : 0,
-        markAsFinished,
       });
       setFeedback(
         'Resultado registrado! Os acertos de cada jogo foram conferidos automaticamente.',
@@ -2541,16 +2539,6 @@ export function OrganizationPage() {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                        <input
-                          type="checkbox"
-                          checked={markAsFinished}
-                          onChange={(e) => setMarkAsFinished(e.target.checked)}
-                          className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-                        />
-                        <span>Marcar bolão como Encerrado</span>
-                      </label>
-
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="submit"

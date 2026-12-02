@@ -15,6 +15,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { MergeUsersDto } from './dto/merge-users.dto';
 import {
   UpdateUserAuditorDto,
   UpdateUserRoleDto,
@@ -54,6 +55,12 @@ export class UsersController {
   @Patch(':id/auditor')
   updateAuditor(@Param('id') id: string, @Body() dto: UpdateUserAuditorDto) {
     return this.usersService.updateAuditor(id, dto.isAuditor);
+  }
+
+  @HttpCode(200)
+  @Post('merge')
+  mergeUsers(@Body() dto: MergeUsersDto, @CurrentUser() admin: AppUser) {
+    return this.usersService.mergeUsers(dto, admin);
   }
 
   @HttpCode(200)

@@ -1547,7 +1547,6 @@ export class PoolsService {
       }
     }
 
-    const markAsFinished = dto.markAsFinished ?? true;
     const nextWonPrizeAmount =
       dto.wonPrizeAmount !== undefined
         ? dto.wonPrizeAmount > 0
@@ -1562,7 +1561,7 @@ export class PoolsService {
         resultNotes: dto.resultNotes?.trim() || null,
         wonPrizeAmount: nextWonPrizeAmount,
         resultRecordedAt: new Date(),
-        ...(markAsFinished ? { status: PoolStatus.FINISHED } : {}),
+        status: PoolStatus.FINISHED,
       },
     });
   }

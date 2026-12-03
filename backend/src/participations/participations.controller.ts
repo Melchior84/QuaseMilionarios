@@ -46,13 +46,13 @@ export class ParticipationsController {
   }
 
   @Post('pools/:poolId/participations/manual')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   createManual(
     @Param('poolId') poolId: string,
-    @CurrentUser() admin: AppUser,
+    @CurrentUser() actor: AppUser,
     @Body() dto: AdminCreateParticipationDto,
   ) {
-    return this.service.createManualByAdmin(poolId, admin.id, dto);
+    return this.service.createManualByAdmin(poolId, actor, dto);
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 15 } })
@@ -82,21 +82,21 @@ export class ParticipationsController {
   }
 
   @Patch('participations/:id/confirm')
-  @Roles(UserRole.ADMIN)
-  confirm(@Param('id') id: string, @CurrentUser() admin: AppUser) {
-    return this.service.updateStatus(id, PaymentStatus.CONFIRMED, admin.id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  confirm(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.service.updateStatus(id, PaymentStatus.CONFIRMED, actor);
   }
 
   @Patch('participations/:id/reject')
-  @Roles(UserRole.ADMIN)
-  reject(@Param('id') id: string, @CurrentUser() admin: AppUser) {
-    return this.service.updateStatus(id, PaymentStatus.REJECTED, admin.id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  reject(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.service.updateStatus(id, PaymentStatus.REJECTED, actor);
   }
 
   @Patch('participations/:id/revert')
-  @Roles(UserRole.ADMIN)
-  revert(@Param('id') id: string, @CurrentUser() admin: AppUser) {
-    return this.service.updateStatus(id, PaymentStatus.PENDING, admin.id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  revert(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.service.updateStatus(id, PaymentStatus.PENDING, actor);
   }
 
   @Post('participations/:id/withdraw-regret')

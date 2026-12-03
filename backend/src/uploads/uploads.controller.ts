@@ -50,7 +50,11 @@ export class UploadsController {
     if (type === 'receipts') {
       const participation = await this.prisma.poolParticipation.findFirst({
         where: { receiptUrl: dbPath },
-        select: { id: true, userId: true },
+        select: {
+          id: true,
+          userId: true,
+          pool: { select: { createdById: true } },
+        },
       });
 
       if (!participation) {
@@ -61,8 +65,15 @@ export class UploadsController {
         user.role === UserRole.ADMIN ||
         user.isAuditor ||
         user.role === UserRole.AUDITOR;
+      const isPoolOrganizer =
+        user.role === UserRole.ORGANIZER &&
+        participation.pool.createdById === user.id;
 
-      if (!isAdminOrAuditor && participation.userId !== user.id) {
+      if (
+        !isAdminOrAuditor &&
+        !isPoolOrganizer &&
+        participation.userId !== user.id
+      ) {
         throw new ForbiddenException(
           'Você não tem permissão para acessar este comprovante.',
         );
@@ -72,7 +83,7 @@ export class UploadsController {
         where: { fileUrl: dbPath },
         select: {
           id: true,
-          pool: { select: { status: true } },
+          pool: { select: { status: true, createdById: true } },
         },
       });
 
@@ -84,8 +95,15 @@ export class UploadsController {
         user.role === UserRole.ADMIN ||
         user.isAuditor ||
         user.role === UserRole.AUDITOR;
+      const isPoolOrganizer =
+        user.role === UserRole.ORGANIZER &&
+        ticket.pool.createdById === user.id;
 
-      if (!isAdminOrAuditor && ticket.pool.status === PoolStatus.OPEN) {
+      if (
+        !isAdminOrAuditor &&
+        !isPoolOrganizer &&
+        ticket.pool.status === PoolStatus.OPEN
+      ) {
         throw new ForbiddenException(
           'Os bilhetes ficam disponíveis aos participantes após o fechamento do bolão.',
         );

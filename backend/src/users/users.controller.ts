@@ -24,26 +24,32 @@ import { UsersService } from './users.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  findAll(@Query('status') status?: ApprovalStatus) {
-    return this.usersService.findAll(status);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  findAll(
+    @CurrentUser() user: AppUser,
+    @Query('status') status?: ApprovalStatus,
+  ) {
+    return this.usersService.findAll(status, user);
   }
 
   @Patch(':id/approve')
+  @Roles(UserRole.ADMIN)
   approve(@Param('id') id: string, @CurrentUser() admin: AppUser) {
     return this.usersService.approve(id, admin.id);
   }
 
   @Patch(':id/reject')
+  @Roles(UserRole.ADMIN)
   reject(@Param('id') id: string, @CurrentUser() admin: AppUser) {
     return this.usersService.reject(id, admin.id);
   }
 
   @Patch(':id/role')
+  @Roles(UserRole.ADMIN)
   updateRole(
     @Param('id') id: string,
     @Body() dto: UpdateUserRoleDto,
@@ -53,18 +59,21 @@ export class UsersController {
   }
 
   @Patch(':id/auditor')
+  @Roles(UserRole.ADMIN)
   updateAuditor(@Param('id') id: string, @Body() dto: UpdateUserAuditorDto) {
     return this.usersService.updateAuditor(id, dto.isAuditor);
   }
 
   @HttpCode(200)
   @Post('merge')
+  @Roles(UserRole.ADMIN)
   mergeUsers(@Body() dto: MergeUsersDto, @CurrentUser() admin: AppUser) {
     return this.usersService.mergeUsers(dto, admin);
   }
 
   @HttpCode(200)
   @Post(':id/reset-password')
+  @Roles(UserRole.ADMIN)
   resetPassword(@Param('id') id: string, @CurrentUser() admin: AppUser) {
     return this.usersService.resetPassword(id, admin);
   }

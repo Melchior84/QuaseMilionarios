@@ -24,6 +24,7 @@ import {
   createMulterOptions,
   validateUploadedFileSignature,
 } from '../common/multer.config';
+import { AdminRewindPoolStatusDto } from './dto/admin-rewind-pool-status.dto';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
@@ -51,103 +52,131 @@ export class PoolsController {
   }
 
   @Post()
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  create(@Body() dto: CreatePoolDto, @CurrentUser() actor: AppUser) {
+    return this.poolsService.create(dto, actor.id);
+  }
+
+  @Patch(':id/admin-status')
   @Roles(UserRole.ADMIN)
-  create(@Body() dto: CreatePoolDto, @CurrentUser() admin: AppUser) {
-    return this.poolsService.create(dto, admin.id);
+  adminSetPoolStatus(
+    @Param('id') id: string,
+    @Body() dto: AdminRewindPoolStatusDto,
+    @CurrentUser() admin: AppUser,
+  ) {
+    return this.poolsService.adminSetPoolStatus(id, dto, admin);
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
-  update(@Param('id') id: string, @Body() dto: UpdatePoolDto) {
-    return this.poolsService.update(id, dto);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdatePoolDto,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.update(id, dto, actor);
   }
 
   @Post(':id/send-closing-emails')
-  @Roles(UserRole.ADMIN)
-  sendClosingEmails(@Param('id') id: string) {
-    return this.poolsService.sendClosingEmails(id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  sendClosingEmails(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.poolsService.sendClosingEmails(id, actor);
   }
 
   @Post(':id/validate-participants')
-  @Roles(UserRole.ADMIN)
-  validateParticipants(@Param('id') id: string) {
-    return this.poolsService.validateParticipants(id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  validateParticipants(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.poolsService.validateParticipants(id, actor);
   }
 
   @Patch(':id/result')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   recordResult(
     @Param('id') id: string,
     @Body() dto: RecordResultDto,
-    @CurrentUser() admin: AppUser,
+    @CurrentUser() actor: AppUser,
   ) {
-    return this.poolsService.recordResult(id, dto, admin.id);
+    return this.poolsService.recordResult(id, dto, actor);
   }
 
   @Post(':id/send-result-emails')
-  @Roles(UserRole.ADMIN)
-  sendResultEmails(@Param('id') id: string) {
-    return this.poolsService.sendResultEmails(id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  sendResultEmails(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.poolsService.sendResultEmails(id, actor);
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
-  remove(@Param('id') id: string) {
-    return this.poolsService.remove(id);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  remove(@Param('id') id: string, @CurrentUser() actor: AppUser) {
+    return this.poolsService.remove(id, actor);
   }
 
   @Post(':id/games')
-  @Roles(UserRole.ADMIN)
-  addGame(@Param('id') id: string, @Body() dto: CreatePoolGameDto) {
-    return this.poolsService.addGame(id, dto);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  addGame(
+    @Param('id') id: string,
+    @Body() dto: CreatePoolGameDto,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.addGame(id, dto, actor);
   }
 
   @Patch(':id/games/:gameId')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   updateGame(
     @Param('id') id: string,
     @Param('gameId') gameId: string,
     @Body() dto: CreatePoolGameDto,
+    @CurrentUser() actor: AppUser,
   ) {
-    return this.poolsService.updateGame(id, gameId, dto);
+    return this.poolsService.updateGame(id, gameId, dto, actor);
   }
 
   @Delete(':id/games/:gameId')
-  @Roles(UserRole.ADMIN)
-  removeGame(@Param('id') id: string, @Param('gameId') gameId: string) {
-    return this.poolsService.removeGame(id, gameId);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  removeGame(
+    @Param('id') id: string,
+    @Param('gameId') gameId: string,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.removeGame(id, gameId, actor);
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @Post(':id/tickets')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   @UseInterceptors(FileInterceptor('file', createMulterOptions('tickets')))
   addTicket(
     @Param('id') id: string,
     @Body('title') title: string,
     @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() actor: AppUser,
   ) {
     if (!file) {
       throw new BadRequestException('Anexe a imagem ou PDF do bilhete.');
     }
     validateUploadedFileSignature(file);
-    return this.poolsService.addTicket(id, title, file);
+    return this.poolsService.addTicket(id, title, file, actor);
   }
 
   @Delete(':id/tickets/:ticketId')
-  @Roles(UserRole.ADMIN)
-  removeTicket(@Param('id') id: string, @Param('ticketId') ticketId: string) {
-    return this.poolsService.removeTicket(id, ticketId);
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  removeTicket(
+    @Param('id') id: string,
+    @Param('ticketId') ticketId: string,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.removeTicket(id, ticketId, actor);
   }
 
   @Patch(':id/prize-payout/:userId')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   updatePrizePayout(
     @Param('id') id: string,
     @Param('userId') userId: string,
     @Body() dto: UpdatePrizePayoutDto,
-    @CurrentUser() admin: AppUser,
+    @CurrentUser() actor: AppUser,
   ) {
-    return this.poolsService.updatePrizePayout(id, userId, dto.paid, admin.id);
+    return this.poolsService.updatePrizePayout(id, userId, dto.paid, actor);
   }
 }

@@ -117,3 +117,8 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-02 | Filtro "Apenas bolões que participo" na Central de Resultados | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Integração WhatsApp (`wa.me`) em Organização, Resultados e Admin | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-02 | Lista expansível e ordenação recente na Central de Resultados | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Separação RBAC `ORGANIZER` vs `ADMIN` + ownership de bolões | `npx.cmd prisma db push`, `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Separação Pendentes (topo) e Aprovados (abaixo) em Admin > Usuários | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Travas anti-flood em Feedbacks + limpeza em massa no Admin | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Linha do Tempo e retorno de status de bolões (`AdminPage`) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Separação Pendentes/Confirmados em ordem alfabética (Organização > Pagamentos) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

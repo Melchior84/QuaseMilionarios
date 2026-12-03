@@ -326,7 +326,7 @@ export function PoolsPage() {
             Nenhum bolão encontrado nesta categoria
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {user?.role === 'ADMIN'
+            {user?.role === 'ADMIN' || user?.role === 'ORGANIZER'
               ? 'Acesse o painel Organização no menu superior para abrir o próximo bolão.'
               : 'Assim que um organizador abrir um bolão, ele aparecerá aqui.'}
           </p>

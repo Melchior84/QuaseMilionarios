@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
+  Clock,
   Copy,
   Dices,
   Egg,
@@ -25,9 +27,11 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
+  Ticket,
   Trash2,
   Users,
   Wallet,
@@ -49,6 +53,7 @@ import {
   OrganizerSettlementPair,
   OrganizerSettlementsResponse,
   PoolParticipation,
+  PoolSummary,
   PrizeWithdrawalRequestItem,
   TrustedDomain,
   UserFeedbackItem,
@@ -59,6 +64,7 @@ import {
 } from './FeedbackPage';
 import {
   calculateCombinations,
+  EFFECTIVE_POOL_STATUS_META,
   formatCurrency,
   formatDateTime,
   getUserDisplayName,
@@ -72,6 +78,7 @@ export function AdminPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const [tab, setTab] = useState<
     | 'payments'
+    | 'pools'
     | 'withdrawals'
     | 'settlements'
     | 'users'
@@ -80,6 +87,24 @@ export function AdminPage() {
     | 'feedbacks'
     | 'home-page'
   >('payments');
+
+  const [adminPools, setAdminPools] = useState<PoolSummary[]>([]);
+  const [adminPoolsFilter, setAdminPoolsFilter] = useState<
+    'ACTIVE' | 'FINISHED' | 'ALL'
+  >('ACTIVE');
+  const [adminPoolsSearch, setAdminPoolsSearch] = useState('');
+  const [rewindDraft, setRewindDraft] = useState<{
+    poolId: string;
+    targetStatus:
+      | 'OPEN'
+      | 'VALIDATING_PARTICIPANTS'
+      | 'AWAITING_DRAW'
+      | 'AWAITING_RESULT';
+    newJoinDeadlineAt: string;
+    reason: string;
+  } | null>(null);
+  const [savingRewind, setSavingRewind] = useState(false);
+  const [rewindFeedback, setRewindFeedback] = useState('');
 
   const [pendingPayments, setPendingPayments] = useState<PoolParticipation[]>(
     [],
@@ -181,6 +206,7 @@ export function AdminPage() {
     try {
       const [
         paymentsRes,
+        poolsRes,
         withdrawalsRes,
         settlementsRes,
         usersRes,
@@ -190,6 +216,9 @@ export function AdminPage() {
         siteConfigRes,
       ] = await Promise.all([
         api.get<PoolParticipation[]>('/participations/pending'),
+        api
+          .get<PoolSummary[]>('/pools')
+          .catch(() => ({ data: [] as PoolSummary[] })),
         api
           .get<PrizeWithdrawalRequestItem[]>('/wallet/admin/withdrawals')
           .catch(() => ({ data: [] as PrizeWithdrawalRequestItem[] })),
@@ -223,6 +252,7 @@ export function AdminPage() {
           })),
       ]);
       setPendingPayments(paymentsRes.data);
+      setAdminPools(poolsRes.data);
       setWithdrawals(withdrawalsRes.data);
       setSettlements(settlementsRes.data);
       setUsers(usersRes.data);
@@ -282,6 +312,92 @@ export function AdminPage() {
     };
   }, [loadAll]);
 
+  const toLocalDateTimeValue = (date: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  };
+
+  const computeSuggestedJoinDeadline = (pool: PoolSummary, addMinutes: number) => {
+    const now = new Date();
+    const drawAt = new Date(pool.drawAt);
+    const maxBeforeDraw = new Date(drawAt.getTime() - 60 * 1000);
+    const candidate = new Date(now.getTime() + addMinutes * 60 * 1000);
+    const chosen = candidate < maxBeforeDraw ? candidate : maxBeforeDraw;
+    return toLocalDateTimeValue(chosen > now ? chosen : candidate);
+  };
+
+  const handleOpenRewind = (
+    pool: PoolSummary,
+    targetStatus:
+      | 'OPEN'
+      | 'VALIDATING_PARTICIPANTS'
+      | 'AWAITING_DRAW'
+      | 'AWAITING_RESULT',
+  ) => {
+    setError('');
+    setRewindFeedback('');
+    const currentDeadline = new Date(pool.joinDeadlineAt);
+    const now = new Date();
+    const defaultDeadline =
+      targetStatus === 'OPEN'
+        ? currentDeadline > now
+          ? toLocalDateTimeValue(currentDeadline)
+          : computeSuggestedJoinDeadline(pool, 30)
+        : '';
+    setRewindDraft({
+      poolId: pool.id,
+      targetStatus,
+      newJoinDeadlineAt: defaultDeadline,
+      reason: '',
+    });
+  };
+
+  const handleConfirmRewind = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rewindDraft) return;
+    setSavingRewind(true);
+    setError('');
+    setRewindFeedback('');
+    try {
+      const payload: {
+        targetStatus:
+          | 'OPEN'
+          | 'VALIDATING_PARTICIPANTS'
+          | 'AWAITING_DRAW'
+          | 'AWAITING_RESULT';
+        newJoinDeadlineAt?: string;
+        reason?: string;
+      } = {
+        targetStatus: rewindDraft.targetStatus,
+        reason: rewindDraft.reason.trim() || undefined,
+      };
+      if (
+        rewindDraft.targetStatus === 'OPEN' &&
+        rewindDraft.newJoinDeadlineAt
+      ) {
+        payload.newJoinDeadlineAt = new Date(
+          rewindDraft.newJoinDeadlineAt,
+        ).toISOString();
+      }
+      const { data } = await api.patch<{ message: string }>(
+        `/pools/${rewindDraft.poolId}/admin-status`,
+        payload,
+      );
+      setRewindDraft(null);
+      setRewindFeedback(data.message || 'Status do bolão atualizado!');
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Não foi possível retornar o status do bolão.',
+        ),
+      );
+    } finally {
+      setSavingRewind(false);
+    }
+  };
+
   const handlePaymentAction = async (
     id: string,
     action: 'confirm' | 'reject',
@@ -313,6 +429,18 @@ export function AdminPage() {
       await loadAll();
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao alterar permissão.'));
+    }
+  };
+
+  const handleToggleOrganizer = async (target: AppUser) => {
+    const nextRole = target.role === 'ORGANIZER' ? 'USER' : 'ORGANIZER';
+    try {
+      await api.patch(`/users/${target.id}/role`, { role: nextRole });
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(err, 'Erro ao alterar permissão de organizador.'),
+      );
     }
   };
 
@@ -625,6 +753,32 @@ export function AdminPage() {
     }
   };
 
+  const handleDeleteOpenFeedbacksByUser = async (
+    userId: string,
+    userName: string,
+    count: number,
+  ) => {
+    if (
+      !window.confirm(
+        `Excluir TODOS os ${count} chamados em aberto de ${userName}? Essa ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    try {
+      await api.delete(`/feedback/user/${userId}/open`);
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          'Erro ao excluir os chamados em aberto deste usuário.',
+        ),
+      );
+    }
+  };
+
   const handlePayWithdrawal = async (item: PrizeWithdrawalRequestItem) => {
     if (
       !window.confirm(
@@ -824,6 +978,18 @@ export function AdminPage() {
                 {pendingPayments.length}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setTab('pools')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'pools'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Ticket className="h-4 w-4" />
+            <span>Bolões</span>
           </button>
 
           <button
@@ -1108,7 +1274,490 @@ export function AdminPage() {
             </div>
           )}
         </section>
-      ) : tab === 'withdrawals' ? (
+      ) : tab === 'pools' ? (() => {
+        const TIMELINE_STEPS = [
+          {
+            id: 'OPEN' as const,
+            shortLabel: 'Aberto',
+            desc: 'Inscrições abertas',
+          },
+          {
+            id: 'VALIDATING_PARTICIPANTS' as const,
+            shortLabel: 'Validando PIX',
+            desc: 'Conferência de pagamentos',
+          },
+          {
+            id: 'AWAITING_DRAW' as const,
+            shortLabel: 'Aguard. Sorteio',
+            desc: 'Participantes validados',
+          },
+          {
+            id: 'AWAITING_RESULT' as const,
+            shortLabel: 'Aguard. Resultado',
+            desc: 'Sorteio realizado',
+          },
+          {
+            id: 'FINISHED' as const,
+            shortLabel: 'Encerrado',
+            desc: 'Resultado registrado',
+          },
+        ];
+
+        const filteredAdminPools = adminPools.filter((p) => {
+          const st = p.effectiveStatus;
+          if (adminPoolsFilter === 'ACTIVE') {
+            if (st === 'FINISHED' || st === 'CANCELLED') return false;
+          } else if (adminPoolsFilter === 'FINISHED') {
+            if (st !== 'FINISHED' && st !== 'CANCELLED') return false;
+          }
+          const q = adminPoolsSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            p.name.toLowerCase().includes(q) ||
+            p.lotteryType.toLowerCase().includes(q) ||
+            p.drawReference.toLowerCase().includes(q) ||
+            getUserDisplayName(p.createdBy).toLowerCase().includes(q)
+          );
+        });
+
+        const nowMs = Date.now();
+
+        return (
+          <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Linha do Tempo dos Bolões ({adminPools.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Controle exclusivo de administradores: acompanhe o estágio de
+                  cada bolão e clique em qualquer etapa anterior da linha do
+                  tempo para retroceder o status (ex.: reabrir para atrasados ou
+                  voltar à conferência de PIX). Tudo fica registrado na
+                  auditoria.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                  {(
+                    [
+                      { id: 'ACTIVE', label: 'Ativos' },
+                      { id: 'FINISHED', label: 'Encerrados' },
+                      { id: 'ALL', label: 'Todos' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setAdminPoolsFilter(f.id)}
+                      className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                        adminPoolsFilter === f.id
+                          ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {rewindFeedback && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-semibold text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  {rewindFeedback}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRewindFeedback('')}
+                  className="rounded p-0.5 hover:bg-brand-100 dark:hover:bg-brand-500/20"
+                  aria-label="Fechar"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="relative max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={adminPoolsSearch}
+                onChange={(e) => setAdminPoolsSearch(e.target.value)}
+                placeholder="Buscar bolão, loteria, concurso ou organizador..."
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-8 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              {adminPoolsSearch && (
+                <button
+                  type="button"
+                  onClick={() => setAdminPoolsSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  aria-label="Limpar busca"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {filteredAdminPools.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+                Nenhum bolão encontrado nesta categoria.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredAdminPools.map((p) => {
+                  const statusMeta = EFFECTIVE_POOL_STATUS_META[p.effectiveStatus];
+                  const currentStepIdx = TIMELINE_STEPS.findIndex(
+                    (s) => s.id === p.effectiveStatus,
+                  );
+                  const drawPassed = nowMs >= new Date(p.drawAt).getTime();
+                  const isCancelled = p.effectiveStatus === 'CANCELLED';
+
+                  // Determina qual etapa anterior pode ser acionada pelo botão rápido
+                  const canRewindTo = (
+                    stepId: (typeof TIMELINE_STEPS)[number]['id'],
+                    stepIdx: number,
+                  ): boolean => {
+                    if (isCancelled || currentStepIdx <= 0) return false;
+                    if (stepIdx >= currentStepIdx) return false;
+                    if (stepId === 'FINISHED') return false;
+                    if (
+                      (stepId === 'OPEN' ||
+                        stepId === 'VALIDATING_PARTICIPANTS' ||
+                        stepId === 'AWAITING_DRAW') &&
+                      drawPassed
+                    ) {
+                      return false;
+                    }
+                    if (stepId === 'AWAITING_RESULT' && !drawPassed) {
+                      return false;
+                    }
+                    return true;
+                  };
+
+                  const previousAllowedStep = (() => {
+                    for (let i = currentStepIdx - 1; i >= 0; i -= 1) {
+                      if (canRewindTo(TIMELINE_STEPS[i].id, i)) {
+                        return TIMELINE_STEPS[i];
+                      }
+                    }
+                    return null;
+                  })();
+
+                  const isEditingThisPool = rewindDraft?.poolId === p.id;
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/70 dark:hover:border-slate-700"
+                    >
+                      {/* Cabeçalho do bolão */}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={`/boloes/${p.id}`}
+                              className="font-display text-sm font-extrabold text-slate-900 hover:text-brand-600 hover:underline dark:text-white dark:hover:text-brand-400"
+                            >
+                              {p.name}
+                            </Link>
+                            <span className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                              {p.lotteryType} • {p.drawReference}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {p.createdBy && (
+                              <span>
+                                Organizador:{' '}
+                                <strong className="text-slate-700 dark:text-slate-200">
+                                  {getUserDisplayName(p.createdBy)}
+                                </strong>
+                              </span>
+                            )}
+                            <span>
+                              Ingresso até:{' '}
+                              <strong>{formatDateTime(p.joinDeadlineAt)}</strong>
+                            </span>
+                            <span>
+                              Sorteio:{' '}
+                              <strong>{formatDateTime(p.drawAt)}</strong>
+                            </span>
+                            <span>
+                              {p.stats.confirmedParticipantsCount} confirmado(s)
+                              {' • '}
+                              {p.stats.confirmedQuotas} cota(s)
+                            </span>
+                          </div>
+                        </div>
+
+                        {previousAllowedStep && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenRewind(
+                                p,
+                                previousAllowedStep.id as
+                                  | 'OPEN'
+                                  | 'VALIDATING_PARTICIPANTS'
+                                  | 'AWAITING_DRAW'
+                                  | 'AWAITING_RESULT',
+                              )
+                            }
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-gold-500/35 dark:bg-gold-500/15 dark:text-gold-300 dark:hover:bg-gold-500/25"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Voltar para {previousAllowedStep.shortLabel}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Linha do Tempo visual (Stepper clicável) */}
+                      {!isCancelled && (
+                        <div className="mt-4 overflow-x-auto pb-1">
+                          <div className="flex min-w-[540px] items-start justify-between">
+                            {TIMELINE_STEPS.map((step, idx) => {
+                              const isCompleted = idx < currentStepIdx;
+                              const isCurrent = idx === currentStepIdx;
+                              const clickable = canRewindTo(step.id, idx);
+                              const isSelectedTarget =
+                                isEditingThisPool &&
+                                rewindDraft?.targetStatus === step.id;
+
+                              return (
+                                <React.Fragment key={step.id}>
+                                  <button
+                                    type="button"
+                                    disabled={!clickable}
+                                    onClick={() => {
+                                      if (clickable) {
+                                        handleOpenRewind(
+                                          p,
+                                          step.id as
+                                            | 'OPEN'
+                                            | 'VALIDATING_PARTICIPANTS'
+                                            | 'AWAITING_DRAW'
+                                            | 'AWAITING_RESULT',
+                                        );
+                                      }
+                                    }}
+                                    title={
+                                      clickable
+                                        ? `Clique para retornar este bolão para "${step.shortLabel}"`
+                                        : isCurrent
+                                          ? `Estágio atual: ${step.shortLabel}`
+                                          : step.desc
+                                    }
+                                    className={`group flex flex-col items-center text-center focus:outline-none ${
+                                      clickable
+                                        ? 'cursor-pointer'
+                                        : 'cursor-default'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-extrabold transition ${
+                                        isSelectedTarget
+                                          ? 'scale-110 border-amber-500 bg-amber-500 text-slate-950 ring-4 ring-amber-400/30'
+                                          : isCurrent
+                                            ? 'border-brand-600 bg-brand-600 text-white ring-4 ring-brand-500/25 dark:border-brand-400 dark:bg-brand-500 dark:text-slate-950'
+                                            : isCompleted && clickable
+                                              ? 'border-brand-500 bg-brand-50 text-brand-700 group-hover:scale-105 group-hover:border-amber-500 group-hover:bg-amber-50 group-hover:text-amber-800 dark:border-brand-500/60 dark:bg-brand-500/15 dark:text-brand-300 dark:group-hover:border-gold-400 dark:group-hover:bg-gold-500/20 dark:group-hover:text-gold-300'
+                                              : isCompleted
+                                                ? 'border-slate-300 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                                                : 'border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600'
+                                      }`}
+                                    >
+                                      {isCompleted ? (
+                                        clickable ? (
+                                          <RotateCcw className="h-3.5 w-3.5 opacity-80 group-hover:opacity-100" />
+                                        ) : (
+                                          <Check className="h-3.5 w-3.5" />
+                                        )
+                                      ) : (
+                                        idx + 1
+                                      )}
+                                    </span>
+                                    <span
+                                      className={`mt-1.5 max-w-[96px] text-[11px] font-bold leading-tight ${
+                                        isSelectedTarget
+                                          ? 'text-amber-700 dark:text-gold-300'
+                                          : isCurrent
+                                            ? 'text-brand-700 dark:text-brand-300'
+                                            : clickable
+                                              ? 'text-slate-700 group-hover:text-amber-700 dark:text-slate-200 dark:group-hover:text-gold-300'
+                                              : 'text-slate-400 dark:text-slate-500'
+                                      }`}
+                                    >
+                                      {step.shortLabel}
+                                    </span>
+                                    <span className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">
+                                      {clickable
+                                        ? 'Clique p/ voltar'
+                                        : isCurrent
+                                          ? 'Atual'
+                                          : ''}
+                                    </span>
+                                  </button>
+
+                                  {idx < TIMELINE_STEPS.length - 1 && (
+                                    <div
+                                      className={`mx-1.5 mt-4 h-0.5 flex-1 rounded-full ${
+                                        idx < currentStepIdx
+                                          ? 'bg-brand-500/70 dark:bg-brand-500/50'
+                                          : 'bg-slate-200 dark:bg-slate-800'
+                                      }`}
+                                    />
+                                  )}
+                                </React.Fragment>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Painel inline de confirmação de retorno de status */}
+                      {isEditingThisPool && rewindDraft && (
+                        <form
+                          onSubmit={handleConfirmRewind}
+                          className="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 dark:border-gold-500/35 dark:bg-gold-500/10"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h4 className="flex items-center gap-1.5 font-display text-xs font-extrabold uppercase tracking-wide text-amber-900 dark:text-gold-300">
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Retornar bolão para:{' '}
+                                {
+                                  TIMELINE_STEPS.find(
+                                    (s) => s.id === rewindDraft.targetStatus,
+                                  )?.shortLabel
+                                }
+                              </h4>
+                              <p className="mt-0.5 text-xs text-amber-950/90 dark:text-amber-100/90">
+                                {rewindDraft.targetStatus === 'OPEN'
+                                  ? 'O bolão voltará a aceitar novas inscrições de participantes até o novo prazo escolhido abaixo.'
+                                  : rewindDraft.targetStatus ===
+                                      'VALIDATING_PARTICIPANTS'
+                                    ? 'A validação antecipada será desfeita e a conferência de pagamentos PIX será reaberta.'
+                                    : rewindDraft.targetStatus ===
+                                        'AWAITING_DRAW'
+                                      ? 'O bolão retornará para Aguardando Sorteio.'
+                                      : 'O encerramento será revertido para Aguardando Resultado (os números sorteados salvos neste bolão serão limpos).'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setRewindDraft(null)}
+                              className="rounded-lg p-1 text-amber-700 hover:bg-amber-200/60 dark:text-gold-300 dark:hover:bg-gold-500/20"
+                              aria-label="Cancelar"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          {rewindDraft.targetStatus === 'OPEN' && (
+                            <div className="space-y-2">
+                              <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                                Novo prazo limite para inscrições (antes do
+                                sorteio em {formatDateTime(p.drawAt)}):
+                              </label>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {[15, 30, 60].map((mins) => (
+                                  <button
+                                    key={mins}
+                                    type="button"
+                                    onClick={() =>
+                                      setRewindDraft((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              newJoinDeadlineAt:
+                                                computeSuggestedJoinDeadline(
+                                                  p,
+                                                  mins,
+                                                ),
+                                            }
+                                          : null,
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-gold-500/40 dark:bg-slate-900 dark:text-gold-300"
+                                  >
+                                    <Clock className="h-3 w-3" />+{mins} min
+                                  </button>
+                                ))}
+                                <input
+                                  type="datetime-local"
+                                  required
+                                  value={rewindDraft.newJoinDeadlineAt}
+                                  onChange={(e) =>
+                                    setRewindDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            newJoinDeadlineAt: e.target.value,
+                                          }
+                                        : null,
+                                    )
+                                  }
+                                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Motivo do retorno (opcional — salvo na auditoria)
+                            </label>
+                            <input
+                              type="text"
+                              value={rewindDraft.reason}
+                              onChange={(e) =>
+                                setRewindDraft((prev) =>
+                                  prev
+                                    ? { ...prev, reason: e.target.value }
+                                    : null,
+                                )
+                              }
+                              placeholder="Ex: Reaberto por 30 min para incluir 2 participantes atrasados"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setRewindDraft(null)}
+                              className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingRewind}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-60"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {savingRewind
+                                ? 'Aplicando...'
+                                : 'Confirmar retorno de status'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })() : tab === 'withdrawals' ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1827,9 +2476,58 @@ export function AdminPage() {
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
               Nenhum usuário encontrado com os filtros informados.
             </div>
-          ) : (
-          <div className="space-y-3">
-            {filteredUsers.map((u) => (
+          ) : (() => {
+            const pendingGroup = filteredUsers.filter(
+              (u) => u.approvalStatus === 'PENDING',
+            );
+            const approvedGroup = filteredUsers.filter(
+              (u) => u.approvalStatus === 'APPROVED',
+            );
+            const rejectedGroup = filteredUsers.filter(
+              (u) => u.approvalStatus === 'REJECTED',
+            );
+
+            const sections = [
+              {
+                key: 'PENDING',
+                title: 'Pendentes de Aprovação',
+                badgeClass:
+                  'bg-amber-100 text-amber-800 dark:bg-gold-500/20 dark:text-gold-300',
+                items: pendingGroup,
+              },
+              {
+                key: 'APPROVED',
+                title: 'Usuários Aprovados',
+                badgeClass:
+                  'bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300',
+                items: approvedGroup,
+              },
+              {
+                key: 'REJECTED',
+                title: 'Recusados',
+                badgeClass:
+                  'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300',
+                items: rejectedGroup,
+              },
+            ].filter((sec) => sec.items.length > 0);
+
+            return (
+              <div className="space-y-6">
+                {sections.map((section) => (
+                  <div key={section.key} className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800">
+                      <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        {section.title}
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${section.badgeClass}`}
+                      >
+                        {section.items.length}
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {section.items.map((u) => (
               <div
                 key={u.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/75 dark:hover:border-slate-700"
@@ -1882,6 +2580,12 @@ export function AdminPage() {
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-gold-500/15 dark:text-gold-300">
                         <ShieldCheck className="h-3 w-3" />
                         Admin
+                      </span>
+                    )}
+                    {u.role === 'ORGANIZER' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-500/20 dark:text-sky-300">
+                        <ClipboardList className="h-3 w-3" />
+                        Organizador
                       </span>
                     )}
                     {(u.isAuditor || u.role === 'AUDITOR') && (
@@ -1959,6 +2663,21 @@ export function AdminPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {u.id !== currentUser?.id && u.role !== 'ADMIN' && (
+                      <button
+                        onClick={() => handleToggleOrganizer(u)}
+                        className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                          u.role === 'ORGANIZER'
+                            ? 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <ClipboardList className="h-3.5 w-3.5" />
+                        {u.role === 'ORGANIZER'
+                          ? 'Remover Organizador'
+                          : 'Tornar Organizador'}
+                      </button>
+                    )}
                     {u.id !== currentUser?.id && (
                       <button
                         onClick={() => handleToggleRole(u)}
@@ -1994,9 +2713,13 @@ export function AdminPage() {
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
-          )}
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </section>
         );
       })() : tab === 'domains' ? (
@@ -2428,6 +3151,36 @@ export function AdminPage() {
                         </button>
 
                         <div className="flex shrink-0 items-center gap-1">
+                          {item.userId &&
+                            (item.status === 'OPEN' ||
+                              item.status === 'IN_REVIEW') && (() => {
+                              const userOpenCount = feedbacks.filter(
+                                (f) =>
+                                  f.userId === item.userId &&
+                                  (f.status === 'OPEN' ||
+                                    f.status === 'IN_REVIEW'),
+                              ).length;
+                              if (userOpenCount < 2) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeleteOpenFeedbacksByUser(
+                                      item.userId,
+                                      item.user
+                                        ? getUserDisplayName(item.user)
+                                        : 'este usuário',
+                                      userOpenCount,
+                                    )
+                                  }
+                                  title={`Excluir todos os ${userOpenCount} chamados em aberto deste usuário`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Limpar {userOpenCount} abertos
+                                </button>
+                              );
+                            })()}
                           <button
                             type="button"
                             onClick={() => handleDeleteFeedback(item.id)}

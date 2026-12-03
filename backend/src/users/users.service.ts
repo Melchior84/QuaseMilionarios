@@ -43,7 +43,25 @@ export class UsersService {
     private authPrisma: AuthPrismaService,
   ) {}
 
-  findAll(status?: ApprovalStatus) {
+  findAll(status?: ApprovalStatus, requester?: AppUser) {
+    if (requester?.role === UserRole.ORGANIZER) {
+      return this.prisma.appUser.findMany({
+        where: {
+          deletedAt: null,
+          approvalStatus: ApprovalStatus.APPROVED,
+        },
+        select: {
+          id: true,
+          name: true,
+          displayName: true,
+          email: true,
+          approvalStatus: true,
+          role: true,
+        },
+        orderBy: [{ name: 'asc' }],
+      });
+    }
+
     return this.prisma.appUser.findMany({
       where: {
         deletedAt: null,
@@ -106,7 +124,9 @@ export class UsersService {
         // Se definir papel exclusivo AUDITOR, garante isAuditor = true
         ...(role === UserRole.AUDITOR ? { isAuditor: true } : {}),
         approvalStatus:
-          role === UserRole.ADMIN || role === UserRole.AUDITOR
+          role === UserRole.ADMIN ||
+          role === UserRole.ORGANIZER ||
+          role === UserRole.AUDITOR
             ? ApprovalStatus.APPROVED
             : user.approvalStatus,
       },

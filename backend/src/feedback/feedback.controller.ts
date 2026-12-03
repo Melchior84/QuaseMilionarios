@@ -34,7 +34,7 @@ export class FeedbackController {
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post()
   create(@CurrentUser() user: AppUser, @Body() dto: CreateFeedbackDto) {
-    return this.feedbackService.create(user.id, dto);
+    return this.feedbackService.create(user, dto);
   }
 
   @Get('my')
@@ -59,6 +59,12 @@ export class FeedbackController {
     @CurrentUser() admin: AppUser,
   ) {
     return this.feedbackService.reply(id, dto, admin);
+  }
+
+  @Delete('user/:userId/open')
+  @Roles(UserRole.ADMIN)
+  removeOpenByUser(@Param('userId') userId: string) {
+    return this.feedbackService.removeOpenByUser(userId);
   }
 
   @Delete(':id')

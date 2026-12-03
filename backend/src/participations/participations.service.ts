@@ -6,9 +6,11 @@ import {
 } from '@nestjs/common';
 import {
   ApprovalStatus,
+  AppUser,
   PaymentStatus,
   PoolStatus,
   Prisma,
+  UserRole,
   WithdrawalStatus,
 } from '@prisma/client';
 import {
@@ -609,8 +611,9 @@ export class ParticipationsService {
   async updateStatus(
     id: string,
     status: PaymentStatus,
-    adminId: string,
+    actor: AppUser,
   ) {
+    const adminId = actor.id;
     const existing = await this.prisma.poolParticipation.findUnique({
       where: { id },
       include: {
@@ -620,6 +623,14 @@ export class ParticipationsService {
     });
     if (!existing) {
       throw new NotFoundException('Participação não encontrada.');
+    }
+    if (
+      actor.role !== UserRole.ADMIN &&
+      existing.pool.createdById !== actor.id
+    ) {
+      throw new ForbiddenException(
+        'Apenas o organizador deste bolão ou um administrador pode alterar o status deste pagamento.',
+      );
     }
 
     if (existing.paymentStatus === PaymentStatus.REFUNDED) {
@@ -837,12 +848,18 @@ export class ParticipationsService {
 
   async createManualByAdmin(
     poolId: string,
-    adminId: string,
+    actor: AppUser,
     dto: AdminCreateParticipationDto,
   ) {
+    const adminId = actor.id;
     const pool = await this.prisma.pool.findUnique({ where: { id: poolId } });
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (actor.role !== UserRole.ADMIN && pool.createdById !== actor.id) {
+      throw new ForbiddenException(
+        'Apenas o organizador deste bolão ou um administrador pode incluir participantes manualmente.',
+      );
     }
     if (
       pool.status === PoolStatus.FINISHED ||

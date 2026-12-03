@@ -107,7 +107,7 @@ function AppRoutes() {
         <Route
           path="/organizacao"
           element={
-            user.role === 'ADMIN' ? (
+            user.role === 'ADMIN' || user.role === 'ORGANIZER' ? (
               <OrganizationPage />
             ) : (
               <Navigate to="/" replace />

@@ -1,10 +1,17 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
+import {
+  AppUser,
+  AuditAction,
+  PaymentStatus,
+  PoolStatus,
+  UserRole,
+} from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getUploadsRoot } from '../common/multer.config';
@@ -12,6 +19,7 @@ import { DrawResultsService } from '../draw-results/draw-results.service';
 import { calculateCombinations } from '../lottery-types/lottery-types.service';
 import { EmailAttachment, MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminRewindPoolStatusDto } from './dto/admin-rewind-pool-status.dto';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
 import { RecordResultDto } from './dto/record-result.dto';
@@ -99,6 +107,29 @@ export class PoolsService {
     private mailService: MailService,
     private drawResultsService: DrawResultsService,
   ) {}
+
+  private isPoolManager(pool: { createdById: string }, user: AppUser): boolean {
+    return (
+      user.role === UserRole.ADMIN ||
+      (user.role === UserRole.ORGANIZER && pool.createdById === user.id)
+    );
+  }
+
+  private async ensureCanManagePool(poolId: string, actor?: AppUser) {
+    if (!actor || actor.role === UserRole.ADMIN) return;
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      select: { id: true, createdById: true },
+    });
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (pool.createdById !== actor.id) {
+      throw new ForbiddenException(
+        'Apenas o organizador deste bolão ou um administrador pode realizar esta ação.',
+      );
+    }
+  }
 
   /**
    * Expira automaticamente participações PENDING cuja janela de 1h após o fechamento já passou.
@@ -340,9 +371,9 @@ export class PoolsService {
       const quotaPrice = Number(pool.quotaPrice);
       const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
       const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
+      const isManager = this.isPoolManager(pool, currentUser);
       const canSeeFeeDetails =
-        currentUser.role === UserRole.ADMIN ||
-        (pool.hasServiceFee && pool.showServiceFeeToParticipants);
+        isManager || (pool.hasServiceFee && pool.showServiceFeeToParticipants);
 
       const totalQuotasAmount = Number((confirmedQuotas * quotaPrice).toFixed(2));
       const totalServiceFee = Number((confirmedQuotas * serviceFee).toFixed(2));
@@ -371,10 +402,8 @@ export class PoolsService {
           confirmedQuotas,
           totalRaised,
           totalQuotasAmount,
-          totalServiceFee:
-            currentUser.role === UserRole.ADMIN ? totalServiceFee : undefined,
-          pendingPaymentsCount:
-            currentUser.role === UserRole.ADMIN ? pendingCount : undefined,
+          totalServiceFee: isManager ? totalServiceFee : undefined,
+          pendingPaymentsCount: isManager ? pendingCount : undefined,
           gamesCount: pool._count.games,
           ticketsCount: pool._count.tickets,
         },
@@ -623,16 +652,15 @@ export class PoolsService {
       : null;
 
     const { participations: _raw, games: _rawGames, ...poolData } = pool;
-    const canSeeGames =
-      currentUser.role === UserRole.ADMIN || pool.status !== PoolStatus.OPEN;
+    const isAdmin = this.isPoolManager(pool, currentUser);
+    const canSeeGames = isAdmin || pool.status !== PoolStatus.OPEN;
     const quotaPrice = Number(pool.quotaPrice);
     const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
     const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
     const totalQuotasAmount = Number((confirmedQuotas * quotaPrice).toFixed(2));
     const totalServiceFee = Number((confirmedQuotas * serviceFee).toFixed(2));
     const canSeeFeeDetails =
-      currentUser.role === UserRole.ADMIN ||
-      (pool.hasServiceFee && pool.showServiceFeeToParticipants);
+      isAdmin || (pool.hasServiceFee && pool.showServiceFeeToParticipants);
 
     const wonPrizeAmount =
       pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
@@ -645,7 +673,6 @@ export class PoolsService {
       ? Number((wonPrizeAmount! / confirmedQuotas).toFixed(2))
       : null;
 
-    const isAdmin = currentUser.role === UserRole.ADMIN;
     const confirmedRawByUser = new Map<
       string,
       {
@@ -892,17 +919,15 @@ export class PoolsService {
         totalRaised,
         totalQuotasAmount,
         totalServiceFee,
-        pendingPaymentsCount:
-          currentUser.role === UserRole.ADMIN
-            ? mappedParticipations.filter(
-                (p) => p.paymentStatus === PaymentStatus.PENDING,
-              ).length
-            : undefined,
+        pendingPaymentsCount: isAdmin
+          ? mappedParticipations.filter(
+              (p) => p.paymentStatus === PaymentStatus.PENDING,
+            ).length
+          : undefined,
       },
       confirmedParticipants,
       myParticipations,
-      allParticipations:
-        currentUser.role === UserRole.ADMIN ? mappedParticipations : undefined,
+      allParticipations: isAdmin ? mappedParticipations : undefined,
     };
   }
 
@@ -938,7 +963,8 @@ export class PoolsService {
     });
   }
 
-  async update(id: string, dto: UpdatePoolDto) {
+  async update(id: string, dto: UpdatePoolDto, actor?: AppUser) {
+    await this.ensureCanManagePool(id, actor);
     const existing = await this.prisma.pool.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException('Bolão não encontrado.');
@@ -1015,7 +1041,8 @@ export class PoolsService {
     return updated;
   }
 
-  async validateParticipants(poolId: string) {
+  async validateParticipants(poolId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
     });
@@ -1065,7 +1092,8 @@ export class PoolsService {
     });
   }
 
-  async sendClosingEmails(poolId: string) {
+  async sendClosingEmails(poolId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     await this.expireOverduePendingParticipations(poolId);
 
     const pool = await this.prisma.pool.findUnique({
@@ -1358,7 +1386,8 @@ export class PoolsService {
     };
   }
 
-  async remove(id: string) {
+  async remove(id: string, actor?: AppUser) {
+    await this.ensureCanManagePool(id, actor);
     const existing = await this.prisma.pool.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException('Bolão não encontrado.');
@@ -1426,7 +1455,8 @@ export class PoolsService {
     return normalizedList.join(' - ');
   }
 
-  async addGame(poolId: string, dto: CreatePoolGameDto) {
+  async addGame(poolId: string, dto: CreatePoolGameDto, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
     });
@@ -1448,7 +1478,13 @@ export class PoolsService {
     });
   }
 
-  async updateGame(poolId: string, gameId: string, dto: CreatePoolGameDto) {
+  async updateGame(
+    poolId: string,
+    gameId: string,
+    dto: CreatePoolGameDto,
+    actor?: AppUser,
+  ) {
+    await this.ensureCanManagePool(poolId, actor);
     const [pool, game] = await Promise.all([
       this.prisma.pool.findUnique({ where: { id: poolId } }),
       this.prisma.poolGame.findFirst({ where: { id: gameId, poolId } }),
@@ -1474,7 +1510,8 @@ export class PoolsService {
     });
   }
 
-  async removeGame(poolId: string, gameId: string) {
+  async removeGame(poolId: string, gameId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     const game = await this.prisma.poolGame.findFirst({
       where: { id: gameId, poolId },
     });
@@ -1489,7 +1526,9 @@ export class PoolsService {
     poolId: string,
     title: string,
     file: Express.Multer.File,
+    actor?: AppUser,
   ) {
+    await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
     });
@@ -1507,7 +1546,8 @@ export class PoolsService {
     });
   }
 
-  async removeTicket(poolId: string, ticketId: string) {
+  async removeTicket(poolId: string, ticketId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     const ticket = await this.prisma.poolTicket.findFirst({
       where: { id: ticketId, poolId },
     });
@@ -1518,7 +1558,8 @@ export class PoolsService {
     return { deleted: true };
   }
 
-  async recordResult(poolId: string, dto: RecordResultDto, _adminId?: string) {
+  async recordResult(poolId: string, dto: RecordResultDto, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
       where: { id: poolId },
     });
@@ -1561,7 +1602,8 @@ export class PoolsService {
     });
   }
 
-  async sendResultEmails(poolId: string) {
+  async sendResultEmails(poolId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
     await this.expireOverduePendingParticipations(poolId);
 
     const pool = await this.prisma.pool.findUnique({
@@ -1707,8 +1749,10 @@ export class PoolsService {
     poolId: string,
     targetUserId: string,
     paid: boolean,
-    adminId: string,
+    actor: AppUser,
   ) {
+    await this.ensureCanManagePool(poolId, actor);
+    const adminId = actor.id;
     const pool = await this.prisma.pool.findUnique({
       where: { id: poolId },
       select: { id: true, wonPrizeAmount: true },
@@ -1755,6 +1799,174 @@ export class PoolsService {
       userId: targetUserId,
       paid,
       prizePaidAt: paidAt ? paidAt.toISOString() : null,
+    };
+  }
+
+  /**
+   * Permite exclusivamente ao ADMIN retroceder/ajustar o status de um bolão na linha do tempo.
+   */
+  async adminSetPoolStatus(
+    poolId: string,
+    dto: AdminRewindPoolStatusDto,
+    admin: AppUser,
+  ) {
+    const pool = await this.prisma.pool.findUnique({ where: { id: poolId } });
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (pool.status === PoolStatus.CANCELLED) {
+      throw new BadRequestException(
+        'Não é possível alterar a linha do tempo de um bolão cancelado.',
+      );
+    }
+
+    const now = new Date();
+    const previousEffectiveStatus = computeEffectivePoolStatus(pool, now);
+
+    // Proteção de integridade financeira ao sair de FINISHED
+    if (previousEffectiveStatus === 'FINISHED') {
+      const [usedCreditsCount, withdrawalsCount] = await Promise.all([
+        this.prisma.prizeCreditUsage.count({ where: { sourcePoolId: poolId } }),
+        this.prisma.prizeWithdrawalRequest.count({
+          where: { sourcePoolId: poolId },
+        }),
+      ]);
+      if (usedCreditsCount > 0 || withdrawalsCount > 0) {
+        throw new BadRequestException(
+          'Este bolão já possui créditos de prêmio utilizados ou solicitações de saque na Carteira e não pode ser reaberto.',
+        );
+      }
+    }
+
+    let nextStatus: PoolStatus = pool.status;
+    let nextParticipantsValidatedAt: Date | null = pool.participantsValidatedAt;
+    let nextJoinDeadlineAt: Date = pool.joinDeadlineAt;
+    let nextDrawnNumbers: string | null = pool.drawnNumbers;
+    let nextResultRecordedAt: Date | null = pool.resultRecordedAt;
+
+    if (dto.targetStatus === 'OPEN') {
+      if (now >= pool.drawAt) {
+        throw new BadRequestException(
+          'O horário do sorteio já passou. Para reabrir inscrições, altere primeiro a data do sorteio do bolão.',
+        );
+      }
+
+      if (dto.newJoinDeadlineAt) {
+        const parsed = new Date(dto.newJoinDeadlineAt);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new BadRequestException(
+            'Informe uma data/hora válida para o novo prazo de ingresso.',
+          );
+        }
+        nextJoinDeadlineAt = parsed;
+      } else if (pool.joinDeadlineAt <= now) {
+        // Padrão prático: +30 min, respeitando o limite antes do sorteio
+        const plus30m = new Date(now.getTime() + 30 * 60 * 1000);
+        const maxBeforeDraw = new Date(pool.drawAt.getTime() - 60 * 1000);
+        nextJoinDeadlineAt =
+          plus30m < maxBeforeDraw ? plus30m : maxBeforeDraw;
+      }
+
+      if (nextJoinDeadlineAt <= now) {
+        throw new BadRequestException(
+          'O novo prazo limite de ingresso precisa estar no futuro para manter o bolão Aberto.',
+        );
+      }
+      if (nextJoinDeadlineAt >= pool.drawAt) {
+        throw new BadRequestException(
+          'O prazo limite de ingresso deve ser anterior ao horário do sorteio.',
+        );
+      }
+
+      nextStatus = PoolStatus.OPEN;
+      nextParticipantsValidatedAt = null;
+      nextDrawnNumbers = null;
+      nextResultRecordedAt = null;
+    } else if (dto.targetStatus === 'VALIDATING_PARTICIPANTS') {
+      if (now >= pool.drawAt) {
+        throw new BadRequestException(
+          'O horário do sorteio já passou; não é possível voltar para Validando Participantes.',
+        );
+      }
+
+      nextStatus = PoolStatus.CLOSED;
+      nextParticipantsValidatedAt = null;
+      nextDrawnNumbers = null;
+      nextResultRecordedAt = null;
+
+      // Garante janela de validação PIX ativa (+1h) caso a janela anterior já tenha expirado
+      const currentValidationDeadline = getPaymentConfirmationDeadline(
+        pool.joinDeadlineAt,
+      );
+      if (now > currentValidationDeadline) {
+        nextJoinDeadlineAt = now;
+      }
+    } else if (dto.targetStatus === 'AWAITING_DRAW') {
+      if (now >= pool.drawAt) {
+        throw new BadRequestException(
+          'O horário do sorteio já passou; o estágio anterior disponível é Aguardando Resultado.',
+        );
+      }
+      nextStatus = PoolStatus.CLOSED;
+      nextParticipantsValidatedAt = now;
+      nextDrawnNumbers = null;
+      nextResultRecordedAt = null;
+    } else if (dto.targetStatus === 'AWAITING_RESULT') {
+      if (now <= pool.drawAt) {
+        throw new BadRequestException(
+          'O sorteio ainda não aconteceu; o estágio adequado é Aguardando Sorteio.',
+        );
+      }
+      nextStatus = PoolStatus.CLOSED;
+      nextDrawnNumbers = null;
+      nextResultRecordedAt = null;
+    }
+
+    const updated = await this.prisma.pool.update({
+      where: { id: poolId },
+      data: {
+        status: nextStatus,
+        participantsValidatedAt: nextParticipantsValidatedAt,
+        joinDeadlineAt: nextJoinDeadlineAt,
+        drawnNumbers: nextDrawnNumbers,
+        resultRecordedAt: nextResultRecordedAt,
+      },
+    });
+
+    const newEffectiveStatus = computeEffectivePoolStatus(updated, new Date());
+
+    await this.prisma.auditLog.create({
+      data: {
+        tableName: 'Pool',
+        recordId: pool.id,
+        action: AuditAction.UPDATE,
+        actorId: admin.id,
+        actorName: admin.displayName?.trim() || admin.name,
+        actorEmail: admin.email,
+        previousData: {
+          effectiveStatus: previousEffectiveStatus,
+          status: pool.status,
+          joinDeadlineAt: pool.joinDeadlineAt.toISOString(),
+          participantsValidatedAt:
+            pool.participantsValidatedAt?.toISOString() || null,
+        },
+        newData: {
+          effectiveStatus: newEffectiveStatus,
+          status: updated.status,
+          joinDeadlineAt: updated.joinDeadlineAt.toISOString(),
+          participantsValidatedAt:
+            updated.participantsValidatedAt?.toISOString() || null,
+          adminRewindReason: dto.reason?.trim() || null,
+        },
+        changedFields: ['effectiveStatus', 'status', 'joinDeadlineAt'],
+      },
+    });
+
+    return {
+      pool: updated,
+      previousEffectiveStatus,
+      effectiveStatus: newEffectiveStatus,
+      message: `Status do bolão "${pool.name}" atualizado com sucesso!`,
     };
   }
 }

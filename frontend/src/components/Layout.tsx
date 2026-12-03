@@ -24,6 +24,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const isAuditor = Boolean(user?.isAuditor || user?.role === 'AUDITOR');
   const isAdmin = user?.role === 'ADMIN';
+  const isOrganizer = user?.role === 'ORGANIZER';
+  const canOrganize = isAdmin || isOrganizer;
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -133,30 +135,31 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
-            {(isAdmin || isAuditor) && (
+            {(canOrganize || isAuditor) && (
               <span
                 aria-hidden="true"
                 className="mx-0.5 h-4 w-px bg-slate-300/80 dark:bg-slate-700"
               />
             )}
 
+            {canOrganize && (
+              <Link
+                to="/organizacao"
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/organizacao'), 'amber')}`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                <span>Organização</span>
+              </Link>
+            )}
+
             {isAdmin && (
-              <>
-                <Link
-                  to="/organizacao"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/organizacao'), 'amber')}`}
-                >
-                  <ClipboardList className="h-3.5 w-3.5" />
-                  <span>Organização</span>
-                </Link>
-                <Link
-                  to="/admin"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/admin'), 'amber')}`}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Admin</span>
-                </Link>
-              </>
+              <Link
+                to="/admin"
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/admin'), 'amber')}`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Admin</span>
+              </Link>
             )}
 
             {isAuditor && (
@@ -316,23 +319,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <span>Carteira</span>
                 </Link>
               )}
+              {canOrganize && (
+                <Link
+                  to="/organizacao"
+                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/organizacao'), 'amber')}`}
+                >
+                  <ClipboardList className="h-4 w-4" />
+                  <span>Organização</span>
+                </Link>
+              )}
               {isAdmin && (
-                <>
-                  <Link
-                    to="/organizacao"
-                    className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/organizacao'), 'amber')}`}
-                  >
-                    <ClipboardList className="h-4 w-4" />
-                    <span>Organização</span>
-                  </Link>
-                  <Link
-                    to="/admin"
-                    className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/admin'), 'amber')}`}
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    <span>Admin</span>
-                  </Link>
-                </>
+                <Link
+                  to="/admin"
+                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/admin'), 'amber')}`}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Admin</span>
+                </Link>
               )}
               {isAuditor && (
                 <Link

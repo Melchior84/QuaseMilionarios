@@ -1,4 +1,4 @@
-export type UserRole = 'USER' | 'ADMIN' | 'AUDITOR';
+export type UserRole = 'USER' | 'ORGANIZER' | 'ADMIN' | 'AUDITOR';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE';
 export type PoolStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'CANCELLED';

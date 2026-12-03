@@ -1644,9 +1644,72 @@ export function OrganizationPage() {
                       Nenhuma solicitação de participação registrada neste bolão
                       ainda.
                     </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {pool.allParticipations.map((p) => {
+                  ) : (() => {
+                    const sortByName = (
+                      a: (typeof pool.allParticipations)[number],
+                      b: (typeof pool.allParticipations)[number],
+                    ) =>
+                      getUserDisplayName(a.user).localeCompare(
+                        getUserDisplayName(b.user),
+                        'pt-BR',
+                        { sensitivity: 'base' },
+                      );
+
+                    const pendingGroup = pool.allParticipations
+                      .filter((p) => p.paymentStatus === 'PENDING')
+                      .sort(sortByName);
+                    const confirmedGroup = pool.allParticipations
+                      .filter((p) => p.paymentStatus === 'CONFIRMED')
+                      .sort(sortByName);
+                    const othersGroup = pool.allParticipations
+                      .filter(
+                        (p) =>
+                          p.paymentStatus !== 'PENDING' &&
+                          p.paymentStatus !== 'CONFIRMED',
+                      )
+                      .sort(sortByName);
+
+                    const paymentSections = [
+                      {
+                        key: 'PENDING',
+                        title: 'Pendentes de Confirmação (A–Z)',
+                        badgeClass:
+                          'bg-amber-100 text-amber-800 dark:bg-gold-500/20 dark:text-gold-300',
+                        items: pendingGroup,
+                      },
+                      {
+                        key: 'CONFIRMED',
+                        title: 'Pagamentos Confirmados (A–Z)',
+                        badgeClass:
+                          'bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300',
+                        items: confirmedGroup,
+                      },
+                      {
+                        key: 'OTHERS',
+                        title: 'Recusados / Expirados / Estornados (A–Z)',
+                        badgeClass:
+                          'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                        items: othersGroup,
+                      },
+                    ].filter((sec) => sec.items.length > 0);
+
+                    return (
+                      <div className="space-y-6">
+                        {paymentSections.map((section) => (
+                          <div key={section.key} className="space-y-3">
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800">
+                              <h4 className="font-display text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                                {section.title}
+                              </h4>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${section.badgeClass}`}
+                              >
+                                {section.items.length}
+                              </span>
+                            </div>
+
+                            <div className="space-y-3">
+                              {section.items.map((p) => {
                         const meta = PAYMENT_STATUS_META[p.paymentStatus];
                         const isFullCredit =
                           (p.prizeCreditUsed ?? 0) > 0 &&
@@ -1944,9 +2007,13 @@ export function OrganizationPage() {
                             )}
                           </div>
                         );
-                      })}
-                    </div>
-                  )}
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </section>
               )}
 

@@ -45,14 +45,52 @@ const FEEDBACK_INCLUDE = {
   },
 } as const;
 
+const MAX_OPEN_FEEDBACKS_PER_USER = 2;
+const FEEDBACK_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutos
+
 @Injectable()
 export class FeedbackService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(userId: string, dto: CreateFeedbackDto) {
+  async create(user: AppUser, dto: CreateFeedbackDto) {
+    if (user.role !== UserRole.ADMIN) {
+      const [openCount, lastFeedback] = await Promise.all([
+        this.prisma.userFeedback.count({
+          where: {
+            userId: user.id,
+            status: { in: [FeedbackStatus.OPEN, FeedbackStatus.IN_REVIEW] },
+          },
+        }),
+        this.prisma.userFeedback.findFirst({
+          where: { userId: user.id },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        }),
+      ]);
+
+      if (openCount >= MAX_OPEN_FEEDBACKS_PER_USER) {
+        throw new BadRequestException(
+          `Você já possui ${openCount} chamados em aberto. Aguarde a resposta do administrador ou utilize o chat de um chamado existente antes de abrir outro.`,
+        );
+      }
+
+      if (lastFeedback) {
+        const elapsedMs = Date.now() - lastFeedback.createdAt.getTime();
+        if (elapsedMs < FEEDBACK_COOLDOWN_MS) {
+          const remainingMin = Math.max(
+            1,
+            Math.ceil((FEEDBACK_COOLDOWN_MS - elapsedMs) / 60_000),
+          );
+          throw new BadRequestException(
+            `Aguarde ${remainingMin} ${remainingMin === 1 ? 'minuto' : 'minutos'} antes de abrir um novo chamado (ou continue a conversa em um chamado já aberto).`,
+          );
+        }
+      }
+    }
+
     return this.prisma.userFeedback.create({
       data: {
-        userId,
+        userId: user.id,
         category: dto.category,
         subject: dto.subject.trim(),
         message: dto.message.trim(),
@@ -60,6 +98,16 @@ export class FeedbackService {
       },
       include: FEEDBACK_INCLUDE,
     });
+  }
+
+  async removeOpenByUser(targetUserId: string) {
+    const result = await this.prisma.userFeedback.deleteMany({
+      where: {
+        userId: targetUserId,
+        status: { in: [FeedbackStatus.OPEN, FeedbackStatus.IN_REVIEW] },
+      },
+    });
+    return { deletedCount: result.count };
   }
 
   async findMine(userId: string) {

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { FeedbackThread } from '../components/FeedbackThread';
+import { useAuth } from '../contexts/AuthContext';
 import { api, extractErrorMessage } from '../services/api';
 import {
   FeedbackCategory,
@@ -117,6 +118,7 @@ const CATEGORY_OPTIONS: Array<{
 ];
 
 export function FeedbackPage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<UserFeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -188,6 +190,11 @@ export function FeedbackPage() {
     }
   };
 
+  const openCount = items.filter(
+    (item) => item.status === 'OPEN' || item.status === 'IN_REVIEW',
+  ).length;
+  const isAtOpenLimit = user?.role !== 'ADMIN' && openCount >= 2;
+
   return (
     <div className="mx-auto max-w-4xl space-y-8">
       <div>
@@ -216,6 +223,13 @@ export function FeedbackPage() {
 
       {/* Abertura de nova mensagem (recolhido por padrão) */}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+        {isAtOpenLimit ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-amber-200">
+            Você já possui <strong>{openCount} chamados em aberto</strong>{' '}
+            (limite máximo simultâneo). Aguarde a resposta do administrador ou
+            continue a conversa dentro de um chamado já aberto abaixo.
+          </div>
+        ) : (
         <button
           type="button"
           onClick={() => setShowNewForm((prev) => !prev)}
@@ -250,8 +264,9 @@ export function FeedbackPage() {
             )}
           </span>
         </button>
+        )}
 
-        {showNewForm && (
+        {showNewForm && !isAtOpenLimit && (
           <form
             onSubmit={handleSubmit}
             className="mt-5 space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800"

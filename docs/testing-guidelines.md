@@ -127,3 +127,4 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-04 | Radar de Notícias de Loterias nas 5 páginas da Home | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-04 | Compactação da capa (Hero + Bolões + Notícias acima da dobra) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-04 | Radar de Notícias discreto na área logada (`/boloes`) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Auto-provisionamento de conta Auth em `POST /api/users/:id/reset-password` | `npm.cmd --prefix backend run build` (`nest build`) | Aprovado |

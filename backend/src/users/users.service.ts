@@ -265,33 +265,61 @@ export class UsersService {
       }
     }
 
-    if (!authUser) {
-      throw new NotFoundException(
-        'Conta de autenticação não encontrada para este usuário.',
-      );
-    }
-
-    if (user.authUserId !== String(authUser.id)) {
-      await this.prisma.appUser.update({
-        where: { id: user.id },
-        data: { authUserId: String(authUser.id) },
-      });
-    }
-
     const temporaryPassword = generateTemporaryPassword(10);
     const passwordHash = await argon2.hash(temporaryPassword, {
       type: argon2.argon2id,
     });
 
-    const updatedAuth = await this.authPrisma.authUser.update({
-      where: { id: authUser.id },
-      data: {
-        passwordHash,
-        mustChangePass: true,
-        emailVerified: true,
-      },
-      select: { id: true, email: true, passwordHash: true, mustChangePass: true },
-    });
+    let authAccountProvisioned = false;
+    const previousMustChangePass = authUser?.mustChangePass ?? false;
+
+    const updatedAuth = authUser
+      ? await this.authPrisma.authUser.update({
+          where: { id: authUser.id },
+          data: {
+            passwordHash,
+            mustChangePass: true,
+            emailVerified: true,
+          },
+          select: {
+            id: true,
+            email: true,
+            passwordHash: true,
+            mustChangePass: true,
+          },
+        })
+      : ((authAccountProvisioned = true),
+        await this.authPrisma.authUser.create({
+          data: {
+            name: (user.name?.trim() || normalizedEmail.split('@')[0]).slice(
+              0,
+              120,
+            ),
+            displayName: (
+              user.displayName?.trim() ||
+              user.name?.trim() ||
+              normalizedEmail.split('@')[0]
+            ).slice(0, 120),
+            email: normalizedEmail,
+            passwordHash,
+            active: true,
+            emailVerified: true,
+            mustChangePass: true,
+          },
+          select: {
+            id: true,
+            email: true,
+            passwordHash: true,
+            mustChangePass: true,
+          },
+        }));
+
+    if (user.authUserId !== String(updatedAuth.id)) {
+      await this.prisma.appUser.update({
+        where: { id: user.id },
+        data: { authUserId: String(updatedAuth.id) },
+      });
+    }
 
     const verifiedImmediately = await argon2
       .verify(updatedAuth.passwordHash, temporaryPassword)
@@ -300,6 +328,11 @@ export class UsersService {
       throw new BadRequestException(
         'Falha ao validar a gravação da senha provisória no banco de autenticação (possível truncamento da coluna senha_hash).',
       );
+    }
+
+    const changedFields = ['passwordHash', 'mustChangePassword'];
+    if (user.authUserId !== String(updatedAuth.id)) {
+      changedFields.push('authUserId');
     }
 
     await this.prisma.auditLog.create({
@@ -311,13 +344,16 @@ export class UsersService {
         actorName: admin.displayName?.trim() || admin.name,
         actorEmail: admin.email,
         previousData: {
-          mustChangePassword: authUser.mustChangePass,
+          mustChangePassword: previousMustChangePass,
+          authUserId: user.authUserId,
         },
         newData: {
           mustChangePassword: true,
           passwordResetByAdmin: true,
+          authAccountProvisioned,
+          authUserId: String(updatedAuth.id),
         },
-        changedFields: ['passwordHash', 'mustChangePassword'],
+        changedFields,
       },
     });
 
@@ -326,8 +362,10 @@ export class UsersService {
       userName: user.displayName?.trim() || user.name,
       email: user.email,
       temporaryPassword,
-      message:
-        'Senha provisória gerada com sucesso. O usuário será obrigado a definir uma nova senha no próximo login.',
+      authAccountProvisioned,
+      message: authAccountProvisioned
+        ? 'Conta de autenticação recriada automaticamente e senha provisória gerada com sucesso. O usuário será obrigado a definir uma nova senha no próximo login.'
+        : 'Senha provisória gerada com sucesso. O usuário será obrigado a definir uma nova senha no próximo login.',
     };
   }
 

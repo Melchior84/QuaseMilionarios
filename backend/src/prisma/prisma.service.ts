@@ -20,6 +20,10 @@ const MODEL_TO_TABLE: Record<string, string> = {
   FeedbackMessage: 'feedback_messages',
   PrizeCreditUsage: 'prize_credit_usages',
   PrizeWithdrawalRequest: 'prize_withdrawal_requests',
+  DrawResult: 'draw_results',
+  PoolGroup: 'pool_groups',
+  UserGroup: 'user_groups',
+  PoolAllowedGroup: 'pool_allowed_groups',
 };
 
 const MODEL_TO_DELEGATE: Record<string, string> = {
@@ -35,6 +39,10 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   FeedbackMessage: 'feedbackMessage',
   PrizeCreditUsage: 'prizeCreditUsage',
   PrizeWithdrawalRequest: 'prizeWithdrawalRequest',
+  DrawResult: 'drawResult',
+  PoolGroup: 'poolGroup',
+  UserGroup: 'userGroup',
+  PoolAllowedGroup: 'poolAllowedGroup',
 };
 
 function maskCpf(raw: string): string {

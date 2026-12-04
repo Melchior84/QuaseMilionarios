@@ -24,6 +24,10 @@ const TABLE_LABELS: Record<string, string> = {
   user_feedbacks: 'Feedbacks / Chamados',
   feedback_messages: 'Mensagens de Feedback',
   site_configs: 'Configurações do Site',
+  draw_results: 'Central de Resultados',
+  pool_groups: 'Grupos / Setores',
+  user_groups: 'Vínculos Usuário ↔ Grupo',
+  pool_allowed_groups: 'Grupos Permitidos do Bolão',
 };
 
 const ACTION_META: Record<AuditAction, { label: string; className: string }> = {

@@ -55,7 +55,15 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
     pool?.pixReceiverName || '',
   );
   const [description, setDescription] = useState(pool?.description || '');
-  const [groupId, setGroupId] = useState(pool?.groupId || '');
+  const initialGroupIds =
+    pool?.groups && pool.groups.length > 0
+      ? pool.groups.map((g) => g.id)
+      : pool?.groupId
+        ? [pool.groupId]
+        : [];
+  const [allGroups, setAllGroups] = useState(initialGroupIds.length === 0);
+  const [selectedGroupIds, setSelectedGroupIds] =
+    useState<string[]>(initialGroupIds);
   const [status, setStatus] = useState<PoolStatus>(pool?.status || 'OPEN');
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
   const [groups, setGroups] = useState<PoolGroupItem[]>([]);
@@ -99,6 +107,12 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!allGroups && selectedGroupIds.length === 0) {
+      setError(
+        'Selecione pelo menos um grupo de participantes ou marque "Todos os grupos".',
+      );
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -119,7 +133,7 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
         pixPayload,
         pixReceiverName: pixReceiverName || undefined,
         description: description || undefined,
-        groupId: groupId || null,
+        groupIds: allGroups ? [] : selectedGroupIds,
         ...(pool ? { status } : {}),
       };
 
@@ -269,24 +283,95 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
               </div>
             </div>
 
-            <div className="sm:col-span-2">
-              <label className={labelClass}>Grupo de Participantes</label>
-              <select
-                value={groupId}
-                onChange={(e) => setGroupId(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Todos os grupos (aberto a todos)</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Defina qual grupo poderá visualizar e participar deste bolão (ou
-                deixe em <strong>Todos os grupos</strong> para liberar a todos).
-              </p>
+            <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70">
+              <label className={labelClass}>Grupos de Participantes</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllGroups(true);
+                    setSelectedGroupIds([]);
+                  }}
+                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    allGroups
+                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">
+                    Todos os grupos
+                  </span>
+                  <span className="block text-[11px] opacity-80">
+                    Qualquer participante aprovado pode entrar
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllGroups(false)}
+                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    !allGroups
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-200'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="block text-xs font-bold">
+                    Escolher grupo(s)
+                  </span>
+                  <span className="block text-[11px] opacity-80">
+                    Restrito a 1 ou mais grupos selecionados
+                  </span>
+                </button>
+              </div>
+
+              {!allGroups && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Selecione um ou mais grupos que poderão participar deste
+                    bolão:
+                  </p>
+                  {groups.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Nenhum grupo ativo cadastrado.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {groups.map((g) => {
+                        const checked = selectedGroupIds.includes(g.id);
+                        return (
+                          <label
+                            key={g.id}
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              checked
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-indigo-400/60 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                setSelectedGroupIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, g.id]
+                                    : prev.filter((id) => id !== g.id),
+                                );
+                              }}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span>{g.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {selectedGroupIds.length === 0 && (
+                    <p className="text-[11px] font-semibold text-amber-700 dark:text-gold-300">
+                      Selecione pelo menos 1 grupo acima (ou volte para
+                      &ldquo;Todos os grupos&rdquo;).
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             {pool && (

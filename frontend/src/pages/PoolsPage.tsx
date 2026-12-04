@@ -437,9 +437,6 @@ export function PoolsPage() {
                             ? 'Múltiplas cotas'
                             : 'Cota única'}
                         </span>
-                        <span className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-                          {pool.group ? `Grupo: ${pool.group.name}` : 'Todos os grupos'}
-                        </span>
                         {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
                           <span
                             title={`Bolão premiado! Prêmio recebido: ${formatCurrency(pool.wonPrizeAmount)}`}

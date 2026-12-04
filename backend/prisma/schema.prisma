@@ -145,6 +145,7 @@ model Pool {
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
   group             PoolGroup?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  allowedGroups     PoolAllowedGroup[]
   createdBy         AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
   participations    PoolParticipation[]
   games              PoolGame[]
@@ -402,10 +403,25 @@ model PoolGroup {
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
-  members UserGroup[]
-  pools   Pool[]
+  members      UserGroup[]
+  pools        Pool[]
+  allowedPools PoolAllowedGroup[]
 
   @@map("pool_groups")
+}
+
+model PoolAllowedGroup {
+  id        String   @id @default(cuid())
+  poolId    String   @map("pool_id")
+  groupId   String   @map("group_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  pool  Pool      @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  group PoolGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([poolId, groupId])
+  @@index([groupId])
+  @@map("pool_allowed_groups")
 }
 
 model UserGroup {

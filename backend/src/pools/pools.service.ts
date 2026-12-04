@@ -325,6 +325,11 @@ export class PoolsService {
         group: {
           select: { id: true, name: true },
         },
+        allowedGroups: {
+          select: {
+            group: { select: { id: true, name: true } },
+          },
+        },
         createdBy: {
           select: { id: true, name: true, displayName: true, email: true },
         },
@@ -363,13 +368,20 @@ export class PoolsService {
     const visiblePools =
       canSeeAllGroups || mineOnly
         ? pools
-        : pools.filter(
-            (pool) =>
-              !pool.groupId ||
-              userGroupIds.has(pool.groupId) ||
+        : pools.filter((pool) => {
+            const allowedIds =
+              pool.allowedGroups.length > 0
+                ? pool.allowedGroups.map((g) => g.group.id)
+                : pool.groupId
+                  ? [pool.groupId]
+                  : [];
+            return (
+              allowedIds.length === 0 ||
+              allowedIds.some((gid) => userGroupIds.has(gid)) ||
               pool.createdById === currentUser.id ||
-              pool.participations.some((p) => p.userId === currentUser.id),
-          );
+              pool.participations.some((p) => p.userId === currentUser.id)
+            );
+          });
 
     const now = new Date();
 
@@ -395,7 +407,19 @@ export class PoolsService {
       const effectiveStatus = computeEffectivePoolStatus(pool, now);
       const isJoinOpen = effectiveStatus === 'OPEN';
 
-      const { participations: _ignored, ...rest } = pool;
+      const {
+        participations: _ignored,
+        allowedGroups,
+        group: _poolGroup,
+        groupId: _poolGroupId,
+        ...rest
+      } = pool;
+      const groupsList =
+        allowedGroups.length > 0
+          ? allowedGroups.map((ag) => ag.group)
+          : pool.group
+            ? [pool.group]
+            : [];
       const quotaPrice = Number(pool.quotaPrice);
       const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
       const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
@@ -408,6 +432,13 @@ export class PoolsService {
 
       return {
         ...rest,
+        ...(isManager || canSeeAllGroups
+          ? {
+              groupId: _poolGroupId,
+              group: _poolGroup,
+              groups: groupsList,
+            }
+          : {}),
         effectiveStatus,
         prizeAmount: Number(pool.prizeAmount),
         wonPrizeAmount:
@@ -451,6 +482,11 @@ export class PoolsService {
       include: {
         group: {
           select: { id: true, name: true },
+        },
+        allowedGroups: {
+          select: {
+            group: { select: { id: true, name: true } },
+          },
         },
         createdBy: {
           select: { id: true, name: true, displayName: true, email: true },
@@ -501,23 +537,29 @@ export class PoolsService {
     }
 
     // Isolamento de visibilidade por grupo/setor
+    const poolGroupsList =
+      pool.allowedGroups.length > 0
+        ? pool.allowedGroups.map((ag) => ag.group)
+        : pool.group
+          ? [pool.group]
+          : [];
+    const poolAllowedGroupIds = poolGroupsList.map((g) => g.id);
+
     const canSeeAllGroups =
       currentUser.role === UserRole.ADMIN ||
       currentUser.role === UserRole.AUDITOR ||
       currentUser.isAuditor ||
       pool.createdById === currentUser.id;
 
-    if (!canSeeAllGroups && pool.groupId) {
+    if (!canSeeAllGroups && poolAllowedGroupIds.length > 0) {
       const hasParticipation = pool.participations.some(
         (p) => p.userId === currentUser.id,
       );
       if (!hasParticipation) {
-        const membership = await this.prisma.userGroup.findUnique({
+        const membership = await this.prisma.userGroup.findFirst({
           where: {
-            userId_groupId: {
-              userId: currentUser.id,
-              groupId: pool.groupId,
-            },
+            userId: currentUser.id,
+            groupId: { in: poolAllowedGroupIds },
           },
           select: { id: true },
         });
@@ -711,7 +753,14 @@ export class PoolsService {
         )
       : null;
 
-    const { participations: _raw, games: _rawGames, ...poolData } = pool;
+    const {
+      participations: _raw,
+      games: _rawGames,
+      allowedGroups: _rawAllowedGroups,
+      group: _rawGroup,
+      groupId: _rawGroupId,
+      ...poolData
+    } = pool;
     const isAdmin = this.isPoolManager(pool, currentUser);
     const canSeeGames = isAdmin || pool.status !== PoolStatus.OPEN;
     const quotaPrice = Number(pool.quotaPrice);
@@ -943,6 +992,13 @@ export class PoolsService {
 
     return {
       ...poolData,
+      ...(isAdmin || canSeeAllGroups
+        ? {
+            groupId: _rawGroupId,
+            group: _rawGroup,
+            groups: poolGroupsList,
+          }
+        : {}),
       effectiveStatus,
       myRegretCount,
       isBlockedByRegretLimit,
@@ -1002,36 +1058,58 @@ export class PoolsService {
       ? Boolean(dto.showServiceFeeToParticipants)
       : false;
 
-    const normalizedGroupId = dto.groupId?.trim() || null;
-    if (normalizedGroupId) {
-      const group = await this.prisma.poolGroup.findUnique({
-        where: { id: normalizedGroupId },
+    const resolvedGroupIds =
+      dto.groupIds !== undefined
+        ? Array.from(new Set(dto.groupIds.map((g) => g.trim()).filter(Boolean)))
+        : dto.groupId?.trim()
+          ? [dto.groupId.trim()]
+          : [];
+
+    if (resolvedGroupIds.length > 0) {
+      const validGroups = await this.prisma.poolGroup.findMany({
+        where: { id: { in: resolvedGroupIds } },
         select: { id: true },
       });
-      if (!group) {
-        throw new BadRequestException('Grupo de participantes inválido.');
+      if (validGroups.length !== resolvedGroupIds.length) {
+        throw new BadRequestException(
+          'Um ou mais grupos de participantes selecionados são inválidos.',
+        );
       }
     }
 
-    return this.prisma.pool.create({
-      data: {
-        name: dto.name.trim(),
-        lotteryType: dto.lotteryType.trim(),
-        drawReference: dto.drawReference.trim(),
-        drawAt,
-        joinDeadlineAt,
-        allowMultipleQuotas: dto.allowMultipleQuotas ?? true,
-        prizeAmount: dto.prizeAmount,
-        quotaPrice: dto.quotaPrice,
-        hasServiceFee,
-        serviceFee,
-        showServiceFeeToParticipants,
-        pixPayload: dto.pixPayload.trim(),
-        pixReceiverName: dto.pixReceiverName?.trim() || null,
-        description: dto.description?.trim() || null,
-        groupId: normalizedGroupId,
-        createdById: adminId,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.pool.create({
+        data: {
+          name: dto.name.trim(),
+          lotteryType: dto.lotteryType.trim(),
+          drawReference: dto.drawReference.trim(),
+          drawAt,
+          joinDeadlineAt,
+          allowMultipleQuotas: dto.allowMultipleQuotas ?? true,
+          prizeAmount: dto.prizeAmount,
+          quotaPrice: dto.quotaPrice,
+          hasServiceFee,
+          serviceFee,
+          showServiceFeeToParticipants,
+          pixPayload: dto.pixPayload.trim(),
+          pixReceiverName: dto.pixReceiverName?.trim() || null,
+          description: dto.description?.trim() || null,
+          groupId: resolvedGroupIds.length === 1 ? resolvedGroupIds[0] : null,
+          createdById: adminId,
+        },
+      });
+
+      if (resolvedGroupIds.length > 0) {
+        await tx.poolAllowedGroup.createMany({
+          data: resolvedGroupIds.map((groupId) => ({
+            poolId: created.id,
+            groupId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      return created;
     });
   }
 
@@ -1106,12 +1184,50 @@ export class PoolsService {
         ...(dto.closingNotes !== undefined
           ? { closingNotes: dto.closingNotes.trim() || null }
           : {}),
-        ...(dto.groupId !== undefined
-          ? { groupId: dto.groupId?.trim() || null }
-          : {}),
+        ...(dto.groupIds !== undefined
+          ? {
+              groupId:
+                dto.groupIds.filter(Boolean).length === 1
+                  ? dto.groupIds.filter(Boolean)[0]
+                  : null,
+            }
+          : dto.groupId !== undefined
+            ? { groupId: dto.groupId?.trim() || null }
+            : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
       },
     });
+
+    if (dto.groupIds !== undefined || dto.groupId !== undefined) {
+      const nextGroupIds =
+        dto.groupIds !== undefined
+          ? Array.from(
+              new Set(dto.groupIds.map((g) => g.trim()).filter(Boolean)),
+            )
+          : dto.groupId?.trim()
+            ? [dto.groupId.trim()]
+            : [];
+
+      if (nextGroupIds.length > 0) {
+        const validGroups = await this.prisma.poolGroup.findMany({
+          where: { id: { in: nextGroupIds } },
+          select: { id: true },
+        });
+        if (validGroups.length !== nextGroupIds.length) {
+          throw new BadRequestException(
+            'Um ou mais grupos de participantes selecionados são inválidos.',
+          );
+        }
+      }
+
+      await this.prisma.poolAllowedGroup.deleteMany({ where: { poolId: id } });
+      if (nextGroupIds.length > 0) {
+        await this.prisma.poolAllowedGroup.createMany({
+          data: nextGroupIds.map((groupId) => ({ poolId: id, groupId })),
+          skipDuplicates: true,
+        });
+      }
+    }
 
     return updated;
   }

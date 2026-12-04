@@ -157,6 +157,7 @@ export class DrawResultsService {
           drawReference: true,
           status: true,
           groupId: true,
+          allowedGroups: { select: { groupId: true } },
           createdById: true,
           wonPrizeAmount: true,
           createdBy: {
@@ -193,13 +194,20 @@ export class DrawResultsService {
     const userGroupIds = new Set(memberships.map((m) => m.groupId));
     const visiblePools = canSeeAllGroups
       ? pools
-      : pools.filter(
-          (p) =>
-            !p.groupId ||
-            userGroupIds.has(p.groupId) ||
+      : pools.filter((p) => {
+          const allowedIds =
+            p.allowedGroups.length > 0
+              ? p.allowedGroups.map((g) => g.groupId)
+              : p.groupId
+                ? [p.groupId]
+                : [];
+          return (
+            allowedIds.length === 0 ||
+            allowedIds.some((gid) => userGroupIds.has(gid)) ||
             (currentUserId && p.createdById === currentUserId) ||
-            (Array.isArray(p.participations) && p.participations.length > 0),
-        );
+            (Array.isArray(p.participations) && p.participations.length > 0)
+          );
+        });
 
     return results.map((r) => {
       const drawnNumbersList = parseNormalizedDrawNumbers(r.drawnNumbers);

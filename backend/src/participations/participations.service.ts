@@ -306,24 +306,34 @@ export class ParticipationsService {
   ) {
     await this.expireOverduePendingParticipations(poolId);
 
-    const pool = await this.prisma.pool.findUnique({ where: { id: poolId } });
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: {
+        allowedGroups: { select: { groupId: true } },
+      },
+    });
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
-    // Valida pertencimento ao grupo caso o bolão seja restrito a um grupo específico
-    if (pool.groupId && pool.createdById !== userId) {
+    // Valida pertencimento ao grupo caso o bolão seja restrito a um ou mais grupos específicos
+    const poolAllowedGroupIds =
+      pool.allowedGroups.length > 0
+        ? pool.allowedGroups.map((g) => g.groupId)
+        : pool.groupId
+          ? [pool.groupId]
+          : [];
+
+    if (poolAllowedGroupIds.length > 0 && pool.createdById !== userId) {
       const requester = await this.prisma.appUser.findUnique({
         where: { id: userId },
         select: { role: true },
       });
       if (requester?.role !== UserRole.ADMIN) {
-        const membership = await this.prisma.userGroup.findUnique({
+        const membership = await this.prisma.userGroup.findFirst({
           where: {
-            userId_groupId: {
-              userId,
-              groupId: pool.groupId,
-            },
+            userId,
+            groupId: { in: poolAllowedGroupIds },
           },
           select: { id: true },
         });

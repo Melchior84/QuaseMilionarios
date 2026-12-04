@@ -46,18 +46,26 @@ export class GroupsService implements OnModuleInit {
     });
   }
 
-  findAll() {
-    return this.prisma.poolGroup.findMany({
+  async findAll() {
+    const groups = await this.prisma.poolGroup.findMany({
       orderBy: { name: 'asc' },
       include: {
         _count: {
           select: {
             members: true,
             pools: true,
+            allowedPools: true,
           },
         },
       },
     });
+    return groups.map((g) => ({
+      ...g,
+      _count: {
+        members: g._count.members,
+        pools: Math.max(g._count.pools, g._count.allowedPools),
+      },
+    }));
   }
 
   async create(dto: UpsertGroupDto) {
@@ -113,15 +121,19 @@ export class GroupsService implements OnModuleInit {
     const existing = await this.prisma.poolGroup.findUnique({
       where: { id },
       include: {
-        _count: { select: { pools: true } },
+        _count: { select: { pools: true, allowedPools: true } },
       },
     });
     if (!existing) {
       throw new NotFoundException('Grupo não encontrado.');
     }
-    if (existing._count.pools > 0) {
+    const linkedPoolsCount = Math.max(
+      existing._count.pools,
+      existing._count.allowedPools,
+    );
+    if (linkedPoolsCount > 0) {
       throw new BadRequestException(
-        `Este grupo possui ${existing._count.pools} bolão(ões) vinculado(s). Pause o grupo em vez de excluí-lo.`,
+        `Este grupo possui ${linkedPoolsCount} bolão(ões) vinculado(s). Pause o grupo em vez de excluí-lo.`,
       );
     }
     await this.prisma.poolGroup.delete({ where: { id } });

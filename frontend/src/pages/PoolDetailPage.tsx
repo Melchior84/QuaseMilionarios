@@ -329,9 +329,6 @@ export function PoolDetailPage() {
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {pool.allowMultipleQuotas ? 'Múltiplas cotas' : 'Cota única'}
           </span>
-          <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-            {pool.group ? `Grupo: ${pool.group.name}` : 'Todos os grupos'}
-          </span>
           <span
             className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}
           >

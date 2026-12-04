@@ -255,6 +255,7 @@ export interface PoolSummary {
   effectiveStatus: EffectivePoolStatus;
   groupId?: string | null;
   group?: { id: string; name: string } | null;
+  groups?: Array<{ id: string; name: string }>;
   createdAt: string;
   createdBy: {
     id: string;

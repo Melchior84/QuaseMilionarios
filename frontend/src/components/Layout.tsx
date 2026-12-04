@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserDisplayName } from '../utils/format';
+import { LotteryNewsSection } from './LotteryNewsSection';
 import { ThemeToggle } from './ThemeToggle';
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -368,6 +369,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         {children}
       </main>
+
+      {location.pathname === '/' && (
+        <div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-2 sm:px-6">
+          <LotteryNewsSection compact />
+        </div>
+      )}
 
       <footer className="border-t border-slate-200 bg-white/80 py-6 dark:border-slate-900 dark:bg-slate-950/90">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 sm:flex-row sm:px-6 sm:text-left">

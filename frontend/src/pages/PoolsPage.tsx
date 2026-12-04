@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
-import { LotteryNewsSection } from '../components/LotteryNewsSection';
 import { api, extractErrorMessage } from '../services/api';
 import { PoolSummary } from '../types';
 import {
@@ -637,8 +636,6 @@ export function PoolsPage() {
           })}
         </div>
       )}
-
-      <LotteryNewsSection compact />
     </div>
   );
 }

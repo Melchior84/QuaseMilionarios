@@ -375,6 +375,33 @@ export function PoolsPage() {
                   ? 'border-sky-200/80 bg-sky-50/90 text-sky-900 dark:border-sky-500/25 dark:bg-sky-500/10 dark:text-sky-200'
                   : 'border-slate-200/80 bg-slate-50/90 text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400';
 
+            const prizeTier =
+              pool.prizeAmount >= 1_000_000_000
+                ? 'BILLION'
+                : pool.prizeAmount >= 100_000_000
+                  ? 'HUNDRED_MILLION'
+                  : pool.prizeAmount >= 10_000_000
+                    ? 'TEN_MILLION'
+                    : 'STANDARD';
+
+            const prizeBoxClass =
+              prizeTier === 'BILLION'
+                ? 'border-amber-400/90 bg-gradient-to-r from-amber-100/90 via-amber-50/80 to-orange-50/50 ring-1 ring-amber-400/30 shadow-sm shadow-amber-500/15 dark:border-gold-400/60 dark:from-gold-500/20 dark:via-amber-500/15 dark:to-slate-950/80 dark:ring-gold-400/25'
+                : prizeTier === 'HUNDRED_MILLION'
+                  ? 'border-amber-300/85 bg-gradient-to-r from-amber-50/90 via-amber-50/40 to-slate-50 dark:border-gold-500/40 dark:from-gold-500/15 dark:via-slate-950/75 dark:to-slate-950/75'
+                  : prizeTier === 'TEN_MILLION'
+                    ? 'border-amber-200/70 bg-gradient-to-r from-amber-50/45 via-slate-50 to-slate-50 dark:border-slate-800 dark:from-gold-500/5 dark:via-slate-950/70 dark:to-slate-950/70'
+                    : 'border-slate-200/80 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70';
+
+            const prizeValueClass =
+              prizeTier === 'BILLION'
+                ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-rose-500 bg-clip-text text-3xl font-black tracking-tight text-transparent drop-shadow-sm dark:from-gold-200 dark:via-amber-300 dark:to-orange-400 sm:text-[34px]'
+                : prizeTier === 'HUNDRED_MILLION'
+                  ? 'bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 bg-clip-text text-2xl font-black tracking-tight text-transparent dark:from-gold-300 dark:via-amber-300 dark:to-amber-400 sm:text-[28px]'
+                  : prizeTier === 'TEN_MILLION'
+                    ? 'text-xl font-extrabold text-amber-600 dark:text-gold-300 sm:text-[22px]'
+                    : 'text-lg font-extrabold text-amber-600 dark:text-gold-300 sm:text-xl';
+
             return (
               <Link
                 key={pool.id}
@@ -476,15 +503,30 @@ export function PoolsPage() {
                     </p>
                   )}
 
-                  <div className="mt-4 grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-center gap-3 rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/70 via-slate-50 to-slate-50 p-4 dark:border-slate-800 dark:from-gold-500/10 dark:via-slate-950/70 dark:to-slate-950/70">
+                  <div
+                    className={`mt-4 grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-3 rounded-xl border p-4 transition-all ${prizeBoxClass}`}
+                  >
                     <div className="min-w-0">
-                      <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-amber-700/90 dark:text-gold-300/90">
-                        <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-gold-400" />
-                        <span className="truncate">Prêmio estimado</span>
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-amber-700/90 dark:text-gold-300/90">
+                          <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-gold-400" />
+                          <span className="truncate">Prêmio estimado</span>
+                        </p>
+                        {prizeTier === 'BILLION' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-sm">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Bilionário
+                          </span>
+                        )}
+                        {prizeTier === 'HUNDRED_MILLION' && (
+                          <span className="inline-flex items-center rounded-full bg-amber-200/90 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-900 dark:bg-gold-500/25 dark:text-gold-200">
+                            Super Prêmio
+                          </span>
+                        )}
+                      </div>
                       <p
                         title={formatCurrency(pool.prizeAmount)}
-                        className="mt-1 whitespace-nowrap bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 bg-clip-text font-display text-2xl font-black leading-tight tracking-tight text-transparent dark:from-gold-300 dark:via-amber-300 dark:to-amber-400 sm:text-[26px]"
+                        className={`mt-1 whitespace-nowrap font-display leading-tight ${prizeValueClass}`}
                       >
                         {formatCompactCurrency(pool.prizeAmount)}
                       </p>
@@ -495,10 +537,10 @@ export function PoolsPage() {
                       )}
                     </div>
                     <div className="min-w-0 border-l border-slate-200/80 pl-3 dark:border-slate-800">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Valor da cota
                       </p>
-                      <p className="mt-1 whitespace-nowrap font-display text-base font-extrabold text-slate-800 dark:text-slate-100">
+                      <p className="mt-1 whitespace-nowrap font-display text-sm font-extrabold text-slate-800 dark:text-slate-100 sm:text-base">
                         {formatCurrency(
                           pool.effectiveQuotaPrice ?? pool.quotaPrice,
                         )}

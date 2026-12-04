@@ -365,14 +365,42 @@ export function PoolDetailPage() {
         )}
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0 rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white p-4 dark:border-gold-500/30 dark:from-gold-500/15 dark:via-slate-950/70 dark:to-slate-950/70">
-            <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-700 dark:text-gold-300">
-              <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
-              Prêmio Estimado
-            </p>
+          <div
+            className={`min-w-0 rounded-2xl border p-4 ${
+              pool.prizeAmount >= 1_000_000_000
+                ? 'border-amber-400/90 bg-gradient-to-br from-amber-100 via-amber-50/70 to-orange-50/50 ring-1 ring-amber-400/30 shadow-sm shadow-amber-500/15 dark:border-gold-400/60 dark:from-gold-500/20 dark:via-amber-500/15 dark:to-slate-950/80'
+                : pool.prizeAmount >= 100_000_000
+                  ? 'border-amber-300/90 bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white dark:border-gold-500/35 dark:from-gold-500/15 dark:via-slate-950/70 dark:to-slate-950/70'
+                  : 'border-slate-200 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-950/70'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-700 dark:text-gold-300">
+                <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
+                Prêmio Estimado
+              </p>
+              {pool.prizeAmount >= 1_000_000_000 && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-sm">
+                  <Sparkles className="h-2.5 w-2.5" />
+                  Bilionário
+                </span>
+              )}
+              {pool.prizeAmount >= 100_000_000 &&
+                pool.prizeAmount < 1_000_000_000 && (
+                  <span className="inline-flex items-center rounded-full bg-amber-200/90 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-900 dark:bg-gold-500/25 dark:text-gold-200">
+                    Super Prêmio
+                  </span>
+                )}
+            </div>
             <p
               title={formatCurrency(pool.prizeAmount)}
-              className="mt-1.5 whitespace-nowrap bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 bg-clip-text font-display text-2xl font-black leading-tight tracking-tight text-transparent dark:from-gold-300 dark:via-amber-300 dark:to-amber-400 sm:text-3xl"
+              className={`mt-1.5 whitespace-nowrap font-display leading-tight ${
+                pool.prizeAmount >= 1_000_000_000
+                  ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-rose-500 bg-clip-text text-3xl font-black tracking-tight text-transparent drop-shadow-sm dark:from-gold-200 dark:via-amber-300 dark:to-orange-400 sm:text-4xl'
+                  : pool.prizeAmount >= 100_000_000
+                    ? 'bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 bg-clip-text text-2xl font-black tracking-tight text-transparent dark:from-gold-300 dark:via-amber-300 dark:to-amber-400 sm:text-3xl'
+                    : 'text-xl font-extrabold text-amber-600 dark:text-gold-300 sm:text-2xl'
+              }`}
             >
               {formatCompactCurrency(pool.prizeAmount)}
             </p>

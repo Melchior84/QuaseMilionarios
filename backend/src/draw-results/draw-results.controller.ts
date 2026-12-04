@@ -28,7 +28,7 @@ export class DrawResultsController {
     @Query('lotteryType') lotteryType: string | undefined,
     @CurrentUser() user: AppUser,
   ) {
-    return this.drawResultsService.findAll(lotteryType, user.id);
+    return this.drawResultsService.findAll(lotteryType, user);
   }
 
   @Post()

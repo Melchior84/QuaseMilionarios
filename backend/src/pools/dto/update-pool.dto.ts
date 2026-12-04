@@ -83,4 +83,8 @@ export class UpdatePoolDto {
   @IsOptional()
   @IsEnum(PoolStatus)
   status?: PoolStatus;
+
+  @IsOptional()
+  @IsString()
+  groupId?: string | null;
 }

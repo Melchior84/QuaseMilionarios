@@ -43,9 +43,9 @@ export class UsersService {
     private authPrisma: AuthPrismaService,
   ) {}
 
-  findAll(status?: ApprovalStatus, requester?: AppUser) {
+  async findAll(status?: ApprovalStatus, requester?: AppUser) {
     if (requester?.role === UserRole.ORGANIZER) {
-      return this.prisma.appUser.findMany({
+      const users = await this.prisma.appUser.findMany({
         where: {
           deletedAt: null,
           approvalStatus: ApprovalStatus.APPROVED,
@@ -57,34 +57,118 @@ export class UsersService {
           email: true,
           approvalStatus: true,
           role: true,
+          groupMemberships: {
+            select: {
+              group: { select: { id: true, name: true } },
+            },
+          },
         },
         orderBy: [{ name: 'asc' }],
       });
+      return users.map(({ groupMemberships, ...u }) => ({
+        ...u,
+        groups: groupMemberships.map((m) => m.group),
+      }));
     }
 
-    return this.prisma.appUser.findMany({
+    const users = await this.prisma.appUser.findMany({
       where: {
         deletedAt: null,
         ...(status ? { approvalStatus: status } : {}),
       },
+      include: {
+        groupMemberships: {
+          select: {
+            group: { select: { id: true, name: true } },
+          },
+        },
+      },
       orderBy: [{ approvalStatus: 'asc' }, { createdAt: 'desc' }],
     });
+    return users.map(({ groupMemberships, ...u }) => ({
+      ...u,
+      groups: groupMemberships.map((m) => m.group),
+    }));
   }
 
-  async approve(id: string, adminId: string) {
+  async approve(id: string, adminId: string, groupIds?: string[]) {
     const user = await this.prisma.appUser.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException('Usuário não encontrado.');
     }
 
-    return this.prisma.appUser.update({
-      where: { id },
-      data: {
-        approvalStatus: ApprovalStatus.APPROVED,
-        approvedById: adminId,
-        approvedAt: new Date(),
-      },
+    const cleanedGroupIds = Array.isArray(groupIds)
+      ? Array.from(new Set(groupIds.filter(Boolean)))
+      : undefined;
+
+    if (cleanedGroupIds && cleanedGroupIds.length > 0) {
+      const validGroups = await this.prisma.poolGroup.findMany({
+        where: { id: { in: cleanedGroupIds } },
+        select: { id: true },
+      });
+      if (validGroups.length !== cleanedGroupIds.length) {
+        throw new BadRequestException('Um ou mais grupos selecionados são inválidos.');
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (cleanedGroupIds !== undefined) {
+        await tx.userGroup.deleteMany({ where: { userId: id } });
+        if (cleanedGroupIds.length > 0) {
+          await tx.userGroup.createMany({
+            data: cleanedGroupIds.map((groupId) => ({ userId: id, groupId })),
+            skipDuplicates: true,
+          });
+        }
+      }
+
+      return tx.appUser.update({
+        where: { id },
+        data: {
+          approvalStatus: ApprovalStatus.APPROVED,
+          approvedById: adminId,
+          approvedAt: new Date(),
+        },
+      });
     });
+  }
+
+  async updateGroups(id: string, groupIds: string[]) {
+    const user = await this.prisma.appUser.findUnique({ where: { id } });
+    if (!user || user.deletedAt) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+
+    const cleanedGroupIds = Array.from(new Set((groupIds || []).filter(Boolean)));
+    if (cleanedGroupIds.length > 0) {
+      const validGroups = await this.prisma.poolGroup.findMany({
+        where: { id: { in: cleanedGroupIds } },
+        select: { id: true },
+      });
+      if (validGroups.length !== cleanedGroupIds.length) {
+        throw new BadRequestException('Um ou mais grupos selecionados são inválidos.');
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userGroup.deleteMany({ where: { userId: id } });
+      if (cleanedGroupIds.length > 0) {
+        await tx.userGroup.createMany({
+          data: cleanedGroupIds.map((groupId) => ({ userId: id, groupId })),
+          skipDuplicates: true,
+        });
+      }
+    });
+
+    const memberships = await this.prisma.userGroup.findMany({
+      where: { userId: id },
+      select: { group: { select: { id: true, name: true } } },
+    });
+
+    return {
+      userId: id,
+      groups: memberships.map((m) => m.group),
+    };
   }
 
   async reject(id: string, adminId: string) {

@@ -73,4 +73,8 @@ export class CreatePoolDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  groupId?: string | null;
 }

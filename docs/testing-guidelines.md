@@ -122,3 +122,4 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-03 | Travas anti-flood em Feedbacks + limpeza em massa no Admin | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-03 | Linha do Tempo e retorno de status de bolões (`AdminPage`) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-03 | Separação Pendentes/Confirmados em ordem alfabética (Organização > Pagamentos) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-03 | Grupos / Setores (`PoolGroup` / `UserGroup` + isolamento em bolões e resultados) | `npx.cmd prisma db push`, seed `Infor`/`Intec`/`Colaboradores`, `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

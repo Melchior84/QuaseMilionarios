@@ -20,6 +20,10 @@ import {
   UpdateUserAuditorDto,
   UpdateUserRoleDto,
 } from './dto/update-user-access.dto';
+import {
+  ApproveUserDto,
+  UpdateUserGroupsDto,
+} from './dto/update-user-groups.dto';
 import { UsersService } from './users.service';
 
 @Controller('users')
@@ -38,8 +42,18 @@ export class UsersController {
 
   @Patch(':id/approve')
   @Roles(UserRole.ADMIN)
-  approve(@Param('id') id: string, @CurrentUser() admin: AppUser) {
-    return this.usersService.approve(id, admin.id);
+  approve(
+    @Param('id') id: string,
+    @Body() dto: ApproveUserDto,
+    @CurrentUser() admin: AppUser,
+  ) {
+    return this.usersService.approve(id, admin.id, dto?.groupIds);
+  }
+
+  @Patch(':id/groups')
+  @Roles(UserRole.ADMIN)
+  updateGroups(@Param('id') id: string, @Body() dto: UpdateUserGroupsDto) {
+    return this.usersService.updateGroups(id, dto.groupIds);
   }
 
   @Patch(':id/reject')

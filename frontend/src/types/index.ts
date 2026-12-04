@@ -66,6 +66,18 @@ export interface UserFeedbackItem {
   messages?: FeedbackMessageItem[];
 }
 
+export interface PoolGroupItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  active: boolean;
+  createdAt?: string;
+  _count?: {
+    members: number;
+    pools: number;
+  };
+}
+
 export interface AppUser {
   id: string;
   authUserId: string;
@@ -83,6 +95,7 @@ export interface AppUser {
   mustChangePassword?: boolean;
   approvedAt?: string | null;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface TrustedDomain {
@@ -91,6 +104,7 @@ export interface TrustedDomain {
   description?: string | null;
   active: boolean;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface LotteryGameType {
@@ -105,6 +119,7 @@ export interface LotteryGameType {
   description?: string | null;
   active: boolean;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface PoolGame {
@@ -118,6 +133,7 @@ export interface PoolGame {
   combinationsCount?: number;
   gameCost?: number | null;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface PoolTicket {
@@ -127,6 +143,7 @@ export interface PoolTicket {
   fileUrl: string;
   mimeType: string;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface PrizeCreditSource {
@@ -236,6 +253,8 @@ export interface PoolSummary {
   closingNotes?: string | null;
   status: PoolStatus;
   effectiveStatus: EffectivePoolStatus;
+  groupId?: string | null;
+  group?: { id: string; name: string } | null;
   createdAt: string;
   createdBy: {
     id: string;
@@ -332,6 +351,7 @@ export interface AuditLogEntry {
     { anterior: unknown; novo: unknown }
   > | null;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface AuditLogsResponse {
@@ -364,6 +384,7 @@ export interface WalletStatementEntry {
   poolId?: string;
   poolName?: string;
   createdAt: string;
+  groups?: Array<{ id: string; name: string }>;
 }
 
 export interface PrizeWithdrawalRequestItem {

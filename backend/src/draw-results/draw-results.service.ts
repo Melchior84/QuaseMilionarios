@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AppUser, PaymentStatus, PoolStatus } from '@prisma/client';
+import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   normalizeDrawKey,
@@ -122,8 +122,16 @@ export class DrawResultsService {
     };
   }
 
-  async findAll(lotteryType?: string, currentUserId?: string) {
-    const [results, pools] = await Promise.all([
+  async findAll(lotteryType?: string, currentUser?: AppUser) {
+    const currentUserId = currentUser?.id;
+    const canSeeAllGroups = Boolean(
+      currentUser &&
+        (currentUser.role === UserRole.ADMIN ||
+          currentUser.role === UserRole.AUDITOR ||
+          currentUser.isAuditor),
+    );
+
+    const [results, pools, memberships] = await Promise.all([
       this.prisma.drawResult.findMany({
         where: lotteryType?.trim()
           ? { lotteryType: lotteryType.trim() }
@@ -148,6 +156,8 @@ export class DrawResultsService {
           lotteryType: true,
           drawReference: true,
           status: true,
+          groupId: true,
+          createdById: true,
           wonPrizeAmount: true,
           createdBy: {
             select: { id: true, name: true, displayName: true },
@@ -172,13 +182,30 @@ export class DrawResultsService {
         },
         orderBy: { drawAt: 'desc' },
       }),
+      currentUserId && !canSeeAllGroups
+        ? this.prisma.userGroup.findMany({
+            where: { userId: currentUserId },
+            select: { groupId: true },
+          })
+        : Promise.resolve([] as Array<{ groupId: string }>),
     ]);
+
+    const userGroupIds = new Set(memberships.map((m) => m.groupId));
+    const visiblePools = canSeeAllGroups
+      ? pools
+      : pools.filter(
+          (p) =>
+            !p.groupId ||
+            userGroupIds.has(p.groupId) ||
+            (currentUserId && p.createdById === currentUserId) ||
+            (Array.isArray(p.participations) && p.participations.length > 0),
+        );
 
     return results.map((r) => {
       const drawnNumbersList = parseNormalizedDrawNumbers(r.drawnNumbers);
       const drawnSet = new Set(drawnNumbersList);
 
-      const linkedPools = pools
+      const linkedPools = visiblePools
         .filter(
           (p) =>
             p.lotteryType === r.lotteryType &&

@@ -310,6 +310,30 @@ export class ParticipationsService {
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
     }
+
+    // Valida pertencimento ao grupo caso o bolão seja restrito a um grupo específico
+    if (pool.groupId && pool.createdById !== userId) {
+      const requester = await this.prisma.appUser.findUnique({
+        where: { id: userId },
+        select: { role: true },
+      });
+      if (requester?.role !== UserRole.ADMIN) {
+        const membership = await this.prisma.userGroup.findUnique({
+          where: {
+            userId_groupId: {
+              userId,
+              groupId: pool.groupId,
+            },
+          },
+          select: { id: true },
+        });
+        if (!membership) {
+          throw new ForbiddenException(
+            'Este bolão é restrito a outro grupo de participantes.',
+          );
+        }
+      }
+    }
     if (pool.status !== PoolStatus.OPEN) {
       throw new BadRequestException(
         'Este bolão não está mais aberto para novas participações.',

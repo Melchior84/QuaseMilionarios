@@ -8,6 +8,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { DrawResultsModule } from './draw-results/draw-results.module';
 import { FeedbackModule } from './feedback/feedback.module';
+import { GroupsModule } from './groups/groups.module';
 import { LotteryTypesModule } from './lottery-types/lottery-types.module';
 import { MailModule } from './mail/mail.module';
 import { ParticipationsModule } from './participations/participations.module';
@@ -33,6 +34,7 @@ import { WalletModule } from './wallet/wallet.module';
     MailModule,
     AuthModule,
     UsersModule,
+    GroupsModule,
     TrustedDomainsModule,
     LotteryTypesModule,
     DrawResultsModule,

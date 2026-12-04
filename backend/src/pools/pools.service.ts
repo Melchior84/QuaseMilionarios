@@ -322,6 +322,9 @@ export class PoolsService {
       where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: [{ status: 'asc' }, { drawAt: 'asc' }],
       include: {
+        group: {
+          select: { id: true, name: true },
+        },
         createdBy: {
           select: { id: true, name: true, displayName: true, email: true },
         },
@@ -343,9 +346,34 @@ export class PoolsService {
       },
     });
 
+    const canSeeAllGroups =
+      currentUser.role === UserRole.ADMIN ||
+      currentUser.role === UserRole.AUDITOR ||
+      currentUser.isAuditor;
+
+    let userGroupIds = new Set<string>();
+    if (!canSeeAllGroups && !mineOnly) {
+      const memberships = await this.prisma.userGroup.findMany({
+        where: { userId: currentUser.id },
+        select: { groupId: true },
+      });
+      userGroupIds = new Set(memberships.map((m) => m.groupId));
+    }
+
+    const visiblePools =
+      canSeeAllGroups || mineOnly
+        ? pools
+        : pools.filter(
+            (pool) =>
+              !pool.groupId ||
+              userGroupIds.has(pool.groupId) ||
+              pool.createdById === currentUser.id ||
+              pool.participations.some((p) => p.userId === currentUser.id),
+          );
+
     const now = new Date();
 
-    return pools.map((pool) => {
+    return visiblePools.map((pool) => {
       const confirmed = pool.participations.filter(
         (p) => p.paymentStatus === PaymentStatus.CONFIRMED,
       );
@@ -421,6 +449,9 @@ export class PoolsService {
     const pool = await this.prisma.pool.findUnique({
       where: { id },
       include: {
+        group: {
+          select: { id: true, name: true },
+        },
         createdBy: {
           select: { id: true, name: true, displayName: true, email: true },
         },
@@ -467,6 +498,35 @@ export class PoolsService {
 
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    // Isolamento de visibilidade por grupo/setor
+    const canSeeAllGroups =
+      currentUser.role === UserRole.ADMIN ||
+      currentUser.role === UserRole.AUDITOR ||
+      currentUser.isAuditor ||
+      pool.createdById === currentUser.id;
+
+    if (!canSeeAllGroups && pool.groupId) {
+      const hasParticipation = pool.participations.some(
+        (p) => p.userId === currentUser.id,
+      );
+      if (!hasParticipation) {
+        const membership = await this.prisma.userGroup.findUnique({
+          where: {
+            userId_groupId: {
+              userId: currentUser.id,
+              groupId: pool.groupId,
+            },
+          },
+          select: { id: true },
+        });
+        if (!membership) {
+          throw new ForbiddenException(
+            'Este bolão é restrito a outro grupo de participantes.',
+          );
+        }
+      }
     }
 
     // Consome automaticamente da Central de Resultados caso exista resultado para este sorteio
@@ -942,6 +1002,17 @@ export class PoolsService {
       ? Boolean(dto.showServiceFeeToParticipants)
       : false;
 
+    const normalizedGroupId = dto.groupId?.trim() || null;
+    if (normalizedGroupId) {
+      const group = await this.prisma.poolGroup.findUnique({
+        where: { id: normalizedGroupId },
+        select: { id: true },
+      });
+      if (!group) {
+        throw new BadRequestException('Grupo de participantes inválido.');
+      }
+    }
+
     return this.prisma.pool.create({
       data: {
         name: dto.name.trim(),
@@ -958,6 +1029,7 @@ export class PoolsService {
         pixPayload: dto.pixPayload.trim(),
         pixReceiverName: dto.pixReceiverName?.trim() || null,
         description: dto.description?.trim() || null,
+        groupId: normalizedGroupId,
         createdById: adminId,
       },
     });
@@ -1033,6 +1105,9 @@ export class PoolsService {
           : {}),
         ...(dto.closingNotes !== undefined
           ? { closingNotes: dto.closingNotes.trim() || null }
+          : {}),
+        ...(dto.groupId !== undefined
+          ? { groupId: dto.groupId?.trim() || null }
           : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
       },

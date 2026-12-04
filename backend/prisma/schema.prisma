@@ -100,6 +100,7 @@ model AppUser {
   withdrawalRequests       PrizeWithdrawalRequest[] @relation("UserWithdrawalRequests")
   processedWithdrawals     PrizeWithdrawalRequest[] @relation("WithdrawalProcessor")
   recordedDrawResults      DrawResult[]             @relation("DrawResultRecorder")
+  groupMemberships         UserGroup[]
 
   @@map("app_users")
 }
@@ -138,10 +139,12 @@ model Pool {
   resultRecordedAt             DateTime?  @map("result_recorded_at")
   participantsValidatedAt      DateTime?  @map("participants_validated_at")
   status                       PoolStatus @default(OPEN)
+  groupId             String?    @map("group_id")
   createdById         String     @map("created_by_id")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
+  group             PoolGroup?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
   createdBy         AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
   participations    PoolParticipation[]
   games              PoolGame[]
@@ -389,4 +392,32 @@ model DrawResult {
   @@unique([lotteryType, drawKey])
   @@index([lotteryType, createdAt])
   @@map("draw_results")
+}
+
+model PoolGroup {
+  id          String      @id @default(cuid())
+  name        String      @unique @db.VarChar(80)
+  description String?     @db.VarChar(255)
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  members UserGroup[]
+  pools   Pool[]
+
+  @@map("pool_groups")
+}
+
+model UserGroup {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  groupId   String   @map("group_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  AppUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group PoolGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@index([groupId])
+  @@map("user_groups")
 }

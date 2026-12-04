@@ -19,6 +19,7 @@ import {
   GitMerge,
   Globe,
   KeyRound,
+  Layers,
   LayoutTemplate,
   MessageCircle,
   MessageSquareText,
@@ -52,6 +53,7 @@ import {
   OrganizerSettlementItem,
   OrganizerSettlementPair,
   OrganizerSettlementsResponse,
+  PoolGroupItem,
   PoolParticipation,
   PoolSummary,
   PrizeWithdrawalRequestItem,
@@ -82,11 +84,23 @@ export function AdminPage() {
     | 'withdrawals'
     | 'settlements'
     | 'users'
+    | 'groups'
     | 'domains'
     | 'lottery-types'
     | 'feedbacks'
     | 'home-page'
   >('payments');
+
+  const [groups, setGroups] = useState<PoolGroupItem[]>([]);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [savingGroup, setSavingGroup] = useState(false);
+  const [userGroupsModal, setUserGroupsModal] = useState<{
+    user: AppUser;
+    mode: 'approve' | 'edit';
+    selectedGroupIds: string[];
+  } | null>(null);
+  const [savingUserGroups, setSavingUserGroups] = useState(false);
 
   const [adminPools, setAdminPools] = useState<PoolSummary[]>([]);
   const [adminPoolsFilter, setAdminPoolsFilter] = useState<
@@ -210,6 +224,7 @@ export function AdminPage() {
         withdrawalsRes,
         settlementsRes,
         usersRes,
+        groupsRes,
         domainsRes,
         lotteryTypesRes,
         feedbacksRes,
@@ -233,6 +248,9 @@ export function AdminPage() {
             } as OrganizerSettlementsResponse,
           })),
         api.get<AppUser[]>('/users'),
+        api
+          .get<PoolGroupItem[]>('/groups/all')
+          .catch(() => ({ data: [] as PoolGroupItem[] })),
         api.get<TrustedDomain[]>('/trusted-domains'),
         api.get<LotteryGameType[]>('/lottery-types/all'),
         api
@@ -256,6 +274,7 @@ export function AdminPage() {
       setWithdrawals(withdrawalsRes.data);
       setSettlements(settlementsRes.data);
       setUsers(usersRes.data);
+      setGroups(groupsRes.data);
       setDomains(domainsRes.data);
       setLotteryTypes(lotteryTypesRes.data);
       setFeedbacks(feedbacksRes.data);
@@ -608,6 +627,111 @@ export function AdminPage() {
       document.body.removeChild(textarea);
       setCopiedTempPass(true);
       window.setTimeout(() => setCopiedTempPass(false), 2500);
+    }
+  };
+
+  const handleOpenUserGroupsModal = (
+    target: AppUser,
+    mode: 'approve' | 'edit',
+  ) => {
+    const existingIds = (target.groups || []).map((g) => g.id);
+    const activeGroups = groups.filter((g) => g.active);
+    const defaultIds =
+      existingIds.length > 0
+        ? existingIds
+        : mode === 'approve' && activeGroups.length === 1
+          ? [activeGroups[0].id]
+          : [];
+    setError('');
+    setUserGroupsModal({
+      user: target,
+      mode,
+      selectedGroupIds: defaultIds,
+    });
+  };
+
+  const handleConfirmUserGroupsModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userGroupsModal) return;
+    if (
+      userGroupsModal.mode === 'approve' &&
+      userGroupsModal.selectedGroupIds.length === 0
+    ) {
+      setError('Selecione pelo menos um grupo para aprovar o participante.');
+      return;
+    }
+    setSavingUserGroups(true);
+    setError('');
+    try {
+      if (userGroupsModal.mode === 'approve') {
+        await api.patch(`/users/${userGroupsModal.user.id}/approve`, {
+          groupIds: userGroupsModal.selectedGroupIds,
+        });
+      } else {
+        await api.patch(`/users/${userGroupsModal.user.id}/groups`, {
+          groupIds: userGroupsModal.selectedGroupIds,
+        });
+      }
+      setUserGroupsModal(null);
+      await loadAll();
+    } catch (err) {
+      setError(
+        extractErrorMessage(
+          err,
+          userGroupsModal.mode === 'approve'
+            ? 'Erro ao aprovar usuário.'
+            : 'Erro ao atualizar grupos do usuário.',
+        ),
+      );
+    } finally {
+      setSavingUserGroups(false);
+    }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    setSavingGroup(true);
+    setError('');
+    try {
+      await api.post('/groups', {
+        name: newGroupName.trim(),
+        description: newGroupDesc.trim() || undefined,
+      });
+      setNewGroupName('');
+      setNewGroupDesc('');
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao criar grupo.'));
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
+  const handleToggleGroup = async (id: string) => {
+    setError('');
+    try {
+      await api.patch(`/groups/${id}/toggle`);
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao alterar status do grupo.'));
+    }
+  };
+
+  const handleRemoveGroup = async (g: PoolGroupItem) => {
+    if (
+      !window.confirm(
+        `Deseja excluir o grupo "${g.name}"? Usuários vinculados serão desvinculados deste grupo.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    try {
+      await api.delete(`/groups/${g.id}`);
+      await loadAll();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao excluir grupo.'));
     }
   };
 
@@ -1041,6 +1165,18 @@ export function AdminPage() {
                 {pendingUsersCount}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setTab('groups')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'groups'
+                ? 'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            <span>Grupos</span>
           </button>
 
           <button
@@ -2563,6 +2699,19 @@ export function AdminPage() {
                         </>
                       )}
                     </div>
+                    {u.groups && u.groups.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {u.groups.map((g) => (
+                          <span
+                            key={g.id}
+                            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                          >
+                            <Layers className="h-2.5 w-2.5" />
+                            {g.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -2616,13 +2765,21 @@ export function AdminPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {u.approvalStatus !== 'APPROVED' && (
                       <button
-                        onClick={() => handleUserApproval(u.id, 'approve')}
+                        onClick={() => handleOpenUserGroupsModal(u, 'approve')}
                         className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-3 text-xs font-bold text-white transition-colors hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Aprovar
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenUserGroupsModal(u, 'edit')}
+                      className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      Grupos ({u.groups?.length || 0})
+                    </button>
                     {u.approvalStatus !== 'REJECTED' &&
                       u.id !== currentUser?.id && (
                         <button
@@ -2722,7 +2879,111 @@ export function AdminPage() {
           })()}
         </section>
         );
-      })() : tab === 'domains' ? (
+      })() : tab === 'groups' ? (
+        <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Grupos / Setores de Participantes ({groups.length})
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Separe os participantes por setor ou grupo (ex.: Infor, Intec,
+              Colaboradores). Organizadores escolhem qual grupo pode ver cada
+              bolão (ou &ldquo;Todos&rdquo;). A Central de Resultados continua
+              aberta para todos.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleCreateGroup}
+            className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/80 sm:grid-cols-12"
+          >
+            <input
+              type="text"
+              required
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              placeholder="Nome do grupo (ex: Diseg)"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-4"
+            />
+            <input
+              type="text"
+              value={newGroupDesc}
+              onChange={(e) => setNewGroupDesc(e.target.value)}
+              placeholder="Descrição (opcional)"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 sm:col-span-6"
+            />
+            <button
+              type="submit"
+              disabled={savingGroup}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400 sm:col-span-2"
+            >
+              <Plus className="h-4 w-4" />
+              Criar
+            </button>
+          </form>
+
+          {groups.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              Nenhum grupo cadastrado ainda.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/60">
+              {groups.map((g) => (
+                <div
+                  key={g.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                        {g.name}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          g.active
+                            ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                            : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        }`}
+                      >
+                        {g.active ? 'Ativo' : 'Pausado'}
+                      </span>
+                      {g._count && (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {g._count.members} participante(s) • {g._count.pools}{' '}
+                          bolão(ões)
+                        </span>
+                      )}
+                    </div>
+                    {g.description && (
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {g.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleGroup(g.id)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      {g.active ? 'Pausar' : 'Ativar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveGroup(g)}
+                      title="Excluir grupo"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : tab === 'domains' ? (
         <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -3570,6 +3831,122 @@ export function AdminPage() {
             </div>
           </div>
         </section>
+      )}
+
+      {userGroupsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleConfirmUserGroupsModal}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                  <Layers className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    {userGroupsModal.mode === 'approve'
+                      ? 'Aprovar e Definir Grupo'
+                      : 'Grupos do Participante'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {getUserDisplayName(userGroupsModal.user)} •{' '}
+                    {userGroupsModal.user.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUserGroupsModal(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {userGroupsModal.mode === 'approve'
+                  ? 'Selecione o(s) grupo(s) de que este participante faz parte para liberar o acesso:'
+                  : 'Marque os grupos aos quais este participante terá acesso aos bolões:'}
+              </p>
+
+              <div className="space-y-2">
+                {groups
+                  .filter((g) => g.active)
+                  .map((g) => {
+                    const checked = userGroupsModal.selectedGroupIds.includes(
+                      g.id,
+                    );
+                    return (
+                      <label
+                        key={g.id}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+                          checked
+                            ? 'border-indigo-400 bg-indigo-50/80 text-indigo-900 dark:border-indigo-500/50 dark:bg-indigo-500/15 dark:text-indigo-200'
+                            : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setUserGroupsModal((prev) => {
+                                if (!prev) return null;
+                                const nextIds = e.target.checked
+                                  ? [...prev.selectedGroupIds, g.id]
+                                  : prev.selectedGroupIds.filter(
+                                      (id) => id !== g.id,
+                                    );
+                                return { ...prev, selectedGroupIds: nextIds };
+                              });
+                            }}
+                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <div>
+                            <span className="block font-bold">{g.name}</span>
+                            {g.description && (
+                              <span className="block text-[11px] font-normal opacity-75">
+                                {g.description}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setUserGroupsModal(null)}
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  savingUserGroups ||
+                  (userGroupsModal.mode === 'approve' &&
+                    userGroupsModal.selectedGroupIds.length === 0)
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {savingUserGroups
+                  ? 'Salvando...'
+                  : userGroupsModal.mode === 'approve'
+                    ? 'Aprovar com grupo(s)'
+                    : 'Salvar grupos'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {tempPasswordModal && (

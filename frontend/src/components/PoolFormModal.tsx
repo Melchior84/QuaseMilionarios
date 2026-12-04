@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api';
-import { LotteryGameType, PoolStatus, PoolSummary } from '../types';
+import {
+  LotteryGameType,
+  PoolGroupItem,
+  PoolStatus,
+  PoolSummary,
+} from '../types';
 import {
   formatCurrency,
   LOTTERY_OPTIONS,
@@ -50,21 +55,29 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
     pool?.pixReceiverName || '',
   );
   const [description, setDescription] = useState(pool?.description || '');
+  const [groupId, setGroupId] = useState(pool?.groupId || '');
   const [status, setStatus] = useState<PoolStatus>(pool?.status || 'OPEN');
   const [lotteryTypes, setLotteryTypes] = useState<LotteryGameType[]>([]);
+  const [groups, setGroups] = useState<PoolGroupItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api
-      .get<LotteryGameType[]>('/lottery-types')
-      .then(({ data }) => {
-        setLotteryTypes(data);
-        if (!pool && data.length > 0) {
-          setLotteryType(data[0].name);
-        }
-      })
-      .catch(() => undefined);
+    Promise.all([
+      api
+        .get<LotteryGameType[]>('/lottery-types')
+        .then(({ data }) => {
+          setLotteryTypes(data);
+          if (!pool && data.length > 0) {
+            setLotteryType(data[0].name);
+          }
+        })
+        .catch(() => undefined),
+      api
+        .get<PoolGroupItem[]>('/groups')
+        .then(({ data }) => setGroups(data))
+        .catch(() => undefined),
+    ]);
   }, [pool]);
 
   const availableOptions =
@@ -106,6 +119,7 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
         pixPayload,
         pixReceiverName: pixReceiverName || undefined,
         description: description || undefined,
+        groupId: groupId || null,
         ...(pool ? { status } : {}),
       };
 
@@ -253,6 +267,26 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                   </span>
                 </button>
               </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className={labelClass}>Grupo de Participantes</label>
+              <select
+                value={groupId}
+                onChange={(e) => setGroupId(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Todos os grupos (aberto a todos)</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Defina qual grupo poderá visualizar e participar deste bolão (ou
+                deixe em <strong>Todos os grupos</strong> para liberar a todos).
+              </p>
             </div>
 
             {pool && (

@@ -20,6 +20,7 @@ import { api, extractErrorMessage } from '../services/api';
 import { PoolSummary } from '../types';
 import {
   EFFECTIVE_POOL_STATUS_META,
+  formatCompactCurrency,
   formatCurrency,
   formatDateTime,
   getUserDisplayName,
@@ -119,15 +120,24 @@ export function PoolsPage() {
     (pool) => !hasUserActiveParticipation(pool),
   ).length;
 
-  const filteredPools = tabPools.filter((pool) => {
-    if (participationFilter === 'JOINED') {
-      return hasUserActiveParticipation(pool);
-    }
-    if (participationFilter === 'NOT_JOINED') {
-      return !hasUserActiveParticipation(pool);
-    }
-    return true;
-  });
+  const filteredPools = tabPools
+    .filter((pool) => {
+      if (participationFilter === 'JOINED') {
+        return hasUserActiveParticipation(pool);
+      }
+      if (participationFilter === 'NOT_JOINED') {
+        return !hasUserActiveParticipation(pool);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const drawDiff =
+        new Date(b.drawAt).getTime() - new Date(a.drawAt).getTime();
+      if (drawDiff !== 0) return drawDiff;
+      return (
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    });
 
   const openPools = pools.filter((p) => p.effectiveStatus === 'OPEN');
   const openCount = openPools.length;
@@ -474,15 +484,9 @@ export function PoolsPage() {
                       </p>
                       <p
                         title={formatCurrency(pool.prizeAmount)}
-                        className={`mt-1 whitespace-nowrap font-display font-extrabold text-amber-600 dark:text-gold-300 ${
-                          formatCurrency(pool.prizeAmount).length > 16
-                            ? 'text-sm'
-                            : formatCurrency(pool.prizeAmount).length > 13
-                              ? 'text-base'
-                              : 'text-lg'
-                        }`}
+                        className="mt-1 whitespace-nowrap font-display text-lg font-extrabold text-amber-600 dark:text-gold-300"
                       >
-                        {formatCurrency(pool.prizeAmount)}
+                        {formatCompactCurrency(pool.prizeAmount)}
                       </p>
                       {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
                         <p className="mt-0.5 text-[11px] font-bold text-brand-700 dark:text-brand-300">

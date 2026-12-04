@@ -34,6 +34,7 @@ import {
 import { AvailablePrizeCredits, PoolDetail } from '../types';
 import {
   EFFECTIVE_POOL_STATUS_META,
+  formatCompactCurrency,
   formatCurrency,
   formatDateTime,
   getUserDisplayName,
@@ -371,15 +372,9 @@ export function PoolDetailPage() {
             </p>
             <p
               title={formatCurrency(pool.prizeAmount)}
-              className={`mt-1.5 whitespace-nowrap font-display font-extrabold text-amber-600 dark:text-gold-300 ${
-                formatCurrency(pool.prizeAmount).length > 17
-                  ? 'text-base'
-                  : formatCurrency(pool.prizeAmount).length > 14
-                    ? 'text-lg'
-                    : 'text-xl'
-              }`}
+              className="mt-1.5 whitespace-nowrap font-display text-xl font-extrabold text-amber-600 dark:text-gold-300"
             >
-              {formatCurrency(pool.prizeAmount)}
+              {formatCompactCurrency(pool.prizeAmount)}
             </p>
           </div>
           <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">

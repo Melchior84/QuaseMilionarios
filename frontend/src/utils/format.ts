@@ -19,11 +19,11 @@ export function formatCompactCurrency(value: number): string {
 
   if (abs >= 1_000_000_000) {
     const billions = abs / 1_000_000_000;
-    return `${sign}R$ ${fmt(billions)} ${billions === 1 ? 'bilhão' : 'bilhões'}`;
+    return `${sign}R$ ${fmt(billions)} ${billions < 2 ? 'Bilhão' : 'Bilhões'}`;
   }
   if (abs >= 1_000_000) {
     const millions = abs / 1_000_000;
-    return `${sign}R$ ${fmt(millions)} ${millions === 1 ? 'milhão' : 'milhões'}`;
+    return `${sign}R$ ${fmt(millions)} ${millions < 2 ? 'Milhão' : 'Milhões'}`;
   }
   return formatCurrency(num);
 }

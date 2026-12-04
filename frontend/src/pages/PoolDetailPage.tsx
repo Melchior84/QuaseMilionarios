@@ -365,14 +365,14 @@ export function PoolDetailPage() {
         )}
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/70">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+          <div className="min-w-0 rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white p-4 dark:border-gold-500/30 dark:from-gold-500/15 dark:via-slate-950/70 dark:to-slate-950/70">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-700 dark:text-gold-300">
               <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
               Prêmio Estimado
             </p>
             <p
               title={formatCurrency(pool.prizeAmount)}
-              className="mt-1.5 whitespace-nowrap font-display text-xl font-extrabold text-amber-600 dark:text-gold-300"
+              className="mt-1.5 whitespace-nowrap bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 bg-clip-text font-display text-2xl font-black leading-tight tracking-tight text-transparent dark:from-gold-300 dark:via-amber-300 dark:to-amber-400 sm:text-3xl"
             >
               {formatCompactCurrency(pool.prizeAmount)}
             </p>

@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { LotteryNewsSection } from '../components/LotteryNewsSection';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../services/api';
 import { EffectivePoolStatus } from '../types';
@@ -142,13 +143,13 @@ export function HomePage() {
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-brand-50/40 to-slate-50 py-14 dark:border-slate-900 dark:from-slate-950 dark:via-brand-950/20 dark:to-slate-950 sm:py-20">
+        <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-brand-50/40 to-slate-50 py-6 dark:border-slate-900 dark:from-slate-950 dark:via-brand-950/20 dark:to-slate-950 sm:py-8">
           <div className="pointer-events-none absolute -top-24 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-brand-400/20 blur-3xl dark:bg-brand-500/15" />
           <div className="pointer-events-none absolute -bottom-24 right-1/4 h-72 w-72 rounded-full bg-gold-400/15 blur-3xl dark:bg-gold-500/10" />
 
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mx-auto max-w-3xl text-center">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-brand-300/70 bg-brand-50 px-3.5 py-1.5 text-xs font-bold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+              <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-brand-300/70 bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
                   {stats && stats.openPoolsCount > 0
@@ -157,30 +158,30 @@ export function HomePage() {
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
                 Organize bolões de loteria com{' '}
                 <span className="text-brand-600 dark:text-brand-400">
                   transparência total
                 </span>
               </h1>
 
-              <p className="mx-auto mt-4 max-w-2xl text-base text-slate-600 dark:text-slate-300 sm:text-lg">
+              <p className="mx-auto mt-2.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300 sm:text-base">
                 Esqueça planilhas confusas e prints perdidos no WhatsApp. Controle
                 cotas, receba via PIX com QR Code automático, confirme pagamentos
                 manualmente e confira acertos com auditoria completa.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:brightness-105 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:brightness-105 dark:from-brand-500 dark:to-brand-400 dark:text-slate-950"
                 >
                   <span>Entrar ou Criar Conta</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#como-funciona"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <span>Como funciona</span>
                 </a>
@@ -188,62 +189,62 @@ export function HomePage() {
             </div>
 
             {/* Estatísticas Reais da Plataforma */}
-            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Ticket className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <Ticket className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                   Bolões Ativos
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
                   {loading ? '—' : (stats?.activePoolsCount ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {loading
                     ? 'Carregando...'
                     : `${stats?.totalPoolsCount ?? 0} bolão(ões) organizado(s) no total`}
                 </p>
               </div>
 
-              <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Trophy className="h-4 w-4 shrink-0 text-amber-500 dark:text-gold-400" />
+              <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-gold-400" />
                   Prêmios em Disputa
                 </div>
                 <p
                   title={formatCurrency(stats?.totalPrizeInPlay ?? 0)}
-                  className="mt-2 break-words font-display text-xl font-extrabold leading-tight text-amber-600 dark:text-gold-300 sm:text-2xl"
+                  className="mt-1 break-words font-display text-xl font-extrabold leading-tight text-amber-600 dark:text-gold-300"
                 >
                   {loading
                     ? '—'
                     : formatCompactCurrency(stats?.totalPrizeInPlay ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Soma estimada dos bolões ativos
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                   Cotas Confirmadas
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-brand-700 dark:text-brand-300">
+                <p className="mt-1 font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
                   {loading ? '—' : (stats?.totalConfirmedQuotas ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Pagamentos conferidos e validados
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Users className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <Users className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                   Participantes Ativos
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
                   {loading ? '—' : (stats?.totalParticipantsCount ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Amigos que já participaram de bolões
                 </p>
               </div>
@@ -253,38 +254,38 @@ export function HomePage() {
 
         {/* Bolões em Andamento (Vitrine Pública) */}
         {featuredPools.length > 0 && (
-          <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-7">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
                   Bolões em andamento
                 </h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                   Faça login para escolher suas cotas, ver o PIX e acompanhar a
                   lista oficial.
                 </p>
               </div>
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-600 hover:underline dark:text-brand-400"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:underline dark:text-brand-400 sm:text-sm"
               >
                 <span>Acessar todos os bolões</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {featuredPools.map((pool) => {
                 const statusMeta =
                   EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
                 return (
                   <div
                     key={pool.id}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none"
+                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-5"
                   >
                     <div>
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="rounded-lg bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
                           {pool.lotteryType} • {pool.drawReference}
                         </span>
                         <span
@@ -294,33 +295,33 @@ export function HomePage() {
                         </span>
                       </div>
 
-                      <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                      <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                         {pool.name}
                       </h3>
 
-                      <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
+                      <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Prêmio estimado
                           </p>
                           <p
                             title={formatCurrency(pool.prizeAmount)}
-                            className="mt-1 break-words font-display text-base font-extrabold text-amber-600 dark:text-gold-300 sm:text-lg"
+                            className="mt-0.5 break-words font-display text-base font-extrabold text-amber-600 dark:text-gold-300 sm:text-lg"
                           >
                             {formatCompactCurrency(pool.prizeAmount)}
                           </p>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Valor da cota
                           </p>
-                          <p className="mt-1 break-words font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
+                          <p className="mt-0.5 break-words font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
                             {formatCurrency(pool.effectiveQuotaPrice)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5" />
                           Sorteio: {formatDateTime(pool.drawAt)}
@@ -337,10 +338,10 @@ export function HomePage() {
                       </div>
                     </div>
 
-                    <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <div className="mt-3.5 border-t border-slate-100 pt-3 dark:border-slate-800">
                       <Link
                         to={`/login?redirect=${encodeURIComponent(`/boloes/${pool.id}`)}`}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
                       >
                         <span>Entrar para participar</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -352,6 +353,8 @@ export function HomePage() {
             </div>
           </section>
         )}
+
+        <LotteryNewsSection variant="classic" />
 
         {/* Como Funciona */}
         <section

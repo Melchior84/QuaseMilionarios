@@ -19,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { LotteryNewsSection } from '../components/LotteryNewsSection';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../services/api';
 import {
@@ -155,22 +156,22 @@ export function HomeIndependencePage({
 
       <main className="flex-1">
         {/* Hero Independência */}
-        <section className="relative overflow-hidden border-b border-emerald-200/80 bg-gradient-to-b from-emerald-50/90 via-yellow-50/40 to-blue-50/40 py-14 dark:border-slate-900 dark:from-slate-950 dark:via-emerald-950/25 dark:to-slate-950 sm:py-20">
+        <section className="relative overflow-hidden border-b border-emerald-200/80 bg-gradient-to-b from-emerald-50/90 via-yellow-50/40 to-blue-50/40 py-6 dark:border-slate-900 dark:from-slate-950 dark:via-emerald-950/25 dark:to-slate-950 sm:py-8">
           {/* Brilhos verde, amarelo e azul */}
           <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl dark:bg-emerald-500/15" />
           <div className="pointer-events-none absolute -top-16 right-1/4 h-72 w-72 rounded-full bg-yellow-300/25 blur-3xl dark:bg-yellow-500/10" />
           <div className="pointer-events-none absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-blue-500/15 blur-3xl dark:bg-blue-500/15" />
 
           {/* Estrelinhas sutis do céu da bandeira */}
-          <Star className="pointer-events-none absolute left-[10%] top-16 h-5 w-5 fill-yellow-400/70 text-yellow-500/70" />
-          <Star className="pointer-events-none absolute right-[12%] top-20 h-4 w-4 fill-blue-600/50 text-blue-600/50 dark:fill-sky-400/50 dark:text-sky-400/50" />
-          <Flag className="pointer-events-none absolute bottom-16 left-[8%] hidden h-7 w-7 text-emerald-600/40 md:block" />
-          <Star className="pointer-events-none absolute bottom-24 right-[10%] hidden h-5 w-5 fill-emerald-500/50 text-emerald-500/50 md:block" />
+          <Star className="pointer-events-none absolute left-[10%] top-8 h-5 w-5 fill-yellow-400/70 text-yellow-500/70" />
+          <Star className="pointer-events-none absolute right-[12%] top-10 h-4 w-4 fill-blue-600/50 text-blue-600/50 dark:fill-sky-400/50 dark:text-sky-400/50" />
+          <Flag className="pointer-events-none absolute bottom-10 left-[8%] hidden h-7 w-7 text-emerald-600/40 md:block" />
+          <Star className="pointer-events-none absolute bottom-14 right-[10%] hidden h-5 w-5 fill-emerald-500/50 text-emerald-500/50 md:block" />
 
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mx-auto max-w-3xl text-center">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/90 bg-white/90 px-4 py-1.5 text-xs font-extrabold text-emerald-900 shadow-sm dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
-                <Flag className="h-4 w-4 text-emerald-600 dark:text-yellow-400" />
+              <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/90 bg-white/90 px-3.5 py-1 text-[11px] font-extrabold text-emerald-900 shadow-sm dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                <Flag className="h-3.5 w-3.5 text-emerald-600 dark:text-yellow-400" />
                 <span>
                   {stats && stats.openPoolsCount > 0
                     ? `🇧🇷 Grito da Sorte! ${stats.openPoolsCount} ${stats.openPoolsCount === 1 ? 'bolão aberto' : 'bolões abertos'} para a sua independência financeira`
@@ -178,24 +179,24 @@ export function HomeIndependencePage({
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
                 Independência ou Boleto:{' '}
                 <span className="bg-gradient-to-r from-emerald-600 via-amber-500 to-blue-700 bg-clip-text text-transparent dark:from-emerald-400 dark:via-yellow-300 dark:to-sky-400">
                   declare liberdade da firma!
                 </span>
               </h1>
 
-              <p className="mx-auto mt-4 max-w-2xl text-base text-slate-600 dark:text-slate-300 sm:text-lg">
+              <p className="mx-auto mt-2.5 max-w-2xl text-sm text-slate-600 dark:text-slate-300 sm:text-base">
                 Às margens plácidas do seu PIX, organize bolões entre amigos
                 com ordem e progresso de verdade: QR Code automático, lista
                 oficial confirmada pelo organizador, bilhetes protegidos e
                 auditoria completa — sem bagunça no grupo!
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-blue-700 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-105"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-blue-700 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-105"
                 >
                   <Flag className="h-4 w-4" />
                   <span>Garantir minha Independência</span>
@@ -203,7 +204,7 @@ export function HomeIndependencePage({
                 </Link>
                 <a
                   href="#como-funciona"
-                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/90 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/90 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <span>Como funciona o bolão</span>
                 </a>
@@ -211,29 +212,29 @@ export function HomeIndependencePage({
             </div>
 
             {/* Estatísticas Reais */}
-            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-emerald-200/90 bg-white/95 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
-                  <Ticket className="h-4 w-4" />
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-emerald-200/90 bg-white/95 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                  <Ticket className="h-3.5 w-3.5" />
                   Bolões no Desfile
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
                   {loading ? '—' : (stats?.activePoolsCount ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {loading
                     ? 'Aguardando o clarim...'
                     : `${stats?.totalPoolsCount ?? 0} bolão(ões) organizados no total`}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-yellow-300/90 bg-gradient-to-br from-yellow-50/90 to-white p-5 shadow-sm backdrop-blur dark:border-gold-500/30 dark:from-yellow-500/10 dark:to-slate-900/80 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-yellow-300">
-                  <Trophy className="h-4 w-4" />
+              <div className="rounded-2xl border border-yellow-300/90 bg-gradient-to-br from-yellow-50/90 to-white p-3.5 shadow-sm backdrop-blur dark:border-gold-500/30 dark:from-yellow-500/10 dark:to-slate-900/80 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-yellow-300">
+                  <Trophy className="h-3.5 w-3.5" />
                   Tesouro em Disputa
                 </div>
                 <p
-                  className="mt-2 truncate font-display text-2xl font-extrabold text-amber-600 dark:text-yellow-300"
+                  className="mt-1 truncate font-display text-xl font-extrabold text-amber-600 dark:text-yellow-300"
                   title={
                     loading
                       ? undefined
@@ -244,33 +245,33 @@ export function HomeIndependencePage({
                     ? '—'
                     : formatCompactCurrency(stats?.totalPrizeInPlay ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Suficiente pra aposentar o despertador de vez!
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-emerald-200/90 bg-white/95 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-brand-400">
-                  <CheckCircle2 className="h-4 w-4" />
+              <div className="rounded-2xl border border-emerald-200/90 bg-white/95 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-brand-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                   Cotas Confirmadas
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-emerald-700 dark:text-brand-300">
+                <p className="mt-1 font-display text-xl font-extrabold text-emerald-700 dark:text-brand-300">
                   {loading ? '—' : (stats?.totalConfirmedQuotas ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Pagamentos conferidos com ordem e progresso
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-blue-200/90 bg-white/95 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-sky-400">
-                  <Users className="h-4 w-4" />
+              <div className="rounded-2xl border border-blue-200/90 bg-white/95 p-3.5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
+                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-blue-700 dark:text-sky-400">
+                  <Users className="h-3.5 w-3.5" />
                   Patriotas da Sorte
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
                   {loading ? '—' : (stats?.totalParticipantsCount ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Amigos que já entraram no grito da liberdade
                 </p>
               </div>
@@ -280,38 +281,38 @@ export function HomeIndependencePage({
 
         {/* Bolões em Andamento */}
         {featuredPools.length > 0 && (
-          <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-7">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
                   🇧🇷 Bolões abertos para o 7 de Setembro
                 </h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                   Escolha seu bolão, faça o PIX e entre na lista oficial antes
                   que o prazo encerre!
                 </p>
               </div>
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700 hover:underline dark:text-brand-400"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline dark:text-brand-400 sm:text-sm"
               >
                 Ver todos os bolões
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {featuredPools.map((pool) => {
                 const statusMeta =
                   EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
                 return (
                   <div
                     key={pool.id}
-                    className="flex flex-col justify-between rounded-2xl border border-emerald-200/90 bg-white p-6 shadow-sm transition hover:border-emerald-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none dark:hover:border-emerald-500/40"
+                    className="flex flex-col justify-between rounded-2xl border border-emerald-200/90 bg-white p-4 shadow-sm transition hover:border-emerald-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none dark:hover:border-emerald-500/40 sm:p-5"
                   >
                     <div>
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="rounded-lg bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
                           {pool.lotteryType} • {pool.drawReference}
                         </span>
                         <span
@@ -321,30 +322,33 @@ export function HomeIndependencePage({
                         </span>
                       </div>
 
-                      <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                      <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                         {pool.name}
                       </h3>
 
-                      <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950/70">
+                      <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 dark:border-slate-800 dark:bg-slate-950/70">
                         <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Prêmio estimado
                           </p>
-                          <p className="mt-1 font-display text-lg font-extrabold text-amber-600 dark:text-yellow-300">
-                            {formatCurrency(pool.prizeAmount)}
+                          <p
+                            title={formatCurrency(pool.prizeAmount)}
+                            className="mt-0.5 font-display text-base font-extrabold text-amber-600 dark:text-yellow-300 sm:text-lg"
+                          >
+                            {formatCompactCurrency(pool.prizeAmount)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Valor da cota
                           </p>
-                          <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                          <p className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
                             {formatCurrency(pool.effectiveQuotaPrice)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5" />
                           Sorteio: {formatDateTime(pool.drawAt)}
@@ -361,10 +365,10 @@ export function HomeIndependencePage({
                       </div>
                     </div>
 
-                    <div className="mt-5">
+                    <div className="mt-3.5">
                       <Link
                         to={`/login?redirect=${encodeURIComponent(`/boloes/${pool.id}`)}`}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-700 px-4 py-2.5 text-xs font-bold text-white transition hover:brightness-105"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-700 px-4 py-2 text-xs font-bold text-white transition hover:brightness-105"
                       >
                         <span>Entrar neste bolão</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -376,6 +380,8 @@ export function HomeIndependencePage({
             </div>
           </section>
         )}
+
+        <LotteryNewsSection variant="independence" />
 
         {/* Como Funciona */}
         <section

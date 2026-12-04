@@ -101,6 +101,15 @@ export function parseNormalizedNumbers(raw?: string | null): string[] {
 @Injectable()
 export class PoolsService {
   private readonly logger = new Logger(PoolsService.name);
+  private lotteryNewsCache: {
+    fetchedAt: number;
+    items: Array<{
+      title: string;
+      link: string;
+      source: string;
+      publishedAt: string | null;
+    }>;
+  } | null = null;
 
   constructor(
     private prisma: PrismaService,
@@ -309,6 +318,136 @@ export class PoolsService {
     return {
       homePageVariant: this.normalizeHomePageVariant(saved.homePageVariant),
     };
+  }
+
+  private decodeXmlEntities(text: string): string {
+    return text
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_m, code) => String.fromCharCode(Number(code)))
+      .trim();
+  }
+
+  async getLotteryNews(limit = 3) {
+    const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
+    const now = Date.now();
+
+    if (
+      this.lotteryNewsCache &&
+      now - this.lotteryNewsCache.fetchedAt < CACHE_TTL_MS &&
+      this.lotteryNewsCache.items.length > 0
+    ) {
+      return {
+        items: this.lotteryNewsCache.items.slice(0, limit),
+        cachedAt: new Date(this.lotteryNewsCache.fetchedAt).toISOString(),
+      };
+    }
+
+    const rssUrl =
+      'https://news.google.com/rss/search?q=%22Mega-Sena%22+OR+%22Mega+da+Virada%22+OR+%22Loterias+Caixa%22&hl=pt-BR&gl=BR&ceid=BR:pt-419';
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4500);
+      const response = await fetch(rssUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'QuaseMilionariosBot/1.0 (+https://quasemilionarios.com.br)',
+          Accept: 'application/rss+xml, application/xml, text/xml',
+        },
+      });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const xml = await response.text();
+      const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+      const parsed: Array<{
+        title: string;
+        link: string;
+        source: string;
+        publishedAt: string | null;
+      }> = [];
+      const seenTitles = new Set<string>();
+
+      let match: RegExpExecArray | null;
+      while ((match = itemRegex.exec(xml)) !== null) {
+        const block = match[1];
+        const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '';
+        const rawLink = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '';
+        const rawPubDate =
+          block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '';
+        const rawSource =
+          block.match(/<source[^>]*>([\s\S]*?)<\/source>/i)?.[1] || '';
+
+        let title = this.decodeXmlEntities(rawTitle);
+        const link = this.decodeXmlEntities(rawLink);
+        let source = this.decodeXmlEntities(rawSource);
+
+        // Google News costuma concatenar " - Nome do Portal" no final do título
+        if (source && title.endsWith(` - ${source}`)) {
+          title = title.slice(0, -(source.length + 3)).trim();
+        } else if (!source && title.includes(' - ')) {
+          const idx = title.lastIndexOf(' - ');
+          source = title.slice(idx + 3).trim();
+          title = title.slice(0, idx).trim();
+        }
+
+        if (!title || !link || !/^https?:\/\//i.test(link)) continue;
+        const normKey = title.toLowerCase();
+        if (seenTitles.has(normKey)) continue;
+        seenTitles.add(normKey);
+
+        const parsedDate = rawPubDate ? new Date(rawPubDate.trim()) : null;
+        const publishedAt =
+          parsedDate && !Number.isNaN(parsedDate.getTime())
+            ? parsedDate.toISOString()
+            : null;
+
+        parsed.push({
+          title,
+          link,
+          source: source || 'Google Notícias',
+          publishedAt,
+        });
+      }
+
+      // Ordena das mais recentes para as mais antigas
+      parsed.sort((a, b) => {
+        const ta = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+        const tb = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+        return tb - ta;
+      });
+
+      const topItems = parsed.slice(0, 6);
+      if (topItems.length > 0) {
+        this.lotteryNewsCache = { fetchedAt: now, items: topItems };
+      }
+
+      return {
+        items: (this.lotteryNewsCache?.items || []).slice(0, limit),
+        cachedAt: this.lotteryNewsCache
+          ? new Date(this.lotteryNewsCache.fetchedAt).toISOString()
+          : null,
+      };
+    } catch (err) {
+      this.logger.warn(
+        `Falha ao consultar notícias de loterias (RSS): ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return {
+        items: (this.lotteryNewsCache?.items || []).slice(0, limit),
+        cachedAt: this.lotteryNewsCache
+          ? new Date(this.lotteryNewsCache.fetchedAt).toISOString()
+          : null,
+      };
+    }
   }
 
   async findAll(currentUser: AppUser, status?: PoolStatus, mineOnly = false) {

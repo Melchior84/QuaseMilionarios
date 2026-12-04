@@ -16,6 +16,11 @@ export class PublicPoolsController {
     return this.poolsService.getPublicOverview();
   }
 
+  @Get('lottery-news')
+  getLotteryNews() {
+    return this.poolsService.getLotteryNews(3);
+  }
+
   @Get('site-config')
   getSiteConfig() {
     return this.poolsService.getSiteConfig();

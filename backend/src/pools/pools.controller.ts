@@ -14,7 +14,9 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import { AppUser, PoolStatus, UserRole } from '@prisma/client';
+import { AppUser, PoolStatus, SubscriptionTier, UserRole } from '@prisma/client';
+import { RequireSubscription } from '../billing/decorators/require-subscription.decorator';
+import { SubscriptionGuard } from '../billing/guards/subscription.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
@@ -38,7 +40,7 @@ import { UpdatePrizePayoutDto } from './dto/update-prize-payout.dto';
 import { PoolsService } from './pools.service';
 
 @Controller('pools')
-@UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard, SubscriptionGuard)
 export class PoolsController {
   constructor(private readonly poolsService: PoolsService) {}
 
@@ -58,6 +60,7 @@ export class PoolsController {
 
   @Post()
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @RequireSubscription(SubscriptionTier.ORGANIZER)
   create(@Body() dto: CreatePoolDto, @CurrentUser() actor: AppUser) {
     return this.poolsService.create(dto, actor.id);
   }

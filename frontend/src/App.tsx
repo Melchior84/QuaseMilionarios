@@ -21,6 +21,7 @@ import { HomeSaoJoaoPage } from './pages/HomeSaoJoaoPage';
 import { HomeYearEndPage } from './pages/HomeYearEndPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
+import { PlansPage } from './pages/PlansPage';
 import { PoolDetailPage } from './pages/PoolDetailPage';
 import { PoolsPage } from './pages/PoolsPage';
 import { PrivacyTermsPage } from './pages/PrivacyTermsPage';
@@ -82,6 +83,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<HomeRouterPage />} />
         <Route path="/login" element={<AuthPage />} />
+        <Route path="/planos" element={<PlansPage publicStandalone />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
@@ -103,6 +105,7 @@ function AppRoutes() {
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
         <Route path="/resultados" element={<ResultsCenterPage />} />
         <Route path="/carteira" element={<WalletPage />} />
+        <Route path="/planos" element={<PlansPage />} />
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/perfil" element={<ProfilePage />} />
         <Route

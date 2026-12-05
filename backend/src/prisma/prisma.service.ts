@@ -25,6 +25,9 @@ const MODEL_TO_TABLE: Record<string, string> = {
   PoolGroup: 'pool_groups',
   UserGroup: 'user_groups',
   PoolAllowedGroup: 'pool_allowed_groups',
+  SubscriptionPlan: 'subscription_plans',
+  UserSubscription: 'user_subscriptions',
+  SubscriptionInvoice: 'subscription_invoices',
 };
 
 const MODEL_TO_DELEGATE: Record<string, string> = {
@@ -45,6 +48,9 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   PoolGroup: 'poolGroup',
   UserGroup: 'userGroup',
   PoolAllowedGroup: 'poolAllowedGroup',
+  SubscriptionPlan: 'subscriptionPlan',
+  UserSubscription: 'userSubscription',
+  SubscriptionInvoice: 'subscriptionInvoice',
 };
 
 function maskCpf(raw: string): string {

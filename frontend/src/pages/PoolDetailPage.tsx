@@ -321,8 +321,16 @@ export function PoolDetailPage() {
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+          <span>{error}</span>
+          {error.toLowerCase().includes('assinatura') && (
+            <Link
+              to="/planos"
+              className="inline-flex shrink-0 items-center rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:text-slate-950"
+            >
+              Ver Planos →
+            </Link>
+          )}
         </div>
       )}
 

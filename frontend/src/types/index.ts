@@ -577,3 +577,106 @@ export interface DrawResultItem {
   linkedPools: DrawResultLinkedPool[];
   userParticipatesInAnyPool?: boolean;
 }
+
+export type SubscriptionTier = 'PARTICIPANT' | 'ORGANIZER';
+export type BillingInterval = 'MONTHLY' | 'ANNUAL';
+export type SubscriptionStatus =
+  | 'TRIAL'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'EXEMPT';
+export type InvoiceStatus =
+  | 'PENDING'
+  | 'PAID'
+  | 'FAILED'
+  | 'REFUNDED'
+  | 'CANCELLED';
+
+export interface SubscriptionPlanItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  tier: SubscriptionTier;
+  interval: BillingInterval;
+  priceCents: number;
+  durationDays: number;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface BillingPublicPlansResponse {
+  monetizationEnabled: boolean;
+  freeTrialDays: number;
+  freeModeNotice?: string | null;
+  plans: SubscriptionPlanItem[];
+}
+
+export interface SubscriptionInvoiceItem {
+  id: string;
+  subscriptionId: string;
+  userId: string;
+  amountCents: number;
+  status: InvoiceStatus;
+  paymentMethod?: string | null;
+  provider: string;
+  checkoutUrl?: string | null;
+  pixCopyPaste?: string | null;
+  dueAt?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+}
+
+export interface UserSubscriptionItem {
+  id: string;
+  userId: string;
+  planId?: string | null;
+  tier: SubscriptionTier;
+  status: SubscriptionStatus;
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd: boolean;
+  provider?: string | null;
+  exemptReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  plan?: SubscriptionPlanItem | null;
+  user?: {
+    id: string;
+    name: string;
+    displayName?: string | null;
+    email: string;
+    role: UserRole;
+  };
+}
+
+export interface MyBillingStatusResponse {
+  monetizationEnabled: boolean;
+  freeTrialDays: number;
+  freeModeNotice?: string | null;
+  accessSource: 'FREE_MODE' | 'ROLE' | 'EXEMPT' | 'ACTIVE' | 'TRIAL' | 'NONE';
+  hasParticipantAccess: boolean;
+  hasOrganizerAccess: boolean;
+  subscription?: UserSubscriptionItem | null;
+  invoices: SubscriptionInvoiceItem[];
+  plans: SubscriptionPlanItem[];
+}
+
+export interface AdminBillingOverviewResponse {
+  config: {
+    monetizationEnabled: boolean;
+    freeTrialDays: number;
+    freeModeNotice?: string | null;
+  };
+  plans: SubscriptionPlanItem[];
+  stats: {
+    activeCount: number;
+    exemptCount: number;
+    trialCount: number;
+    totalRecords: number;
+    estimatedMrrCents: number;
+  };
+  subscriptions: UserSubscriptionItem[];
+}

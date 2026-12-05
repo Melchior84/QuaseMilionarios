@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  Crown,
   Dices,
   Egg,
   ExternalLink,
@@ -39,6 +40,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { AdminBillingPanel } from '../components/AdminBillingPanel';
 import { FeedbackThread } from '../components/FeedbackThread';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -89,6 +91,7 @@ export function AdminPage() {
     | 'lottery-types'
     | 'feedbacks'
     | 'home-page'
+    | 'billing'
   >('payments');
 
   const [groups, setGroups] = useState<PoolGroupItem[]>([]);
@@ -1233,6 +1236,18 @@ export function AdminPage() {
           >
             <LayoutTemplate className="h-4 w-4" />
             <span>Página Inicial</span>
+          </button>
+
+          <button
+            onClick={() => setTab('billing')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === 'billing'
+                ? 'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950'
+                : 'text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10'
+            }`}
+          >
+            <Crown className="h-4 w-4" />
+            <span>Monetização</span>
           </button>
         </div>
       </div>
@@ -3520,6 +3535,8 @@ export function AdminPage() {
             );
           })()}
         </section>
+      ) : tab === 'billing' ? (
+        <AdminBillingPanel users={users} />
       ) : (
         <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none">
           <div>

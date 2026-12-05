@@ -112,6 +112,7 @@ model AppUser {
   processedWithdrawals     PrizeWithdrawalRequest[] @relation("WithdrawalProcessor")
   recordedDrawResults      DrawResult[]             @relation("DrawResultRecorder")
   groupMemberships         UserGroup[]
+  subscriptions            UserSubscription[]       @relation("UserSubscriptions")
 
   @@map("app_users")
 }
@@ -375,9 +376,12 @@ model PasswordResetToken {
 }
 
 model SiteConfig {
-  id              String   @id @default("default") @db.VarChar(40)
-  homePageVariant String   @default("CLASSIC") @map("home_page_variant") @db.VarChar(40)
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id                  String   @id @default("default") @db.VarChar(40)
+  homePageVariant     String   @default("CLASSIC") @map("home_page_variant") @db.VarChar(40)
+  monetizationEnabled Boolean  @default(false) @map("monetization_enabled")
+  freeTrialDays       Int      @default(0) @map("free_trial_days")
+  freeModeNotice      String?  @map("free_mode_notice") @db.VarChar(255)
+  updatedAt           DateTime @updatedAt @map("updated_at")
 
   @@map("site_configs")
 }
@@ -480,4 +484,99 @@ model UserGroup {
   @@unique([userId, groupId])
   @@index([groupId])
   @@map("user_groups")
+}
+
+enum SubscriptionTier {
+  PARTICIPANT
+  ORGANIZER
+}
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+  EXEMPT
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+model SubscriptionPlan {
+  id           String           @id @default(cuid())
+  code         String           @unique @db.VarChar(40)
+  name         String           @db.VarChar(80)
+  description  String?          @db.VarChar(255)
+  tier         SubscriptionTier
+  interval     BillingInterval
+  priceCents   Int              @map("price_cents")
+  durationDays Int              @map("duration_days")
+  active       Boolean          @default(true)
+  sortOrder    Int              @default(0) @map("sort_order")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  subscriptions UserSubscription[]
+
+  @@map("subscription_plans")
+}
+
+model UserSubscription {
+  id                 String             @id @default(cuid())
+  userId             String             @map("user_id")
+  planId             String?            @map("plan_id")
+  tier               SubscriptionTier   @default(PARTICIPANT)
+  status             SubscriptionStatus @default(EXPIRED)
+  currentPeriodStart DateTime?          @map("current_period_start")
+  currentPeriodEnd   DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd  Boolean            @default(false) @map("cancel_at_period_end")
+  provider           String?            @db.VarChar(30)
+  externalCustomerId String?            @map("external_customer_id") @db.VarChar(120)
+  externalSubId      String?            @map("external_sub_id") @db.VarChar(120)
+  exemptReason       String?            @map("exempt_reason") @db.VarChar(200)
+  grantedById        String?            @map("granted_by_id")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  user     AppUser               @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  invoices SubscriptionInvoice[]
+
+  @@index([userId, status])
+  @@index([currentPeriodEnd])
+  @@map("user_subscriptions")
+}
+
+model SubscriptionInvoice {
+  id                String        @id @default(cuid())
+  subscriptionId    String        @map("subscription_id")
+  userId            String        @map("user_id")
+  amountCents       Int           @map("amount_cents")
+  status            InvoiceStatus @default(PENDING)
+  paymentMethod     String?       @map("payment_method") @db.VarChar(30)
+  provider          String        @db.VarChar(30)
+  externalPaymentId String?       @unique @map("external_payment_id") @db.VarChar(120)
+  checkoutUrl       String?       @map("checkout_url") @db.Text
+  pixCopyPaste      String?       @map("pix_copy_paste") @db.Text
+  dueAt             DateTime?     @map("due_at")
+  paidAt            DateTime?     @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  subscription UserSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, dueAt])
+  @@map("subscription_invoices")
 }

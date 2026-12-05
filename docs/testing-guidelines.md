@@ -138,3 +138,5 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-04 | Identidade visual diferenciada dos cards de Série vs Bolão Isolado (`PublicPoolCard` + `PoolsPage`) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-04 | Auditoria completa com suporte a `createMany` no `PrismaService` | `npx.cmd nest build` (backend) | Aprovado |
 | 2026-12-04 | Separação dos dashboards de Bolões Avulsos (`/`) e Séries (`/series`) + filtro na Organização | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-05 | Fundação de Monetização SaaS (Fase 1: Prisma schema, `BillingModule`, `/planos`, Perfil e Admin) | `npx.cmd prisma db push` + `npx.cmd nest build` (backend) + `npm.cmd --prefix frontend run build` (frontend) | Aprovado |
+| 2026-12-05 | Correção do contador de destinatários em `PoolBroadcastPanel.tsx` (`sendClosingEmails` / `sendResultEmails`) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

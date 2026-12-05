@@ -79,16 +79,19 @@ export function PoolBroadcastPanel({
     onError('');
     try {
       const { data } = await api.post<{
-        participants?: { sent: number; failed: number };
-        organizers?: { sent: number; failed: number };
+        sentParticipants?: number;
+        sentOrganizers?: number;
+        failed?: number;
       }>(
         `/pools/${pool.id}/send-closing-emails`,
         activeDraw ? { drawId: activeDraw.id } : {},
       );
-      const totalSent =
-        (data?.participants?.sent ?? 0) + (data?.organizers?.sent ?? 0);
+      const sentParticipants = data?.sentParticipants ?? 0;
+      const sentOrganizers = data?.sentOrganizers ?? 0;
+      const failed = data?.failed ?? 0;
+      const failedSuffix = failed > 0 ? ` (${failed} falha(s))` : '';
       onFeedback(
-        `E-mail de Resumo (${targetLabel}) enviado com sucesso para ${totalSent} destinatário(s).`,
+        `E-mail de Resumo (${targetLabel}) enviado com sucesso para ${sentParticipants} participante(s) e ${sentOrganizers} organizador(es)${failedSuffix}.`,
       );
     } catch (err) {
       onError(
@@ -114,8 +117,11 @@ export function PoolBroadcastPanel({
         `/pools/${pool.id}/send-result-emails`,
         activeDraw ? { drawId: activeDraw.id } : {},
       );
+      const sent = data?.sent ?? 0;
+      const failed = data?.failed ?? 0;
+      const failedSuffix = failed > 0 ? ` (${failed} falha(s))` : '';
       onFeedback(
-        `E-mail de Resultado (${targetLabel}) enviado com sucesso para ${data?.sent ?? 0} destinatário(s).`,
+        `E-mail de Resultado (${targetLabel}) enviado com sucesso para ${sent} destinatário(s)${failedSuffix}.`,
       );
     } catch (err) {
       onError(

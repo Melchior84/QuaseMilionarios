@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AuditContextInterceptor } from './audit/audit-context.interceptor';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
 import { DrawResultsModule } from './draw-results/draw-results.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { GroupsModule } from './groups/groups.module';
@@ -33,6 +34,7 @@ import { WalletModule } from './wallet/wallet.module';
     PrismaModule,
     MailModule,
     AuthModule,
+    BillingModule,
     UsersModule,
     GroupsModule,
     TrustedDomainsModule,

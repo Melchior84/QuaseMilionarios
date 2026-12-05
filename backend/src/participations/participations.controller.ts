@@ -12,7 +12,14 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import { AppUser, PaymentStatus, UserRole } from '@prisma/client';
+import {
+  AppUser,
+  PaymentStatus,
+  SubscriptionTier,
+  UserRole,
+} from '@prisma/client';
+import { RequireSubscription } from '../billing/decorators/require-subscription.decorator';
+import { SubscriptionGuard } from '../billing/guards/subscription.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ApprovedUserGuard } from '../common/guards/approved-user.guard';
@@ -28,12 +35,13 @@ import { WithdrawRegretDto } from './dto/withdraw-regret.dto';
 import { ParticipationsService } from './participations.service';
 
 @Controller()
-@UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ApprovedUserGuard, RolesGuard, SubscriptionGuard)
 export class ParticipationsController {
   constructor(private readonly service: ParticipationsService) {}
 
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('pools/:poolId/participations')
+  @RequireSubscription(SubscriptionTier.PARTICIPANT)
   @UseInterceptors(FileInterceptor('receipt', createMulterOptions('receipts')))
   create(
     @Param('poolId') poolId: string,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -95,6 +95,19 @@ export function PlansPage({ publicStandalone = false }: { publicStandalone?: boo
       : null;
 
   const isFreeMode = data ? !data.monetizationEnabled : true;
+  const isAdmin = user?.role === 'ADMIN';
+
+  if (loading && !isAdmin) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-500/20 border-t-brand-500" />
+      </div>
+    );
+  }
+
+  if (!loading && isFreeMode && !isAdmin) {
+    return <Navigate to="/" replace />;
+  }
 
   const content = (
     <div className="space-y-8">

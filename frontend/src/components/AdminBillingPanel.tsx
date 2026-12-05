@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   Crown,
+  ExternalLink,
   Gift,
   Pencil,
   RefreshCw,
@@ -270,14 +272,23 @@ export function AdminBillingPanel({ users }: { users: AppUser[] }) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={loadOverview}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/planos"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Pré-visualizar /planos
+            </Link>
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar
+            </button>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-3">

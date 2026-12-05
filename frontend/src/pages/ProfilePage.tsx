@@ -403,75 +403,68 @@ export function ProfilePage() {
         </form>
       </section>
 
-      {/* Minha Assinatura */}
-      <section className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-white via-white to-indigo-50/40 p-6 shadow-sm dark:border-indigo-500/30 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 dark:shadow-none sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-              {billingStatus?.accessSource === 'FREE_MODE' ? (
-                <Gift className="h-5 w-5" />
-              ) : (
-                <Crown className="h-5 w-5" />
-              )}
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  Minha Assinatura
-                </h2>
-                {billingStatus && (
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      billingStatus.accessSource === 'FREE_MODE'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : billingStatus.accessSource === 'ACTIVE' ||
-                            billingStatus.accessSource === 'EXEMPT' ||
-                            billingStatus.accessSource === 'ROLE' ||
-                            billingStatus.accessSource === 'TRIAL'
-                          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                    }`}
-                  >
-                    {billingStatus.accessSource === 'FREE_MODE'
-                      ? 'Acesso Livre (Lançamento)'
-                      : billingStatus.accessSource === 'ROLE'
-                        ? 'Acesso Administrativo'
-                        : billingStatus.accessSource === 'EXEMPT'
-                          ? 'Cortesia / Isento'
-                          : billingStatus.accessSource === 'TRIAL'
-                            ? 'Período de Teste'
-                            : billingStatus.accessSource === 'ACTIVE'
-                              ? billingStatus.subscription?.plan?.name ||
-                                'Assinatura Ativa'
-                              : 'Sem assinatura ativa'}
-                  </span>
+      {/* Minha Assinatura (exibido somente quando a monetização estiver ativa) */}
+      {billingStatus?.monetizationEnabled && (
+        <section className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-white via-white to-indigo-50/40 p-6 shadow-sm dark:border-indigo-500/30 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 dark:shadow-none sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                {billingStatus?.accessSource === 'FREE_MODE' ? (
+                  <Gift className="h-5 w-5" />
+                ) : (
+                  <Crown className="h-5 w-5" />
                 )}
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                {billingStatus?.accessSource === 'FREE_MODE'
-                  ? billingStatus.freeModeNotice ||
-                    'A plataforma está em fase gratuita de lançamento. Todos os recursos liberados para seu perfil estão disponíveis sem custo.'
-                  : billingStatus?.accessSource === 'EXEMPT'
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Minha Assinatura
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      billingStatus.accessSource === 'ACTIVE' ||
+                      billingStatus.accessSource === 'EXEMPT' ||
+                      billingStatus.accessSource === 'ROLE' ||
+                      billingStatus.accessSource === 'TRIAL'
+                        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                    }`}
+                  >
+                    {billingStatus.accessSource === 'ROLE'
+                      ? 'Acesso Administrativo'
+                      : billingStatus.accessSource === 'EXEMPT'
+                        ? 'Cortesia / Isento'
+                        : billingStatus.accessSource === 'TRIAL'
+                          ? 'Período de Teste'
+                          : billingStatus.accessSource === 'ACTIVE'
+                            ? billingStatus.subscription?.plan?.name ||
+                              'Assinatura Ativa'
+                            : 'Sem assinatura ativa'}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {billingStatus.accessSource === 'EXEMPT'
                     ? `Você possui acesso cortesia (${billingStatus.subscription?.tier === 'ORGANIZER' ? 'Organizador + Participante' : 'Participante'})${billingStatus.subscription?.exemptReason ? ` — ${billingStatus.subscription.exemptReason}` : ''}.`
-                    : billingStatus?.accessSource === 'ACTIVE' ||
-                        billingStatus?.accessSource === 'TRIAL'
+                    : billingStatus.accessSource === 'ACTIVE' ||
+                        billingStatus.accessSource === 'TRIAL'
                       ? `Plano ${billingStatus.subscription?.tier === 'ORGANIZER' ? 'Organizador' : 'Participante'} ativo${billingStatus.subscription?.currentPeriodEnd ? ` até ${formatDateTime(billingStatus.subscription.currentPeriodEnd)}` : ' sem data de expiração'}.`
-                      : billingStatus?.accessSource === 'ROLE'
+                      : billingStatus.accessSource === 'ROLE'
                         ? 'Seu perfil administrativo possui acesso irrestrito à plataforma.'
                         : 'Você pode consultar seu histórico, resultados e carteira normalmente. Para entrar em novos bolões ou criar novos sorteios, ative um plano.'}
-              </p>
+                </p>
+              </div>
             </div>
-          </div>
 
-          <Link
-            to="/planos"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
-          >
-            <Crown className="h-3.5 w-3.5" />
-            Ver Planos
-          </Link>
-        </div>
-      </section>
+            <Link
+              to="/planos"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+            >
+              <Crown className="h-3.5 w-3.5" />
+              Ver Planos
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Portabilidade e Privacidade (LGPD) */}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-8">

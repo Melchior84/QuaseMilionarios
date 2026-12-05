@@ -4,7 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AppUser, PaymentStatus, PoolStatus, UserRole } from '@prisma/client';
+import {
+  AppUser,
+  PaymentStatus,
+  PoolDrawStatus,
+  PoolStatus,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   normalizeDrawKey,
@@ -90,15 +96,76 @@ export class DrawResultsService {
         id: true,
         name: true,
         drawReference: true,
+        plannedDrawsCount: true,
+        status: true,
         resultNotes: true,
+        draws: {
+          select: {
+            id: true,
+            drawReference: true,
+            status: true,
+            resultNotes: true,
+          },
+        },
       },
     });
 
-    const matching = candidates.filter(
-      (p) => normalizeDrawKey(p.drawReference) === params.drawKey,
-    );
+    const syncedPools: Array<{ id: string; name: string; drawReference: string }> =
+      [];
 
-    for (const pool of matching) {
+    for (const pool of candidates) {
+      const isMultiDraw =
+        (pool.plannedDrawsCount ?? 1) > 1 || pool.draws.length > 0;
+
+      if (isMultiDraw) {
+        const matchingDraws = pool.draws.filter(
+          (d) => normalizeDrawKey(d.drawReference) === params.drawKey,
+        );
+        if (matchingDraws.length === 0) continue;
+
+        for (const draw of matchingDraws) {
+          await this.prisma.poolDraw.update({
+            where: { id: draw.id },
+            data: {
+              drawnNumbers: params.drawnNumbers,
+              resultRecordedAt: params.recordedAt,
+              status: PoolDrawStatus.FINISHED,
+              ...(!draw.resultNotes?.trim() && params.notes?.trim()
+                ? { resultNotes: params.notes.trim() }
+                : {}),
+            },
+          });
+        }
+
+        const matchedIds = new Set(matchingDraws.map((d) => d.id));
+        const allFinished =
+          pool.draws.length > 0 &&
+          pool.draws.every(
+            (d) =>
+              matchedIds.has(d.id) || d.status === PoolDrawStatus.FINISHED,
+          );
+
+        if (allFinished && pool.status !== PoolStatus.FINISHED) {
+          await this.prisma.pool.update({
+            where: { id: pool.id },
+            data: {
+              drawnNumbers: params.drawnNumbers,
+              resultRecordedAt: params.recordedAt,
+              status: PoolStatus.FINISHED,
+            },
+          });
+        }
+
+        syncedPools.push({
+          id: pool.id,
+          name: pool.name,
+          drawReference: matchingDraws[0].drawReference,
+        });
+        continue;
+      }
+
+      if (normalizeDrawKey(pool.drawReference) !== params.drawKey) continue;
+
       await this.prisma.pool.update({
         where: { id: pool.id },
         data: {
@@ -110,15 +177,16 @@ export class DrawResultsService {
             : {}),
         },
       });
+      syncedPools.push({
+        id: pool.id,
+        name: pool.name,
+        drawReference: pool.drawReference,
+      });
     }
 
     return {
-      syncedPoolsCount: matching.length,
-      syncedPools: matching.map((p) => ({
-        id: p.id,
-        name: p.name,
-        drawReference: p.drawReference,
-      })),
+      syncedPoolsCount: syncedPools.length,
+      syncedPools,
     };
   }
 
@@ -155,6 +223,7 @@ export class DrawResultsService {
           name: true,
           lotteryType: true,
           drawReference: true,
+          plannedDrawsCount: true,
           status: true,
           groupId: true,
           allowedGroups: { select: { groupId: true } },
@@ -163,8 +232,18 @@ export class DrawResultsService {
           createdBy: {
             select: { id: true, name: true, displayName: true },
           },
+          draws: {
+            orderBy: { sequence: 'asc' },
+            select: {
+              id: true,
+              sequence: true,
+              drawReference: true,
+              status: true,
+              wonPrizeAmount: true,
+            },
+          },
           games: {
-            select: { id: true, numbers: true },
+            select: { id: true, drawId: true, numbers: true },
           },
           participations: currentUserId
             ? {
@@ -214,14 +293,27 @@ export class DrawResultsService {
       const drawnSet = new Set(drawnNumbersList);
 
       const linkedPools = visiblePools
-        .filter(
-          (p) =>
-            p.lotteryType === r.lotteryType &&
-            normalizeDrawKey(p.drawReference) === r.drawKey,
-        )
         .map((p) => {
+          if (p.lotteryType !== r.lotteryType) return null;
+          const isSeries =
+            (p.plannedDrawsCount ?? 1) > 1 || p.draws.length > 0;
+          const matchedDraw = isSeries
+            ? p.draws.find(
+                (d) => normalizeDrawKey(d.drawReference) === r.drawKey,
+              ) || null
+            : null;
+
+          if (isSeries && !matchedDraw) return null;
+          if (!isSeries && normalizeDrawKey(p.drawReference) !== r.drawKey) {
+            return null;
+          }
+
+          const scopedGames = matchedDraw
+            ? p.games.filter((g) => g.drawId === matchedDraw.id)
+            : p.games;
+
           let bestHitsCount = 0;
-          for (const g of p.games) {
+          for (const g of scopedGames) {
             const gameNums = parseNormalizedDrawNumbers(g.numbers);
             const hits = gameNums.filter((n) => drawnSet.has(n)).length;
             if (hits > bestHitsCount) bestHitsCount = hits;
@@ -233,20 +325,28 @@ export class DrawResultsService {
             .filter((part) => part.paymentStatus === PaymentStatus.CONFIRMED)
             .reduce((sum, part) => sum + part.quotas, 0);
           const userParticipates = myParts.length > 0;
+          const drawWonPrize = matchedDraw
+            ? Number(matchedDraw.wonPrizeAmount || 0)
+            : Number(p.wonPrizeAmount || 0);
 
           return {
             id: p.id,
-            name: p.name,
-            drawReference: p.drawReference,
-            status: p.status,
-            wonPrizeAmount: p.wonPrizeAmount ? Number(p.wonPrizeAmount) : null,
-            gamesCount: p.games.length,
+            name: matchedDraw
+              ? `${p.name} (#${matchedDraw.sequence})`
+              : p.name,
+            drawReference: matchedDraw
+              ? matchedDraw.drawReference
+              : p.drawReference,
+            status: matchedDraw ? matchedDraw.status : p.status,
+            wonPrizeAmount: drawWonPrize > 0 ? drawWonPrize : null,
+            gamesCount: scopedGames.length,
             bestHitsCount,
             organizer: p.createdBy,
             userParticipates,
             myConfirmedQuotas,
           };
-        });
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
 
       return {
         ...r,

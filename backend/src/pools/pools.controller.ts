@@ -27,6 +27,11 @@ import {
 import { AdminRewindPoolStatusDto } from './dto/admin-rewind-pool-status.dto';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
+import {
+  CopyDrawGamesDto,
+  CreatePoolDrawDto,
+  UpdatePoolDrawDto,
+} from './dto/manage-pool-draw.dto';
 import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
 import { UpdatePrizePayoutDto } from './dto/update-prize-payout.dto';
@@ -79,8 +84,12 @@ export class PoolsController {
 
   @Post(':id/send-closing-emails')
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  sendClosingEmails(@Param('id') id: string, @CurrentUser() actor: AppUser) {
-    return this.poolsService.sendClosingEmails(id, actor);
+  sendClosingEmails(
+    @Param('id') id: string,
+    @Body('drawId') drawId: string | undefined,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.sendClosingEmails(id, actor, drawId);
   }
 
   @Post(':id/validate-participants')
@@ -101,14 +110,71 @@ export class PoolsController {
 
   @Post(':id/send-result-emails')
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  sendResultEmails(@Param('id') id: string, @CurrentUser() actor: AppUser) {
-    return this.poolsService.sendResultEmails(id, actor);
+  sendResultEmails(
+    @Param('id') id: string,
+    @Body('drawId') drawId: string | undefined,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.sendResultEmails(id, actor, drawId);
+  }
+
+  @Post(':id/revert-prize')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  revertPrize(
+    @Param('id') id: string,
+    @Body('drawId') drawId: string | undefined,
+    @Body('reason') reason: string | undefined,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.revertPrize(id, actor, drawId, reason);
   }
 
   @Delete(':id')
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   remove(@Param('id') id: string, @CurrentUser() actor: AppUser) {
     return this.poolsService.remove(id, actor);
+  }
+
+  @Post(':id/draws')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  addDraw(
+    @Param('id') id: string,
+    @Body() dto: CreatePoolDrawDto,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.addDraw(id, dto, actor);
+  }
+
+  @Patch(':id/draws/:drawId')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  updateDraw(
+    @Param('id') id: string,
+    @Param('drawId') drawId: string,
+    @Body() dto: UpdatePoolDrawDto,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.updateDraw(id, drawId, dto, actor);
+  }
+
+  @Delete(':id/draws/:drawId')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  removeDraw(
+    @Param('id') id: string,
+    @Param('drawId') drawId: string,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.removeDraw(id, drawId, actor);
+  }
+
+  @Post(':id/draws/:drawId/copy-games')
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  copyDrawGames(
+    @Param('id') id: string,
+    @Param('drawId') drawId: string,
+    @Body() dto: CopyDrawGamesDto,
+    @CurrentUser() actor: AppUser,
+  ) {
+    return this.poolsService.copyDrawGames(id, drawId, dto, actor);
   }
 
   @Post(':id/games')
@@ -149,6 +215,7 @@ export class PoolsController {
   addTicket(
     @Param('id') id: string,
     @Body('title') title: string,
+    @Body('drawId') drawId: string | undefined,
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() actor: AppUser,
   ) {
@@ -156,7 +223,7 @@ export class PoolsController {
       throw new BadRequestException('Anexe a imagem ou PDF do bilhete.');
     }
     validateUploadedFileSignature(file);
-    return this.poolsService.addTicket(id, title, file, actor);
+    return this.poolsService.addTicket(id, title, file, actor, drawId);
   }
 
   @Delete(':id/tickets/:ticketId')

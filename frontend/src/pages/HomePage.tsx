@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Calendar,
   CheckCircle2,
-  Clock,
   Clover,
   FileSearch,
   Lock,
@@ -18,14 +16,15 @@ import {
   X,
 } from 'lucide-react';
 import { LotteryNewsSection } from '../components/LotteryNewsSection';
+import {
+  PublicFeaturedPool,
+  PublicPoolCard,
+} from '../components/PublicPoolCard';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../services/api';
-import { EffectivePoolStatus } from '../types';
 import {
-  EFFECTIVE_POOL_STATUS_META,
   formatCompactCurrency,
   formatCurrency,
-  formatDateTime,
 } from '../utils/format';
 
 interface PublicOverviewResponse {
@@ -37,20 +36,7 @@ interface PublicOverviewResponse {
     totalParticipantsCount: number;
     totalPrizeInPlay: number;
   };
-  featuredPools: Array<{
-    id: string;
-    name: string;
-    lotteryType: string;
-    drawReference: string;
-    drawAt: string;
-    joinDeadlineAt: string;
-    allowMultipleQuotas: boolean;
-    prizeAmount: number;
-    effectiveQuotaPrice: number;
-    effectiveStatus: EffectivePoolStatus;
-    confirmedParticipantsCount: number;
-    confirmedQuotas: number;
-  }>;
+  featuredPools: PublicFeaturedPool[];
 }
 
 export function HomePage() {
@@ -275,81 +261,14 @@ export function HomePage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              {featuredPools.map((pool) => {
-                const statusMeta =
-                  EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
-                return (
-                  <div
-                    key={pool.id}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-5"
-                  >
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-lg bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300">
-                          {pool.lotteryType} • {pool.drawReference}
-                        </span>
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </div>
-
-                      <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                        {pool.name}
-                      </h3>
-
-                      <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70">
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                            Prêmio estimado
-                          </p>
-                          <p
-                            title={formatCurrency(pool.prizeAmount)}
-                            className="mt-0.5 break-words font-display text-base font-extrabold text-amber-600 dark:text-gold-300 sm:text-lg"
-                          >
-                            {formatCompactCurrency(pool.prizeAmount)}
-                          </p>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                            Valor da cota
-                          </p>
-                          <p className="mt-0.5 break-words font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-                            {formatCurrency(pool.effectiveQuotaPrice)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5" />
-                          Sorteio: {formatDateTime(pool.drawAt)}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-3.5 w-3.5" />
-                          Ingresso até: {formatDateTime(pool.joinDeadlineAt)}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Users className="h-3.5 w-3.5" />
-                          {pool.confirmedParticipantsCount} confirmado(s) •{' '}
-                          {pool.confirmedQuotas} cota(s)
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-                      <Link
-                        to={`/login?redirect=${encodeURIComponent(`/boloes/${pool.id}`)}`}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-500 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
-                      >
-                        <span>Entrar para participar</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
+              {featuredPools.map((pool) => (
+                <PublicPoolCard
+                  key={pool.id}
+                  pool={pool}
+                  theme="classic"
+                  singleCtaLabel="Entrar para participar"
+                />
+              ))}
             </div>
           </section>
         )}

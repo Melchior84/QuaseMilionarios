@@ -48,6 +48,17 @@ enum PoolStatus {
   CANCELLED
 }
 
+enum PoolDrawStatus {
+  SCHEDULED
+  AWAITING_RESULT
+  FINISHED
+}
+
+enum DrawPrizeDestination {
+  WALLET
+  REINVEST
+}
+
 enum PaymentStatus {
   PENDING
   CONFIRMED
@@ -122,6 +133,7 @@ model Pool {
   lotteryType         String     @map("lottery_type")
   drawReference       String     @map("draw_reference")
   drawAt              DateTime   @map("draw_at")
+  plannedDrawsCount   Int        @default(1) @map("planned_draws_count")
   joinDeadlineAt      DateTime   @default(now()) @map("join_deadline_at")
   allowMultipleQuotas Boolean    @default(true) @map("allow_multiple_quotas")
   prizeAmount         Decimal    @map("prize_amount") @db.Decimal(14, 2)
@@ -148,6 +160,7 @@ model Pool {
   allowedGroups     PoolAllowedGroup[]
   createdBy         AppUser             @relation("PoolCreator", fields: [createdById], references: [id])
   participations    PoolParticipation[]
+  draws              PoolDraw[]
   games              PoolGame[]
   tickets            PoolTicket[]
   prizeCreditUsages  PrizeCreditUsage[]       @relation("SourcePoolPrizeCredits")
@@ -236,30 +249,61 @@ model PrizeWithdrawalRequest {
   @@map("prize_withdrawal_requests")
 }
 
+model PoolDraw {
+  id               String               @id @default(cuid())
+  poolId           String               @map("pool_id")
+  sequence         Int
+  drawReference    String               @map("draw_reference") @db.VarChar(80)
+  drawAt           DateTime?            @map("draw_at")
+  estimatedPrize   Decimal?             @map("estimated_prize") @db.Decimal(14, 2)
+  status           PoolDrawStatus       @default(SCHEDULED)
+  drawnNumbers     String?              @map("drawn_numbers") @db.VarChar(255)
+  wonPrizeAmount   Decimal              @default(0) @map("won_prize_amount") @db.Decimal(14, 2)
+  prizeDestination DrawPrizeDestination @default(WALLET) @map("prize_destination")
+  resultNotes      String?              @map("result_notes") @db.Text
+  resultRecordedAt DateTime?            @map("result_recorded_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  pool    Pool         @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  games   PoolGame[]
+  tickets PoolTicket[]
+
+  @@unique([poolId, sequence])
+  @@index([poolId, status])
+  @@map("pool_draws")
+}
+
 model PoolGame {
   id        String   @id @default(cuid())
   poolId    String   @map("pool_id")
+  drawId    String?  @map("draw_id")
   label     String
   numbers   String   @db.VarChar(255)
   createdAt DateTime @default(now()) @map("created_at")
 
-  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  pool Pool      @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  draw PoolDraw? @relation(fields: [drawId], references: [id], onDelete: SetNull)
 
   @@index([poolId])
+  @@index([drawId])
   @@map("pool_games")
 }
 
 model PoolTicket {
   id        String   @id @default(cuid())
   poolId    String   @map("pool_id")
+  drawId    String?  @map("draw_id")
   title     String
   fileUrl   String   @map("file_url")
   mimeType  String   @map("mime_type")
   createdAt DateTime @default(now()) @map("created_at")
 
-  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  pool Pool      @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  draw PoolDraw? @relation(fields: [drawId], references: [id], onDelete: SetNull)
 
   @@index([poolId])
+  @@index([drawId])
   @@map("pool_tickets")
 }
 

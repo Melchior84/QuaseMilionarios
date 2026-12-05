@@ -12,6 +12,7 @@ const MODEL_TO_TABLE: Record<string, string> = {
   TrustedDomain: 'trusted_domains',
   LotteryGameType: 'lottery_game_types',
   Pool: 'pools',
+  PoolDraw: 'pool_draws',
   PoolParticipation: 'pool_participations',
   PoolGame: 'pool_games',
   PoolTicket: 'pool_tickets',
@@ -31,6 +32,7 @@ const MODEL_TO_DELEGATE: Record<string, string> = {
   TrustedDomain: 'trustedDomain',
   LotteryGameType: 'lotteryGameType',
   Pool: 'pool',
+  PoolDraw: 'poolDraw',
   PoolParticipation: 'poolParticipation',
   PoolGame: 'poolGame',
   PoolTicket: 'poolTicket',
@@ -184,6 +186,30 @@ export class PrismaService
                 newData: nextPlain,
                 changedFields: null,
               });
+              return result;
+            }
+
+            if (operation === 'createMany') {
+              const result: any = await query(args);
+              if ((result?.count ?? 0) > 0) {
+                const rawData = (args as any)?.data;
+                const items = Array.isArray(rawData)
+                  ? rawData
+                  : rawData
+                    ? [rawData]
+                    : [];
+                for (const item of items) {
+                  const nextPlain = toPlainJson(item);
+                  await writeLog({
+                    tableName,
+                    recordId: nextPlain?.id ?? null,
+                    action: AuditAction.CREATE,
+                    previousData: null,
+                    newData: nextPlain,
+                    changedFields: null,
+                  });
+                }
+              }
               return result;
             }
 

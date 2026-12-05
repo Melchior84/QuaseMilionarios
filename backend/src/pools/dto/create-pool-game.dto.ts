@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreatePoolGameDto {
   @IsString()
@@ -8,4 +8,8 @@ export class CreatePoolGameDto {
   @IsString()
   @IsNotEmpty({ message: 'Informe as dezenas apostadas.' })
   numbers: string;
+
+  @IsOptional()
+  @IsString()
+  drawId?: string;
 }

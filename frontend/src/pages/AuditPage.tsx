@@ -16,6 +16,7 @@ const TABLE_LABELS: Record<string, string> = {
   trusted_domains: 'Domínios de Confiança',
   lottery_game_types: 'Tipos de Jogos',
   pools: 'Bolões',
+  pool_draws: 'Concursos do Bolão',
   pool_participations: 'Participações / Pagamentos',
   pool_games: 'Jogos / Dezenas',
   pool_tickets: 'Bilhetes',

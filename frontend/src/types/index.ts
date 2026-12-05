@@ -122,9 +122,33 @@ export interface LotteryGameType {
   groups?: Array<{ id: string; name: string }>;
 }
 
+export type PoolDrawStatus = 'SCHEDULED' | 'AWAITING_RESULT' | 'FINISHED';
+export type DrawPrizeDestination = 'WALLET' | 'REINVEST';
+
+export interface PoolDraw {
+  id: string;
+  poolId: string;
+  sequence: number;
+  drawReference: string;
+  drawAt?: string | null;
+  estimatedPrize?: number | null;
+  status: PoolDrawStatus;
+  drawnNumbers?: string | null;
+  drawnNumbersList: string[];
+  wonPrizeAmount: number;
+  prizeDestination: DrawPrizeDestination;
+  resultNotes?: string | null;
+  resultRecordedAt?: string | null;
+  gamesCount: number;
+  ticketsCount: number;
+  gamesCost?: number | null;
+  bestHitsCount?: number | null;
+}
+
 export interface PoolGame {
   id: string;
   poolId: string;
+  drawId?: string | null;
   label: string;
   numbers: string;
   numbersList?: string[];
@@ -139,6 +163,7 @@ export interface PoolGame {
 export interface PoolTicket {
   id: string;
   poolId: string;
+  drawId?: string | null;
   title: string;
   fileUrl: string;
   mimeType: string;
@@ -235,6 +260,17 @@ export interface PoolSummary {
   lotteryType: string;
   drawReference: string;
   drawAt: string;
+  plannedDrawsCount?: number;
+  completedDrawsCount?: number;
+  reinvestedPrizeTotal?: number;
+  activeDraw?: {
+    id: string;
+    sequence: number;
+    drawReference: string;
+    drawAt?: string | null;
+    estimatedPrize?: number | null;
+    status: PoolDrawStatus;
+  } | null;
   joinDeadlineAt: string;
   allowMultipleQuotas: boolean;
   paymentConfirmationDeadlineAt: string;
@@ -331,6 +367,8 @@ export interface PoolDetail extends PoolSummary {
   resultRecordedAt?: string | null;
   bestHitsCount?: number | null;
   totalGamesCost?: number | null;
+  walletPrizeTotal?: number;
+  draws?: PoolDraw[];
   games: PoolGame[];
   tickets: PoolTicket[];
   confirmedParticipants: PoolParticipation[];

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Clover,
   FileSearch,
+  Layers,
   LogOut,
   Menu,
   MessageSquarePlus,
@@ -116,6 +117,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               <Ticket className="h-3.5 w-3.5" />
               <span>Bolões</span>
+            </Link>
+
+            <Link
+              to="/series"
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${navPillClass(isActive('/series'), 'indigo')}`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>Séries</span>
             </Link>
 
             <Link
@@ -305,6 +314,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span>Bolões</span>
               </Link>
               <Link
+                to="/series"
+                className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/series'), 'indigo')}`}
+              >
+                <Layers className="h-4 w-4" />
+                <span>Séries</span>
+              </Link>
+              <Link
                 to="/resultados"
                 className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${navPillClass(isActive('/resultados'), 'brand')}`}
               >
@@ -370,7 +386,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      {location.pathname === '/' && (
+      {(location.pathname === '/' || location.pathname === '/series') && (
         <div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-2 sm:px-6">
           <LotteryNewsSection compact />
         </div>

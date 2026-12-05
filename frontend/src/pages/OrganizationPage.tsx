@@ -9,6 +9,7 @@ import {
   Copy,
   ExternalLink,
   FileImage,
+  Layers,
   Lock,
   Mail,
   MessageCircle,
@@ -30,9 +31,15 @@ import {
 } from 'lucide-react';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { CostSharingTooltip } from '../components/CostSharingTooltip';
+import {
+  MultiDrawResultsPanel,
+  MultiDrawSelectorBar,
+} from '../components/MultiDrawManager';
+import { PoolBroadcastPanel } from '../components/PoolBroadcastPanel';
 import { PoolFormModal } from '../components/PoolFormModal';
 import { PoolInviteGenerator } from '../components/PoolInviteGenerator';
 import { RegretRightTooltip } from '../components/RegretRightTooltip';
+import { SeriesCockpitPanel } from '../components/SeriesCockpitPanel';
 import {
   api,
   extractErrorMessage,
@@ -59,9 +66,14 @@ type OrgTab =
   | 'overview'
   | 'participants'
   | 'payments'
+  | 'series'
+  | 'series-games'
+  | 'series-tickets'
+  | 'series-result'
   | 'games'
   | 'tickets'
   | 'message'
+  | 'broadcast'
   | 'result';
 
 async function convertWebpToJpeg(file: File): Promise<File> {
@@ -116,6 +128,9 @@ export function OrganizationPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'FINISHED'>('ACTIVE');
+  const [formatFilter, setFormatFilter] = useState<'ALL' | 'SINGLE' | 'SERIES'>(
+    'ALL',
+  );
 
   const [pool, setPool] = useState<PoolDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -128,7 +143,42 @@ export function OrganizationPage() {
   const [showEditModal, setShowEditModal] = useState(false);
 
   // Jogos
+  const [selectedDrawId, setSelectedDrawId] = useState<string | null>(null);
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const draws = pool?.draws || [];
+    if (draws.length === 0) {
+      setSelectedDrawId(null);
+      if (
+        activeTab === 'series' ||
+        activeTab === 'series-games' ||
+        activeTab === 'series-tickets' ||
+        activeTab === 'series-result'
+      ) {
+        setActiveTab('overview');
+      }
+      return;
+    }
+    if (
+      activeTab === 'games' ||
+      activeTab === 'tickets' ||
+      activeTab === 'result'
+    ) {
+      setActiveTab(
+        activeTab === 'games'
+          ? 'series-games'
+          : activeTab === 'tickets'
+            ? 'series-tickets'
+            : 'series-result',
+      );
+    }
+    setSelectedDrawId((prev) => {
+      if (prev && draws.some((d) => d.id === prev)) return prev;
+      const nextPending = draws.find((d) => d.status !== 'FINISHED');
+      return (nextPending || draws[0]).id;
+    });
+  }, [pool?.id, pool?.draws]);
   const [gameLabel, setGameLabel] = useState('');
   const [gameNumbers, setGameNumbers] = useState('');
   const [savingGame, setSavingGame] = useState(false);
@@ -148,7 +198,6 @@ export function OrganizationPage() {
   const [resultNotesInput, setResultNotesInput] = useState('');
   const [wonPrizeInput, setWonPrizeInput] = useState('');
   const [savingResult, setSavingResult] = useState(false);
-  const [sendingResultEmail, setSendingResultEmail] = useState(false);
   const [updatingPayoutUserId, setUpdatingPayoutUserId] = useState<
     string | null
   >(null);
@@ -408,6 +457,9 @@ export function OrganizationPage() {
           gameLabel.trim() ||
           `Jogo ${String(pool.games.length + 1).padStart(2, '0')}`,
         numbers: gameNumbers,
+        ...(pool.draws && pool.draws.length > 0 && selectedDrawId
+          ? { drawId: selectedDrawId }
+          : {}),
       };
       if (editingGameId) {
         await api.patch(`/pools/${pool.id}/games/${editingGameId}`, payload);
@@ -453,6 +505,9 @@ export function OrganizationPage() {
       const fileToUpload = await convertWebpToJpeg(ticketFile);
       const formData = new FormData();
       formData.append('title', ticketTitle.trim() || fileToUpload.name);
+      if (pool.draws && pool.draws.length > 0 && selectedDrawId) {
+        formData.append('drawId', selectedDrawId);
+      }
       formData.append('file', fileToUpload);
       await api.post(`/pools/${pool.id}/tickets`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -498,7 +553,7 @@ export function OrganizationPage() {
       });
       setShowCloseModal(false);
       setFeedback(
-        'Bolão fechado para novas participações! Quando todos os jogos estiverem cadastrados, clique em "Enviar E-mail de Resumo" para notificar os participantes e o organizador.',
+        'Bolão fechado para novas participações! Quando desejar notificar os participantes e o organizador, acesse a aba "Divulgação".',
       );
       await refreshSelected();
     } catch (err) {
@@ -563,27 +618,6 @@ export function OrganizationPage() {
     }
   };
 
-  const handleResendClosingEmails = async () => {
-    if (!pool) return;
-    setEmailActionLoading(true);
-    setFeedback('');
-    setError('');
-    try {
-      const { data } = await api.post<{
-        sentParticipants: number;
-        sentOrganizers: number;
-        failed: number;
-      }>(`/pools/${pool.id}/send-closing-emails`);
-      setFeedback(
-        `E-mails enviados: ${data.sentParticipants} participante(s) e ${data.sentOrganizers} organizador(es)${data.failed > 0 ? ` (${data.failed} falha(s))` : ''}.`,
-      );
-    } catch (err) {
-      setError(extractErrorMessage(err, 'Erro ao enviar e-mails de resumo.'));
-    } finally {
-      setEmailActionLoading(false);
-    }
-  };
-
   const handleDeletePool = async () => {
     if (!pool) return;
     if (!window.confirm('Tem certeza que deseja excluir este bolão?')) return;
@@ -596,6 +630,32 @@ export function OrganizationPage() {
       setFeedback('Bolão excluído com sucesso.');
     } catch (err) {
       setError(extractErrorMessage(err, 'Erro ao excluir bolão.'));
+    }
+  };
+
+  const handleRevertPoolPrize = async () => {
+    if (!pool || !pool.wonPrizeAmount || pool.wonPrizeAmount <= 0) return;
+    if (
+      !window.confirm(
+        `Estornar e zerar o prêmio de ${formatCurrency(pool.wonPrizeAmount)} deste bolão? O saldo será removido da carteira dos participantes (e saques ainda pendentes serão cancelados).`,
+      )
+    ) {
+      return;
+    }
+    setSavingResult(true);
+    setError('');
+    setFeedback('');
+    try {
+      const { data } = await api.post<{ message: string }>(
+        `/pools/${pool.id}/revert-prize`,
+        {},
+      );
+      await refreshSelected();
+      setFeedback(data?.message || 'Prêmio estornado com sucesso.');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao estornar premiação.'));
+    } finally {
+      setSavingResult(false);
     }
   };
 
@@ -666,35 +726,7 @@ export function OrganizationPage() {
     }, 2200);
   };
 
-  const handleSendResultEmails = async () => {
-    if (!pool) return;
-    if (
-      !window.confirm(
-        'Deseja enviar o e-mail com o resultado e a conferência de acertos para todos os participantes confirmados e o organizador do bolão?',
-      )
-    ) {
-      return;
-    }
-    setSendingResultEmail(true);
-    setFeedback('');
-    setError('');
-    try {
-      const { data } = await api.post<{ sent: number; failed: number }>(
-        `/pools/${pool.id}/send-result-emails`,
-      );
-      setFeedback(
-        `E-mail de resultado enviado para ${data.sent} destinatário(s)${data.failed > 0 ? ` (${data.failed} falha(s))` : ''}.`,
-      );
-    } catch (err) {
-      setError(
-        extractErrorMessage(err, 'Erro ao enviar e-mails de resultado.'),
-      );
-    } finally {
-      setSendingResultEmail(false);
-    }
-  };
-
-  const filteredPools = pools.filter((item) => {
+  const statusFilteredPools = pools.filter((item) => {
     const st = item.effectiveStatus;
     if (filter === 'ACTIVE') {
       return (
@@ -707,6 +739,18 @@ export function OrganizationPage() {
     if (filter === 'FINISHED') {
       return st === 'FINISHED' || st === 'CANCELLED';
     }
+    return true;
+  });
+
+  const seriesCountInList = statusFilteredPools.filter(
+    (item) => (item.plannedDrawsCount ?? 1) > 1,
+  ).length;
+  const singleCountInList = statusFilteredPools.length - seriesCountInList;
+
+  const filteredPools = statusFilteredPools.filter((item) => {
+    const isSeries = (item.plannedDrawsCount ?? 1) > 1;
+    if (formatFilter === 'SERIES') return isSeries;
+    if (formatFilter === 'SINGLE') return !isSeries;
     return true;
   });
 
@@ -849,6 +893,50 @@ export function OrganizationPage() {
             </div>
           </div>
 
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+            {(
+              [
+                {
+                  id: 'ALL',
+                  label: `Todos (${statusFilteredPools.length})`,
+                  activeClass:
+                    'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950',
+                },
+                {
+                  id: 'SINGLE',
+                  label: `Avulsos (${singleCountInList})`,
+                  activeClass:
+                    'bg-brand-600 text-white dark:bg-brand-500 dark:text-slate-950',
+                },
+                {
+                  id: 'SERIES',
+                  label: `Séries (${seriesCountInList})`,
+                  activeClass:
+                    'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950',
+                },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setFormatFilter(opt.id);
+                  if (selectedPoolId) {
+                    setSearchParams({}, { replace: true });
+                    setPool(null);
+                  }
+                }}
+                className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  formatFilter === opt.id
+                    ? opt.activeClass
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {loadingList ? (
             <div className="space-y-3">
               {[1, 2, 3].map((n) => (
@@ -872,6 +960,7 @@ export function OrganizationPage() {
             <div className="space-y-2.5">
               {filteredPools.map((item) => {
                 const isSelected = item.id === selectedPoolId;
+                const isSeriesItem = (item.plannedDrawsCount ?? 1) > 1;
                 const itemStatus =
                   EFFECTIVE_POOL_STATUS_META[item.effectiveStatus];
                 const pendingCount = item.stats.pendingPaymentsCount || 0;
@@ -882,13 +971,26 @@ export function OrganizationPage() {
                     onClick={() => handleSelectPool(item.id)}
                     className={`w-full rounded-2xl border p-4 text-left transition-all ${
                       isSelected
-                        ? 'border-brand-500 bg-brand-50/70 shadow-sm dark:border-brand-400 dark:bg-brand-500/10'
-                        : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700'
+                        ? isSeriesItem
+                          ? 'border-indigo-500 bg-indigo-50/70 shadow-sm dark:border-indigo-400 dark:bg-indigo-500/10'
+                          : 'border-brand-500 bg-brand-50/70 shadow-sm dark:border-brand-400 dark:bg-brand-500/10'
+                        : isSeriesItem
+                          ? 'border-indigo-200/80 bg-white hover:border-indigo-300 dark:border-indigo-500/30 dark:bg-slate-900/70 dark:hover:border-indigo-400/60'
+                          : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-bold text-brand-700 dark:text-brand-300">
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isSeriesItem
+                            ? 'text-indigo-700 dark:text-indigo-300'
+                            : 'text-brand-700 dark:text-brand-300'
+                        }`}
+                      >
                         {item.lotteryType} • {item.drawReference}
+                        {isSeriesItem
+                          ? ` • Série (${item.plannedDrawsCount})`
+                          : ''}
                       </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${itemStatus.className}`}
@@ -945,7 +1047,15 @@ export function OrganizationPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-lg bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                        {pool.lotteryType} • {pool.drawReference}
+                        {pool.lotteryType} •{' '}
+                        {(() => {
+                          const draws = pool.draws || [];
+                          if (draws.length === 0) return pool.drawReference;
+                          const cur =
+                            draws.find((d) => d.status !== 'FINISHED') ||
+                            draws[draws.length - 1];
+                          return `#${cur.sequence} • ${cur.drawReference}`;
+                        })()}
                       </span>
                       {statusMeta && (
                         <span
@@ -961,7 +1071,19 @@ export function OrganizationPage() {
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span className="inline-flex items-center gap-1">
                         <Calendar className="h-3.5 w-3.5" />
-                        Sorteio: {formatDateTime(pool.drawAt)}
+                        Sorteio:{' '}
+                        {(() => {
+                          const draws = pool.draws || [];
+                          if (draws.length === 0) {
+                            return formatDateTime(pool.drawAt);
+                          }
+                          const cur =
+                            draws.find((d) => d.status !== 'FINISHED') ||
+                            draws[draws.length - 1];
+                          return cur.drawAt
+                            ? formatDateTime(cur.drawAt)
+                            : 'Data a definir';
+                        })()}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5" />
@@ -980,7 +1102,7 @@ export function OrganizationPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  {pool.status === 'OPEN' ? (
+                  {pool.status === 'OPEN' && (
                     <button
                       onClick={handleClosePool}
                       disabled={emailActionLoading}
@@ -989,19 +1111,6 @@ export function OrganizationPage() {
                       <Lock className="h-3.5 w-3.5" />
                       {emailActionLoading ? 'Fechando...' : 'Fechar Bolão'}
                     </button>
-                  ) : (
-                    (pool.status === 'CLOSED' || pool.status === 'FINISHED') && (
-                      <button
-                        onClick={handleResendClosingEmails}
-                        disabled={emailActionLoading}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-brand-300 bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25"
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                        {emailActionLoading
-                          ? 'Enviando...'
-                          : 'Enviar E-mail de Resumo'}
-                      </button>
-                    )
                   )}
                   {pool.effectiveStatus === 'VALIDATING_PARTICIPANTS' && (
                     <button
@@ -1032,8 +1141,15 @@ export function OrganizationPage() {
 
               {/* Navegação por Abas do Bolão */}
               <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
-                {(
-                  [
+                {(() => {
+                  const isSeries = (pool.draws?.length ?? 0) > 0;
+                  const tabItems: Array<{
+                    id: OrgTab;
+                    label: string;
+                    icon: typeof ClipboardList;
+                    badge?: number | string;
+                    badgeWarn?: boolean;
+                  }> = [
                     {
                       id: 'overview',
                       label: 'Contabilidade & Convite',
@@ -1052,30 +1168,83 @@ export function OrganizationPage() {
                       badge: pool.stats.pendingPaymentsCount || 0,
                       badgeWarn: true,
                     },
-                    {
-                      id: 'games',
-                      label: 'Jogos',
-                      icon: Sparkles,
-                      badge: pool.games.length,
-                    },
-                    {
-                      id: 'tickets',
-                      label: 'Bilhetes',
-                      icon: FileImage,
-                      badge: pool.tickets.length,
-                    },
+                    ...(isSeries
+                      ? [
+                          {
+                            id: 'series' as OrgTab,
+                            label: 'Concursos da Série',
+                            icon: Layers,
+                            badge: (() => {
+                              const total = pool.draws?.length ?? 0;
+                              const nextPending = pool.draws?.find(
+                                (d) => d.status !== 'FINISHED',
+                              );
+                              const step =
+                                pool.effectiveStatus === 'FINISHED'
+                                  ? total
+                                  : (nextPending?.sequence ??
+                                    Math.min(
+                                      total,
+                                      (pool.completedDrawsCount ?? 0) + 1,
+                                    ));
+                              return `${step}/${total}`;
+                            })(),
+                          },
+                          {
+                            id: 'series-games' as OrgTab,
+                            label: 'Jogos do Concurso',
+                            icon: Sparkles,
+                            badge: pool.games.length,
+                          },
+                          {
+                            id: 'series-tickets' as OrgTab,
+                            label: 'Bilhetes do Concurso',
+                            icon: FileImage,
+                            badge: pool.tickets.length,
+                          },
+                        ]
+                      : [
+                          {
+                            id: 'games' as OrgTab,
+                            label: 'Jogos',
+                            icon: Sparkles,
+                            badge: pool.games.length,
+                          },
+                          {
+                            id: 'tickets' as OrgTab,
+                            label: 'Bilhetes',
+                            icon: FileImage,
+                            badge: pool.tickets.length,
+                          },
+                        ]),
                     {
                       id: 'message',
                       label: 'Recado Organizador',
                       icon: MessageSquareText,
                     },
+                    ...(isSeries
+                      ? [
+                          {
+                            id: 'series-result' as OrgTab,
+                            label: 'Resultado e Eventual Prêmio',
+                            icon: Trophy,
+                          },
+                        ]
+                      : [
+                          {
+                            id: 'result' as OrgTab,
+                            label: 'Resultado',
+                            icon: Trophy,
+                          },
+                        ]),
                     {
-                      id: 'result',
-                      label: 'Resultado',
-                      icon: Trophy,
+                      id: 'broadcast',
+                      label: 'Divulgação',
+                      icon: Mail,
                     },
-                  ] as const
-                ).map((t) => {
+                  ];
+
+                  return tabItems.map((t) => {
                   const Icon = t.icon;
                   const active = activeTab === t.id;
                   return (
@@ -1091,23 +1260,58 @@ export function OrganizationPage() {
                     >
                       <Icon className="h-3.5 w-3.5" />
                       <span>{t.label}</span>
-                      {'badge' in t && t.badge > 0 && (
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                            active
-                              ? 'bg-black/15 text-white dark:bg-slate-950/25 dark:text-slate-950'
-                              : 'badgeWarn' in t && t.badgeWarn
-                                ? 'bg-amber-100 text-amber-800 dark:bg-gold-500/20 dark:text-gold-300'
-                                : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {t.badge}
-                        </span>
-                      )}
+                      {t.badge !== undefined &&
+                        (typeof t.badge === 'string' || t.badge > 0) && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              active
+                                ? 'bg-black/15 text-white dark:bg-slate-950/25 dark:text-slate-950'
+                                : t.badgeWarn
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-gold-500/20 dark:text-gold-300'
+                                  : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {t.badge}
+                          </span>
+                        )}
                     </button>
                   );
-                })}
+                  });
+                })()}
               </div>
+
+              {activeTab === 'broadcast' && (
+                <PoolBroadcastPanel
+                  pool={pool}
+                  selectedDrawId={selectedDrawId}
+                  onSelectDraw={setSelectedDrawId}
+                  onFeedback={setFeedback}
+                  onError={setError}
+                />
+              )}
+
+              {(activeTab === 'series' ||
+                activeTab === 'series-games' ||
+                activeTab === 'series-tickets' ||
+                activeTab === 'series-result') && (
+                <SeriesCockpitPanel
+                  pool={pool}
+                  section={
+                    activeTab === 'series'
+                      ? 'draws'
+                      : activeTab === 'series-games'
+                        ? 'games'
+                        : activeTab === 'series-tickets'
+                          ? 'tickets'
+                          : 'result'
+                  }
+                  selectedDrawId={selectedDrawId}
+                  onSelectDraw={setSelectedDrawId}
+                  onRefresh={refreshSelected}
+                  onFeedback={setFeedback}
+                  onError={setError}
+                />
+              )}
 
               {/* ABA 1: CONTABILIDADE & CONVITE */}
               {activeTab === 'overview' && (
@@ -1122,6 +1326,10 @@ export function OrganizationPage() {
                     );
                     const totalQuotasAmount =
                       pool.stats.totalQuotasAmount ?? pool.stats.totalRaised;
+                    const reinvestedTotal = pool.reinvestedPrizeTotal ?? 0;
+                    const totalCashForGames = Number(
+                      (totalQuotasAmount + reinvestedTotal).toFixed(2),
+                    );
                     const totalServiceFee = pool.stats.totalServiceFee ?? 0;
                     const hasGamesCost =
                       pool.totalGamesCost !== null &&
@@ -1131,7 +1339,7 @@ export function OrganizationPage() {
                       : null;
                     const balance =
                       totalSpent !== null
-                        ? Number((totalQuotasAmount - totalSpent).toFixed(2))
+                        ? Number((totalCashForGames - totalSpent).toFixed(2))
                         : null;
 
                     const balanceStyle =
@@ -1184,17 +1392,19 @@ export function OrganizationPage() {
                       >
                         <div className="rounded-xl border border-brand-200/80 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-500/10">
                           <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
-                            {hasFee
-                              ? 'Arrecadado (Cotas)'
-                              : 'Total Arrecadado (Confirmado)'}
+                            {reinvestedTotal > 0
+                              ? 'Caixa Total (Cotas + Reinvest.)'
+                              : hasFee
+                                ? 'Arrecadado (Cotas)'
+                                : 'Total Arrecadado (Confirmado)'}
                           </p>
                           <p className="mt-1 font-display text-xl font-extrabold text-brand-700 dark:text-brand-300">
-                            {formatCurrency(totalQuotasAmount)}
+                            {formatCurrency(totalCashForGames)}
                           </p>
                           <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
-                            {pool.stats.confirmedParticipantsCount}{' '}
-                            participante(s) • {pool.stats.confirmedQuotas}{' '}
-                            cota(s)
+                            {reinvestedTotal > 0
+                              ? `${formatCurrency(totalQuotasAmount)} (cotas) + ${formatCurrency(reinvestedTotal)} reinvestido`
+                              : `${pool.stats.confirmedParticipantsCount} participante(s) • ${pool.stats.confirmedQuotas} cota(s)`}
                           </p>
                         </div>
 
@@ -1257,11 +1467,15 @@ export function OrganizationPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/70">
                       <p className="font-semibold uppercase text-slate-500 dark:text-slate-400">
-                        Prêmio Estimado / Cota
+                        {(pool.draws?.length ?? 0) > 0
+                          ? 'Série / Valor da Cota'
+                          : 'Prêmio Estimado / Cota'}
                       </p>
                       <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                        {formatCurrency(pool.prizeAmount)} • Cota:{' '}
-                        {formatCurrency(pool.quotaPrice)}
+                        {(pool.draws?.length ?? 0) > 0
+                          ? `Série (${pool.draws?.length} concursos)`
+                          : formatCurrency(pool.prizeAmount)}{' '}
+                        • Cota: {formatCurrency(pool.quotaPrice)}
                         {pool.hasServiceFee && (pool.serviceFee || 0) > 0 && (
                           <>
                             {' + Rateio de Custos '}
@@ -2019,12 +2233,32 @@ export function OrganizationPage() {
 
               {/* ABA 3: JOGOS */}
               {activeTab === 'games' && (() => {
-                const budgetForGames =
+                const draws = pool.draws || [];
+                const activeDraw =
+                  draws.length > 0
+                    ? draws.find((d) => d.id === selectedDrawId) || null
+                    : null;
+                const baseBudgetForGames =
                   pool.stats.totalQuotasAmount ?? pool.stats.totalRaised;
+                const reinvestedBudget = pool.reinvestedPrizeTotal ?? 0;
+                const budgetForGames = Number(
+                  (baseBudgetForGames + reinvestedBudget).toFixed(2),
+                );
                 const spentOnGames = pool.totalGamesCost ?? 0;
                 const availableForGames = Number(
                   (budgetForGames - spentOnGames).toFixed(2),
                 );
+                const visibleGames =
+                  draws.length > 0 && selectedDrawId
+                    ? pool.games.filter((g) => g.drawId === selectedDrawId)
+                    : pool.games;
+                const remainingDrawsCount = draws.filter(
+                  (d) => d.status !== 'FINISHED',
+                ).length;
+                const suggestedPerRemainingDraw =
+                  remainingDrawsCount > 0 && availableForGames > 0
+                    ? Number((availableForGames / remainingDrawsCount).toFixed(2))
+                    : null;
                 const editingGameObj = editingGameId
                   ? pool.games.find((g) => g.id === editingGameId)
                   : null;
@@ -2048,7 +2282,8 @@ export function OrganizationPage() {
                 <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      Jogos / Dezenas Apostadas ({pool.games.length})
+                      Jogos / Dezenas Apostadas ({visibleGames.length}
+                      {activeDraw ? ` em #${activeDraw.sequence}` : ''})
                     </h3>
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-bold ${
@@ -2063,17 +2298,32 @@ export function OrganizationPage() {
                     </span>
                   </div>
 
+                  <MultiDrawSelectorBar
+                    pool={pool}
+                    selectedDrawId={selectedDrawId}
+                    onSelectDraw={setSelectedDrawId}
+                    onRefresh={refreshSelected}
+                    onFeedback={setFeedback}
+                    onError={setError}
+                    mode="games"
+                  />
+
                   {/* Resumo financeiro para montagem dos jogos */}
                   <div className="mb-5 grid gap-2.5 sm:grid-cols-3">
                     <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/70">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Arrecadado p/ Jogos
+                        {reinvestedBudget > 0
+                          ? 'Caixa Total p/ Jogos'
+                          : 'Arrecadado p/ Jogos'}
                       </p>
                       <p className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white">
                         {formatCurrency(budgetForGames)}
                       </p>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400">
                         {pool.stats.confirmedQuotas} cota(s) confirmada(s)
+                        {reinvestedBudget > 0
+                          ? ` + ${formatCurrency(reinvestedBudget)} reinvestido`
+                          : ''}
                       </p>
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/70">
@@ -2105,8 +2355,8 @@ export function OrganizationPage() {
                         }`}
                       >
                         {availableForGames >= 0
-                          ? 'Disponível para Jogar'
-                          : 'Acima do Arrecadado'}
+                          ? 'Saldo Livre Disponível'
+                          : 'Acima do Caixa'}
                       </p>
                       <p
                         className={`mt-0.5 font-display text-base font-extrabold ${
@@ -2119,10 +2369,13 @@ export function OrganizationPage() {
                       </p>
                       <p className="text-[10px] text-slate-600 dark:text-slate-400">
                         {availableForGames < 0
-                          ? 'Custo dos jogos ultrapassa o arrecadado'
-                          : remainingSimpleBets > 0
-                            ? `≈ ${remainingSimpleBets} ${remainingSimpleBets === 1 ? 'aposta simples' : 'apostas simples'}`
-                            : 'Saldo zerado ou menor que 1 aposta'}
+                          ? 'Custo dos jogos ultrapassa o caixa'
+                          : suggestedPerRemainingDraw !== null &&
+                              draws.length > 1
+                            ? `Ref.: ≈ ${formatCurrency(suggestedPerRemainingDraw)} / concurso restante`
+                            : remainingSimpleBets > 0
+                              ? `≈ ${remainingSimpleBets} ${remainingSimpleBets === 1 ? 'aposta simples' : 'apostas simples'}`
+                              : 'Saldo zerado ou menor que 1 aposta'}
                       </p>
                     </div>
                   </div>
@@ -2268,17 +2521,24 @@ export function OrganizationPage() {
                     )}
                   </form>
 
-                  {pool.games.length === 0 ? (
+                  {visibleGames.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
-                      Nenhum jogo cadastrado neste bolão ainda.
+                      {activeDraw
+                        ? `Nenhum jogo cadastrado no concurso #${activeDraw.sequence} (${activeDraw.drawReference}) ainda.`
+                        : 'Nenhum jogo cadastrado neste bolão ainda.'}
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {pool.games.map((game) => {
-                        const hasResult = Boolean(
-                          pool.drawnNumbersList &&
-                            pool.drawnNumbersList.length > 0,
-                        );
+                      {visibleGames.map((game) => {
+                        const gameDraw = game.drawId
+                          ? draws.find((d) => d.id === game.drawId)
+                          : null;
+                        const hasResult = gameDraw
+                          ? gameDraw.drawnNumbersList.length > 0
+                          : Boolean(
+                              pool.drawnNumbersList &&
+                                pool.drawnNumbersList.length > 0,
+                            );
                         const balls =
                           game.numbersList && game.numbersList.length > 0
                             ? game.numbersList
@@ -2368,11 +2628,27 @@ export function OrganizationPage() {
               })()}
 
               {/* ABA 4: BILHETES */}
-              {activeTab === 'tickets' && (
+              {activeTab === 'tickets' && (() => {
+                const ticketDraws = pool.draws || [];
+                const visibleTickets =
+                  ticketDraws.length > 0 && selectedDrawId
+                    ? pool.tickets.filter((t) => t.drawId === selectedDrawId)
+                    : pool.tickets;
+                return (
                 <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none">
                   <h3 className="mb-4 font-display text-base font-bold text-slate-900 dark:text-white">
-                    Bilhetes Registrados ({pool.tickets.length})
+                    Bilhetes Registrados ({visibleTickets.length})
                   </h3>
+
+                  <MultiDrawSelectorBar
+                    pool={pool}
+                    selectedDrawId={selectedDrawId}
+                    onSelectDraw={setSelectedDrawId}
+                    onRefresh={refreshSelected}
+                    onFeedback={setFeedback}
+                    onError={setError}
+                    mode="tickets"
+                  />
 
                   <form
                     onSubmit={handleUploadTicket}
@@ -2419,13 +2695,13 @@ export function OrganizationPage() {
                     </div>
                   </form>
 
-                  {pool.tickets.length === 0 ? (
+                  {visibleTickets.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                       Nenhum bilhete anexado ainda.
                     </p>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      {pool.tickets.map((ticket) => {
+                      {visibleTickets.map((ticket) => {
                         const isImage = ticket.mimeType.startsWith('image/');
                         return (
                           <div
@@ -2509,7 +2785,8 @@ export function OrganizationPage() {
                     </div>
                   )}
                 </section>
-              )}
+                );
+              })()}
 
               {/* ABA: RECADO DO ORGANIZADOR */}
               {activeTab === 'message' && (
@@ -2589,7 +2866,9 @@ export function OrganizationPage() {
                 <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm dark:border-gold-500/30 dark:bg-slate-900/80 dark:shadow-none">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      Resultado do Sorteio e Conferência
+                      {pool.draws && pool.draws.length > 0
+                        ? 'Resultados por Concurso & Destino dos Prêmios'
+                        : 'Resultado do Sorteio e Conferência'}
                     </h3>
                     {pool.drawnNumbersList &&
                       pool.drawnNumbersList.length > 0 && (
@@ -2601,6 +2880,17 @@ export function OrganizationPage() {
                         </span>
                       )}
                   </div>
+
+                  {pool.draws && pool.draws.length > 0 && (
+                    <div className="mb-6">
+                      <MultiDrawResultsPanel
+                        pool={pool}
+                        onRefresh={refreshSelected}
+                        onFeedback={setFeedback}
+                        onError={setError}
+                      />
+                    </div>
+                  )}
 
                   {pool.drawnNumbersList &&
                   pool.drawnNumbersList.length > 0 ? (
@@ -2702,17 +2992,17 @@ export function OrganizationPage() {
                               : 'Salvar Premiação'}
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={handleSendResultEmails}
-                            disabled={sendingResultEmail}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-500 disabled:opacity-60 dark:bg-brand-500 dark:text-slate-950 dark:hover:bg-brand-400"
-                          >
-                            <Mail className="h-3.5 w-3.5" />
-                            {sendingResultEmail
-                              ? 'Enviando...'
-                              : 'Enviar E-mail com Resultado e Premiação'}
-                          </button>
+                          {pool.wonPrizeAmount && pool.wonPrizeAmount > 0 && (
+                            <button
+                              type="button"
+                              disabled={savingResult}
+                              onClick={handleRevertPoolPrize}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Estornar / Zerar Prêmio
+                            </button>
+                          )}
 
                           <a
                             href={buildWhatsAppUrl(
@@ -3062,8 +3352,9 @@ export function OrganizationPage() {
             <form onSubmit={handleConfirmClosePool} className="mt-4 space-y-4">
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 Ao fechar o bolão, não serão aceitas novas participações. Nenhum
-                e-mail será enviado agora — após cadastrar todos os jogos, você
-                poderá clicar em <strong>Enviar E-mail de Resumo</strong>.
+                e-mail será enviado agora — após cadastrar os jogos, acesse a
+                aba <strong>Divulgação</strong> para conferir a prévia e enviar
+                os e-mails.
               </p>
 
               <div>

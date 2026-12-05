@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Calendar,
   CheckCircle2,
-  Clock,
   Clover,
   Egg,
   FileSearch,
@@ -19,14 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { LotteryNewsSection } from '../components/LotteryNewsSection';
+import { PublicPoolCard } from '../components/PublicPoolCard';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../services/api';
-import {
-  EFFECTIVE_POOL_STATUS_META,
-  formatCompactCurrency,
-  formatCurrency,
-  formatDateTime,
-} from '../utils/format';
+import { formatCompactCurrency, formatCurrency } from '../utils/format';
 import { PublicOverviewData } from './HomeYearEndPage';
 
 interface HomeEasterPageProps {
@@ -294,81 +288,14 @@ export function HomeEasterPage({
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              {featuredPools.map((pool) => {
-                const statusMeta =
-                  EFFECTIVE_POOL_STATUS_META[pool.effectiveStatus];
-                return (
-                  <div
-                    key={pool.id}
-                    className="flex flex-col justify-between rounded-2xl border border-purple-200/90 bg-white p-4 shadow-sm transition hover:border-purple-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-none dark:hover:border-purple-500/40 sm:p-5"
-                  >
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-lg bg-purple-50 px-2.5 py-0.5 text-xs font-bold text-purple-800 dark:bg-purple-500/15 dark:text-purple-300">
-                          {pool.lotteryType} • {pool.drawReference}
-                        </span>
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </div>
-
-                      <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                        {pool.name}
-                      </h3>
-
-                      <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-purple-100 bg-purple-50/50 p-3 dark:border-slate-800 dark:bg-slate-950/70">
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                            Prêmio estimado
-                          </p>
-                          <p
-                            title={formatCurrency(pool.prizeAmount)}
-                            className="mt-0.5 font-display text-base font-extrabold text-amber-600 dark:text-amber-300 sm:text-lg"
-                          >
-                            {formatCompactCurrency(pool.prizeAmount)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                            Valor da cota
-                          </p>
-                          <p className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-                            {formatCurrency(pool.effectiveQuotaPrice)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5" />
-                          Sorteio: {formatDateTime(pool.drawAt)}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-3.5 w-3.5" />
-                          Ingresso até: {formatDateTime(pool.joinDeadlineAt)}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Users className="h-3.5 w-3.5" />
-                          {pool.confirmedParticipantsCount} confirmado(s) •{' '}
-                          {pool.confirmedQuotas} cota(s)
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5">
-                      <Link
-                        to={`/login?redirect=${encodeURIComponent(`/boloes/${pool.id}`)}`}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-500 px-4 py-2 text-xs font-bold text-white transition hover:brightness-105"
-                      >
-                        <span>Garantir minha cota na cesta</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
+              {featuredPools.map((pool) => (
+                <PublicPoolCard
+                  key={pool.id}
+                  pool={pool}
+                  theme="easter"
+                  singleCtaLabel="Garantir minha cota na cesta"
+                />
+              ))}
             </div>
           </section>
         )}

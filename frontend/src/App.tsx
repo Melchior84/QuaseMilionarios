@@ -98,7 +98,8 @@ function AppRoutes() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<PoolsPage />} />
+        <Route path="/" element={<PoolsPage mode="single" />} />
+        <Route path="/series" element={<PoolsPage mode="series" />} />
         <Route path="/boloes/:id" element={<PoolDetailPage />} />
         <Route path="/resultados" element={<ResultsCenterPage />} />
         <Route path="/carteira" element={<WalletPage />} />

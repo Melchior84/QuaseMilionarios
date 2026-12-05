@@ -8,9 +8,12 @@ import {
 import {
   AppUser,
   AuditAction,
+  DrawPrizeDestination,
   PaymentStatus,
+  PoolDrawStatus,
   PoolStatus,
   UserRole,
+  WithdrawalStatus,
 } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -22,6 +25,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminRewindPoolStatusDto } from './dto/admin-rewind-pool-status.dto';
 import { CreatePoolGameDto } from './dto/create-pool-game.dto';
 import { CreatePoolDto } from './dto/create-pool.dto';
+import {
+  CopyDrawGamesDto,
+  CreatePoolDrawDto,
+  UpdatePoolDrawDto,
+} from './dto/manage-pool-draw.dto';
 import { RecordResultDto } from './dto/record-result.dto';
 import { UpdatePoolDto } from './dto/update-pool.dto';
 import {
@@ -43,6 +51,28 @@ export function getPaymentConfirmationDeadline(joinDeadlineAt: Date): Date {
   return new Date(joinDeadlineAt.getTime() + PAYMENT_CONFIRMATION_GRACE_MS);
 }
 
+export function computeEffectiveDrawStatus(
+  draw: {
+    status: PoolDrawStatus;
+    drawAt?: Date | null;
+    drawnNumbers?: string | null;
+    resultRecordedAt?: Date | null;
+  },
+  now: Date = new Date(),
+): PoolDrawStatus {
+  if (
+    draw.status === PoolDrawStatus.FINISHED ||
+    Boolean(draw.drawnNumbers?.trim()) ||
+    Boolean(draw.resultRecordedAt)
+  ) {
+    return PoolDrawStatus.FINISHED;
+  }
+  if (draw.drawAt && now >= draw.drawAt) {
+    return PoolDrawStatus.AWAITING_RESULT;
+  }
+  return PoolDrawStatus.SCHEDULED;
+}
+
 export function computeEffectivePoolStatus(
   pool: {
     status: PoolStatus;
@@ -50,12 +80,59 @@ export function computeEffectivePoolStatus(
     drawAt: Date;
     drawnNumbers?: string | null;
     participantsValidatedAt?: Date | null;
+    plannedDrawsCount?: number | null;
+    draws?: Array<{ status: PoolDrawStatus; drawAt?: Date | null }>;
   },
   now: Date = new Date(),
 ): EffectivePoolStatus {
   if (pool.status === PoolStatus.CANCELLED) {
     return 'CANCELLED';
   }
+  const isMultiDraw =
+    (pool.plannedDrawsCount ?? 1) > 1 &&
+    Array.isArray(pool.draws) &&
+    pool.draws.length > 0;
+
+  if (isMultiDraw) {
+    const allFinished = pool.draws!.every(
+      (d) => d.status === PoolDrawStatus.FINISHED,
+    );
+    if (allFinished) {
+      return 'FINISHED';
+    }
+    const hasCompletedDraw = pool.draws!.some(
+      (d) => d.status === PoolDrawStatus.FINISHED,
+    );
+    if (
+      !hasCompletedDraw &&
+      now <= pool.joinDeadlineAt &&
+      pool.status === PoolStatus.OPEN
+    ) {
+      return 'OPEN';
+    }
+    const validationDeadline = getPaymentConfirmationDeadline(
+      pool.joinDeadlineAt,
+    );
+    if (
+      !hasCompletedDraw &&
+      !pool.participantsValidatedAt &&
+      now <= validationDeadline
+    ) {
+      return 'VALIDATING_PARTICIPANTS';
+    }
+    const nextPendingDraw = pool.draws!.find(
+      (d) => d.status !== PoolDrawStatus.FINISHED,
+    );
+    if (
+      nextPendingDraw &&
+      (nextPendingDraw.status === PoolDrawStatus.AWAITING_RESULT ||
+        (nextPendingDraw.drawAt && now > nextPendingDraw.drawAt))
+    ) {
+      return 'AWAITING_RESULT';
+    }
+    return 'AWAITING_DRAW';
+  }
+
   if (pool.status === PoolStatus.FINISHED || Boolean(pool.drawnNumbers?.trim())) {
     return 'FINISHED';
   }
@@ -189,6 +266,7 @@ export class PoolsService {
         lotteryType: true,
         drawReference: true,
         drawAt: true,
+        plannedDrawsCount: true,
         joinDeadlineAt: true,
         allowMultipleQuotas: true,
         prizeAmount: true,
@@ -198,6 +276,19 @@ export class PoolsService {
         drawnNumbers: true,
         participantsValidatedAt: true,
         status: true,
+        draws: {
+          orderBy: { sequence: 'asc' },
+          select: {
+            id: true,
+            sequence: true,
+            drawReference: true,
+            drawAt: true,
+            estimatedPrize: true,
+            status: true,
+            drawnNumbers: true,
+            resultRecordedAt: true,
+          },
+        },
         participations: {
           where: { paymentStatus: PaymentStatus.CONFIRMED },
           select: {
@@ -216,7 +307,14 @@ export class PoolsService {
     let totalPrizeInPlay = 0;
 
     const mapped = pools.map((pool) => {
-      const effectiveStatus = computeEffectivePoolStatus(pool, now);
+      const normalizedDraws = pool.draws.map((d) => ({
+        ...d,
+        status: computeEffectiveDrawStatus(d, now),
+      }));
+      const effectiveStatus = computeEffectivePoolStatus(
+        { ...pool, draws: normalizedDraws },
+        now,
+      );
       const isActive =
         effectiveStatus === 'OPEN' ||
         effectiveStatus === 'VALIDATING_PARTICIPANTS' ||
@@ -232,7 +330,14 @@ export class PoolsService {
       }
       totalConfirmedQuotas += confirmedQuotas;
 
-      const prizeAmount = Number(pool.prizeAmount);
+      const activeDraw =
+        normalizedDraws.length > 0
+          ? normalizedDraws.find((d) => d.status !== PoolDrawStatus.FINISHED) ||
+            normalizedDraws[normalizedDraws.length - 1]
+          : null;
+      const prizeAmount = activeDraw
+        ? Number(activeDraw.estimatedPrize || pool.prizeAmount || 0)
+        : Number(pool.prizeAmount);
       if (isActive) {
         activePoolsCount += 1;
         totalPrizeInPlay += prizeAmount;
@@ -245,14 +350,26 @@ export class PoolsService {
       const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
       const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
 
+      const completedDrawsCount = normalizedDraws.filter(
+        (d) => d.status === PoolDrawStatus.FINISHED,
+      ).length;
+
       return {
         id: pool.id,
         name: pool.name,
         lotteryType: pool.lotteryType,
-        drawReference: pool.drawReference,
-        drawAt: pool.drawAt.toISOString(),
+        drawReference: activeDraw
+          ? activeDraw.drawReference
+          : pool.drawReference,
+        drawAt: (activeDraw?.drawAt || pool.drawAt).toISOString(),
         joinDeadlineAt: pool.joinDeadlineAt.toISOString(),
         allowMultipleQuotas: pool.allowMultipleQuotas,
+        plannedDrawsCount: Math.max(
+          pool.plannedDrawsCount || 1,
+          normalizedDraws.length,
+        ),
+        completedDrawsCount,
+        activeDrawSequence: activeDraw ? activeDraw.sequence : null,
         prizeAmount,
         effectiveQuotaPrice,
         effectiveStatus,
@@ -481,6 +598,21 @@ export class PoolsService {
             paymentStatus: true,
           },
         },
+        draws: {
+          orderBy: { sequence: 'asc' },
+          select: {
+            id: true,
+            sequence: true,
+            drawReference: true,
+            drawAt: true,
+            estimatedPrize: true,
+            status: true,
+            drawnNumbers: true,
+            resultRecordedAt: true,
+            wonPrizeAmount: true,
+            prizeDestination: true,
+          },
+        },
         _count: {
           select: {
             games: true,
@@ -548,11 +680,45 @@ export class PoolsService {
 
       const {
         participations: _ignored,
+        draws: poolDraws,
         allowedGroups,
         group: _poolGroup,
         groupId: _poolGroupId,
         ...rest
       } = pool;
+      const normalizedPoolDraws = poolDraws.map((d) => ({
+        ...d,
+        status: computeEffectiveDrawStatus(d, now),
+      }));
+      const completedDrawsCount = normalizedPoolDraws.filter(
+        (d) => d.status === PoolDrawStatus.FINISHED,
+      ).length;
+      const activeDrawRaw =
+        normalizedPoolDraws.find((d) => d.status !== PoolDrawStatus.FINISHED) ||
+        normalizedPoolDraws[normalizedPoolDraws.length - 1] ||
+        null;
+      const activeDraw = activeDrawRaw
+        ? {
+            id: activeDrawRaw.id,
+            sequence: activeDrawRaw.sequence,
+            drawReference: activeDrawRaw.drawReference,
+            drawAt: activeDrawRaw.drawAt
+              ? activeDrawRaw.drawAt.toISOString()
+              : null,
+            estimatedPrize:
+              activeDrawRaw.estimatedPrize !== null &&
+              activeDrawRaw.estimatedPrize !== undefined
+                ? Number(activeDrawRaw.estimatedPrize)
+                : null,
+            status: activeDrawRaw.status,
+          }
+        : null;
+      const reinvestedPrizeTotal = Number(
+        poolDraws
+          .filter((d) => d.prizeDestination === DrawPrizeDestination.REINVEST)
+          .reduce((sum, d) => sum + Number(d.wonPrizeAmount || 0), 0)
+          .toFixed(2),
+      );
       const groupsList =
         allowedGroups.length > 0
           ? allowedGroups.map((ag) => ag.group)
@@ -579,6 +745,10 @@ export class PoolsService {
             }
           : {}),
         effectiveStatus,
+        plannedDrawsCount: Math.max(pool.plannedDrawsCount || 1, poolDraws.length),
+        completedDrawsCount,
+        reinvestedPrizeTotal,
+        activeDraw,
         prizeAmount: Number(pool.prizeAmount),
         wonPrizeAmount:
           pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
@@ -630,6 +800,7 @@ export class PoolsService {
         createdBy: {
           select: { id: true, name: true, displayName: true, email: true },
         },
+        draws: { orderBy: { sequence: 'asc' } },
         games: { orderBy: { createdAt: 'asc' } },
         tickets: { orderBy: { createdAt: 'desc' } },
         participations: {
@@ -711,32 +882,80 @@ export class PoolsService {
     }
 
     // Consome automaticamente da Central de Resultados caso exista resultado para este sorteio
-    const centralResult =
-      pool.status !== PoolStatus.CANCELLED
-        ? await this.drawResultsService.findMatchingForPool(
-            pool.lotteryType,
-            pool.drawReference,
-          )
-        : null;
+    const isMultiDrawPool =
+      (pool.plannedDrawsCount ?? 1) > 1 || pool.draws.length > 0;
 
-    if (centralResult && pool.drawnNumbers !== centralResult.drawnNumbers) {
-      const syncedAt = pool.resultRecordedAt || centralResult.updatedAt;
-      await this.prisma.pool.update({
-        where: { id: pool.id },
-        data: {
-          drawnNumbers: centralResult.drawnNumbers,
-          resultRecordedAt: syncedAt,
-          status: PoolStatus.FINISHED,
-          ...(!pool.resultNotes?.trim() && centralResult.notes?.trim()
-            ? { resultNotes: centralResult.notes.trim() }
-            : {}),
-        },
-      });
-      pool.drawnNumbers = centralResult.drawnNumbers;
-      pool.resultRecordedAt = syncedAt;
-      pool.status = PoolStatus.FINISHED;
-      if (!pool.resultNotes?.trim() && centralResult.notes?.trim()) {
-        pool.resultNotes = centralResult.notes.trim();
+    if (isMultiDrawPool && pool.status !== PoolStatus.CANCELLED) {
+      for (const d of pool.draws) {
+        const match = await this.drawResultsService.findMatchingForPool(
+          pool.lotteryType,
+          d.drawReference,
+        );
+        if (match && d.drawnNumbers !== match.drawnNumbers) {
+          const syncedAt = d.resultRecordedAt || match.updatedAt;
+          await this.prisma.poolDraw.update({
+            where: { id: d.id },
+            data: {
+              drawnNumbers: match.drawnNumbers,
+              resultRecordedAt: syncedAt,
+              status: PoolDrawStatus.FINISHED,
+              ...(!d.resultNotes?.trim() && match.notes?.trim()
+                ? { resultNotes: match.notes.trim() }
+                : {}),
+            },
+          });
+          d.drawnNumbers = match.drawnNumbers;
+          d.resultRecordedAt = syncedAt;
+          d.status = PoolDrawStatus.FINISHED;
+          if (!d.resultNotes?.trim() && match.notes?.trim()) {
+            d.resultNotes = match.notes.trim();
+          }
+        }
+      }
+      const allDrawsFinished =
+        pool.draws.length > 0 &&
+        pool.draws.every((d) => d.status === PoolDrawStatus.FINISHED);
+      if (allDrawsFinished && pool.status !== PoolStatus.FINISHED) {
+        await this.prisma.pool.update({
+          where: { id: pool.id },
+          data: { status: PoolStatus.FINISHED },
+        });
+        pool.status = PoolStatus.FINISHED;
+      } else if (!allDrawsFinished && pool.status === PoolStatus.FINISHED) {
+        await this.prisma.pool.update({
+          where: { id: pool.id },
+          data: { status: PoolStatus.CLOSED },
+        });
+        pool.status = PoolStatus.CLOSED;
+      }
+    } else {
+      const centralResult =
+        pool.status !== PoolStatus.CANCELLED
+          ? await this.drawResultsService.findMatchingForPool(
+              pool.lotteryType,
+              pool.drawReference,
+            )
+          : null;
+
+      if (centralResult && pool.drawnNumbers !== centralResult.drawnNumbers) {
+        const syncedAt = pool.resultRecordedAt || centralResult.updatedAt;
+        await this.prisma.pool.update({
+          where: { id: pool.id },
+          data: {
+            drawnNumbers: centralResult.drawnNumbers,
+            resultRecordedAt: syncedAt,
+            status: PoolStatus.FINISHED,
+            ...(!pool.resultNotes?.trim() && centralResult.notes?.trim()
+              ? { resultNotes: centralResult.notes.trim() }
+              : {}),
+          },
+        });
+        pool.drawnNumbers = centralResult.drawnNumbers;
+        pool.resultRecordedAt = syncedAt;
+        pool.status = PoolStatus.FINISHED;
+        if (!pool.resultNotes?.trim() && centralResult.notes?.trim()) {
+          pool.resultNotes = centralResult.notes.trim();
+        }
       }
     }
 
@@ -859,11 +1078,22 @@ export class PoolsService {
 
     const drawnNumbersList = parseNormalizedNumbers(pool.drawnNumbers);
     const drawnSet = new Set(drawnNumbersList);
+    const drawDrawnSets = new Map<string, Set<string>>();
+    for (const d of pool.draws) {
+      const dNums = parseNormalizedNumbers(d.drawnNumbers);
+      if (dNums.length > 0) {
+        drawDrawnSets.set(d.id, new Set(dNums));
+      }
+    }
     const enrichedGames = pool.games.map((g) => {
       const numbersList = parseNormalizedNumbers(g.numbers);
-      const matchedNumbers = drawnNumbersList.length
-        ? numbersList.filter((n) => drawnSet.has(n))
-        : [];
+      const targetDrawnSet = g.drawId
+        ? drawDrawnSets.get(g.drawId) || null
+        : drawnSet;
+      const matchedNumbers =
+        targetDrawnSet && targetDrawnSet.size > 0
+          ? numbersList.filter((n) => targetDrawnSet.has(n))
+          : [];
       const combinationsCount = lotteryTypeConfig
         ? calculateCombinations(numbersList.length, lotteryTypeConfig.minNumbers)
         : 1;
@@ -895,6 +1125,7 @@ export class PoolsService {
     const {
       participations: _raw,
       games: _rawGames,
+      draws: _rawDraws,
       allowedGroups: _rawAllowedGroups,
       group: _rawGroup,
       groupId: _rawGroupId,
@@ -902,6 +1133,59 @@ export class PoolsService {
     } = pool;
     const isAdmin = this.isPoolManager(pool, currentUser);
     const canSeeGames = isAdmin || pool.status !== PoolStatus.OPEN;
+
+    const nowForDraws = new Date();
+    const enrichedDraws = _rawDraws.map((d) => {
+      const dGames = enrichedGames.filter((g) => g.drawId === d.id);
+      const dTickets = pool.tickets.filter((t) => t.drawId === d.id);
+      const dDrawnList = parseNormalizedNumbers(d.drawnNumbers);
+      const dBestHits = dGames.reduce((max, g) => Math.max(max, g.hitsCount), 0);
+      const dGamesCost = lotteryTypeConfig
+        ? Number(
+            dGames.reduce((sum, g) => sum + (g.gameCost || 0), 0).toFixed(2),
+          )
+        : null;
+      const effectiveDrawStatus = computeEffectiveDrawStatus(d, nowForDraws);
+      return {
+        id: d.id,
+        poolId: d.poolId,
+        sequence: d.sequence,
+        drawReference: d.drawReference,
+        drawAt: d.drawAt ? d.drawAt.toISOString() : null,
+        estimatedPrize:
+          d.estimatedPrize !== null && d.estimatedPrize !== undefined
+            ? Number(d.estimatedPrize)
+            : null,
+        status: effectiveDrawStatus,
+        drawnNumbers: d.drawnNumbers,
+        drawnNumbersList: dDrawnList,
+        wonPrizeAmount: Number(d.wonPrizeAmount || 0),
+        prizeDestination: d.prizeDestination,
+        resultNotes: d.resultNotes,
+        resultRecordedAt: d.resultRecordedAt
+          ? d.resultRecordedAt.toISOString()
+          : null,
+        gamesCount: dGames.length,
+        ticketsCount: dTickets.length,
+        gamesCost: canSeeGames ? dGamesCost : null,
+        bestHitsCount: dDrawnList.length ? dBestHits : null,
+      };
+    });
+    const completedDrawsCount = enrichedDraws.filter(
+      (d) => d.status === PoolDrawStatus.FINISHED,
+    ).length;
+    const reinvestedPrizeTotal = Number(
+      enrichedDraws
+        .filter((d) => d.prizeDestination === DrawPrizeDestination.REINVEST)
+        .reduce((sum, d) => sum + d.wonPrizeAmount, 0)
+        .toFixed(2),
+    );
+    const walletPrizeTotal = Number(
+      enrichedDraws
+        .filter((d) => d.prizeDestination === DrawPrizeDestination.WALLET)
+        .reduce((sum, d) => sum + d.wonPrizeAmount, 0)
+        .toFixed(2),
+    );
     const quotaPrice = Number(pool.quotaPrice);
     const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
     const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
@@ -1139,6 +1423,14 @@ export class PoolsService {
           }
         : {}),
       effectiveStatus,
+      plannedDrawsCount: Math.max(
+        pool.plannedDrawsCount || 1,
+        enrichedDraws.length,
+      ),
+      completedDrawsCount,
+      reinvestedPrizeTotal,
+      walletPrizeTotal,
+      draws: enrichedDraws,
       myRegretCount,
       isBlockedByRegretLimit,
       prizeAmount: Number(pool.prizeAmount),
@@ -1186,10 +1478,75 @@ export class PoolsService {
     };
   }
 
+  private buildNextDrawReference(baseRef: string, offset: number): string {
+    const trimmed = baseRef.trim();
+    const match = trimmed.match(/^(.*?)(\d+)(\D*)$/);
+    if (match) {
+      const [, prefix, numStr, suffix] = match;
+      const nextNum = Number(numStr) + offset;
+      const padded = String(nextNum).padStart(numStr.length, '0');
+      return `${prefix}${padded}${suffix}`.slice(0, 80);
+    }
+    return `Concurso ${offset + 1}`;
+  }
+
+  private async syncPoolPrizeFromDraws(poolId: string) {
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: { draws: { orderBy: { sequence: 'asc' } } },
+    });
+    if (!pool || pool.draws.length === 0) return;
+
+    const walletPrizeTotal = Number(
+      pool.draws
+        .filter((d) => d.prizeDestination === DrawPrizeDestination.WALLET)
+        .reduce((sum, d) => sum + Number(d.wonPrizeAmount || 0), 0)
+        .toFixed(2),
+    );
+    const allFinished = pool.draws.every(
+      (d) => d.status === PoolDrawStatus.FINISHED,
+    );
+    const latestWithNumbers = [...pool.draws]
+      .reverse()
+      .find((d) => Boolean(d.drawnNumbers?.trim()));
+
+    let nextStatus = pool.status;
+    if (pool.status !== PoolStatus.CANCELLED) {
+      if (allFinished) {
+        nextStatus = PoolStatus.FINISHED;
+      } else if (pool.status === PoolStatus.FINISHED) {
+        nextStatus = PoolStatus.CLOSED;
+      }
+    }
+
+    await this.prisma.pool.update({
+      where: { id: poolId },
+      data: {
+        wonPrizeAmount: walletPrizeTotal > 0 ? walletPrizeTotal : null,
+        plannedDrawsCount: pool.draws.length,
+        status: nextStatus,
+        ...(latestWithNumbers?.drawnNumbers
+          ? {
+              drawnNumbers: latestWithNumbers.drawnNumbers,
+              resultRecordedAt:
+                latestWithNumbers.resultRecordedAt ||
+                pool.resultRecordedAt ||
+                new Date(),
+            }
+          : {}),
+      },
+    });
+  }
+
   async create(dto: CreatePoolDto, adminId: string) {
     const drawAt = new Date(dto.drawAt);
     const joinDeadlineAt = new Date(dto.joinDeadlineAt);
     this.validateDeadlines(drawAt, joinDeadlineAt);
+
+    const plannedDrawsCount = Math.max(
+      1,
+      Math.min(50, Math.round(dto.plannedDrawsCount ?? 1)),
+    );
 
     const hasServiceFee = Boolean(dto.hasServiceFee);
     const serviceFee = this.normalizeServiceFee(hasServiceFee, dto.serviceFee);
@@ -1223,9 +1580,10 @@ export class PoolsService {
           lotteryType: dto.lotteryType.trim(),
           drawReference: dto.drawReference.trim(),
           drawAt,
+          plannedDrawsCount,
           joinDeadlineAt,
           allowMultipleQuotas: dto.allowMultipleQuotas ?? true,
-          prizeAmount: dto.prizeAmount,
+          prizeAmount: plannedDrawsCount > 1 ? 0 : (dto.prizeAmount ?? 0),
           quotaPrice: dto.quotaPrice,
           hasServiceFee,
           serviceFee,
@@ -1245,6 +1603,21 @@ export class PoolsService {
             groupId,
           })),
           skipDuplicates: true,
+        });
+      }
+
+      if (plannedDrawsCount > 1) {
+        const baseRef = dto.drawReference.trim();
+        await tx.poolDraw.createMany({
+          data: Array.from({ length: plannedDrawsCount }, (_, idx) => ({
+            poolId: created.id,
+            sequence: idx + 1,
+            drawReference:
+              idx === 0 ? baseRef : this.buildNextDrawReference(baseRef, idx),
+            drawAt: idx === 0 ? drawAt : null,
+            estimatedPrize: null,
+            status: PoolDrawStatus.SCHEDULED,
+          })),
         });
       }
 
@@ -1422,7 +1795,7 @@ export class PoolsService {
     });
   }
 
-  async sendClosingEmails(poolId: string, actor?: AppUser) {
+  async sendClosingEmails(poolId: string, actor?: AppUser, drawId?: string) {
     await this.ensureCanManagePool(poolId, actor);
     await this.expireOverduePendingParticipations(poolId);
 
@@ -1438,9 +1811,10 @@ export class PoolsService {
             receiveEmails: true,
           },
         },
+        draws: { orderBy: { sequence: 'asc' } },
         games: { orderBy: { createdAt: 'asc' } },
         tickets: {
-          select: { id: true, title: true, fileUrl: true },
+          select: { id: true, drawId: true, title: true, fileUrl: true },
           orderBy: { createdAt: 'asc' },
         },
         participations: {
@@ -1464,6 +1838,20 @@ export class PoolsService {
     if (!pool) {
       throw new NotFoundException('Bolão não encontrado.');
     }
+
+    const targetDraw = drawId
+      ? pool.draws.find((d) => d.id === drawId) || null
+      : null;
+    if (drawId && !targetDraw) {
+      throw new NotFoundException('Concurso não encontrado neste bolão.');
+    }
+
+    const scopedGames = targetDraw
+      ? pool.games.filter((g) => g.drawId === targetDraw.id)
+      : pool.games;
+    const scopedTickets = targetDraw
+      ? pool.tickets.filter((t) => t.drawId === targetDraw.id)
+      : pool.tickets;
 
     const confirmedByUser = new Map<
       string,
@@ -1547,7 +1935,7 @@ export class PoolsService {
     });
     const totalGamesCost = lotteryTypeRecord
       ? Number(
-          pool.games
+          scopedGames
             .reduce((sum, g) => {
               const numbersList = parseNormalizedNumbers(g.numbers);
               const combinations = calculateCombinations(
@@ -1559,22 +1947,51 @@ export class PoolsService {
             .toFixed(2),
         )
       : null;
+    const allSeriesGamesCost =
+      targetDraw && lotteryTypeRecord
+        ? Number(
+            pool.games
+              .reduce((sum, g) => {
+                const numbersList = parseNormalizedNumbers(g.numbers);
+                const combinations = calculateCombinations(
+                  numbersList.length,
+                  lotteryTypeRecord.minNumbers,
+                );
+                return sum + combinations * Number(lotteryTypeRecord.betPrice);
+              }, 0)
+              .toFixed(2),
+          )
+        : totalGamesCost;
+    const reinvestedPrizeTotal = targetDraw
+      ? Number(
+          pool.draws
+            .filter((d) => d.prizeDestination === DrawPrizeDestination.REINVEST)
+            .reduce((sum, d) => sum + Number(d.wonPrizeAmount || 0), 0)
+            .toFixed(2),
+        )
+      : 0;
     const quotaPrice = Number(pool.quotaPrice);
     const serviceFee = pool.hasServiceFee ? Number(pool.serviceFee) : 0;
     const effectiveQuotaPrice = Number((quotaPrice + serviceFee).toFixed(2));
     const totalQuotasAmount = Number((totalQuotas * quotaPrice).toFixed(2));
     const totalServiceFee = Number((totalQuotas * serviceFee).toFixed(2));
     const balance =
-      totalGamesCost !== null
-        ? Number((totalQuotasAmount - totalGamesCost).toFixed(2))
+      allSeriesGamesCost !== null
+        ? Number(
+            (
+              totalQuotasAmount +
+              reinvestedPrizeTotal -
+              allSeriesGamesCost
+            ).toFixed(2),
+          )
         : null;
 
     const ticketsDir = path.resolve(getUploadsRoot(), 'tickets');
     const usedAttachmentNames = new Set<string>();
     const ticketAttachments: EmailAttachment[] = [];
 
-    for (let i = 0; i < pool.tickets.length; i += 1) {
-      const ticket = pool.tickets[i];
+    for (let i = 0; i < scopedTickets.length; i += 1) {
+      const ticket = scopedTickets[i];
       const safeFileName = path.basename(ticket.fileUrl || '');
       if (!safeFileName) continue;
       const fullPath = path.resolve(ticketsDir, safeFileName);
@@ -1610,25 +2027,44 @@ export class PoolsService {
       }
     }
 
+    const drawSummaryNote = targetDraw
+      ? [
+          `Série de Bolões — Concurso #${targetDraw.sequence} de ${pool.draws.length} (${targetDraw.drawReference}).`,
+          totalGamesCost !== null
+            ? `Gasto neste concurso: R$ ${totalGamesCost.toFixed(2).replace('.', ',')}.`
+            : null,
+          balance !== null
+            ? `Saldo restante no caixa da série: R$ ${balance.toFixed(2).replace('.', ',')}.`
+            : null,
+          pool.closingNotes?.trim() || null,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : pool.closingNotes;
+
     const resumoBase = {
       poolId: pool.id,
-      poolName: pool.name,
+      poolName: targetDraw
+        ? `${pool.name} — Concurso #${targetDraw.sequence} (${targetDraw.drawReference})`
+        : pool.name,
       lotteryType: pool.lotteryType,
-      drawReference: pool.drawReference,
-      drawAt: pool.drawAt,
+      drawReference: targetDraw ? targetDraw.drawReference : pool.drawReference,
+      drawAt: targetDraw?.drawAt || pool.drawAt,
       joinDeadlineAt: pool.joinDeadlineAt,
       paymentConfirmationDeadlineAt: getPaymentConfirmationDeadline(
         pool.joinDeadlineAt,
       ),
-      prizeAmount: Number(pool.prizeAmount),
+      prizeAmount: targetDraw
+        ? Number(targetDraw.estimatedPrize || pool.prizeAmount || 0)
+        : Number(pool.prizeAmount),
       quotaPrice: effectiveQuotaPrice,
       allowMultipleQuotas: pool.allowMultipleQuotas,
       description: pool.description,
-      closingNotes: pool.closingNotes,
+      closingNotes: drawSummaryNote,
       totalParticipants: participantesDetalhados.length,
       totalQuotas,
       totalRaised,
-      games: pool.games
+      games: scopedGames
         .map((g) => {
           const numbersList = parseNormalizedNumbers(g.numbers);
           return {
@@ -1639,7 +2075,7 @@ export class PoolsService {
         })
         .sort((a, b) => b.count - a.count)
         .map(({ label, numbers }) => ({ label, numbers })),
-      ticketsCount: pool.tickets.length,
+      ticketsCount: scopedTickets.length,
       attachments: ticketAttachments,
     };
 
@@ -1785,6 +2221,337 @@ export class PoolsService {
     return normalizedList.join(' - ');
   }
 
+  async addDraw(poolId: string, dto: CreatePoolDrawDto, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: { draws: { orderBy: { sequence: 'asc' } } },
+    });
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    // Se o bolão ainda era de concurso único e não tinha rows em pool_draws, cria o #1 primeiro
+    if (pool.draws.length === 0) {
+      const firstDraw = await this.prisma.poolDraw.create({
+        data: {
+          poolId,
+          sequence: 1,
+          drawReference: pool.drawReference,
+          drawAt: pool.drawAt,
+          estimatedPrize: pool.prizeAmount,
+          status:
+            pool.status === PoolStatus.FINISHED || pool.drawnNumbers
+              ? PoolDrawStatus.FINISHED
+              : PoolDrawStatus.SCHEDULED,
+          drawnNumbers: pool.drawnNumbers,
+          wonPrizeAmount: pool.wonPrizeAmount ?? 0,
+          prizeDestination: DrawPrizeDestination.WALLET,
+          resultNotes: pool.resultNotes,
+          resultRecordedAt: pool.resultRecordedAt,
+        },
+      });
+      await Promise.all([
+        this.prisma.poolGame.updateMany({
+          where: { poolId, drawId: null },
+          data: { drawId: firstDraw.id },
+        }),
+        this.prisma.poolTicket.updateMany({
+          where: { poolId, drawId: null },
+          data: { drawId: firstDraw.id },
+        }),
+      ]);
+      pool.draws.push(firstDraw);
+    }
+
+    if (pool.draws.length >= 50) {
+      throw new BadRequestException(
+        'O limite máximo é de 50 concursos por bolão.',
+      );
+    }
+
+    const nextSeq =
+      pool.draws.reduce((max, d) => Math.max(max, d.sequence), 0) + 1;
+
+    const created = await this.prisma.poolDraw.create({
+      data: {
+        poolId,
+        sequence: nextSeq,
+        drawReference: dto.drawReference.trim().slice(0, 80),
+        drawAt: dto.drawAt ? new Date(dto.drawAt) : null,
+        estimatedPrize:
+          dto.estimatedPrize !== undefined ? dto.estimatedPrize : null,
+        status: PoolDrawStatus.SCHEDULED,
+      },
+    });
+
+    await this.syncPoolPrizeFromDraws(poolId);
+    return created;
+  }
+
+  async updateDraw(
+    poolId: string,
+    drawId: string,
+    dto: UpdatePoolDrawDto,
+    actor?: AppUser,
+  ) {
+    await this.ensureCanManagePool(poolId, actor);
+    const [pool, draw] = await Promise.all([
+      this.prisma.pool.findUnique({ where: { id: poolId } }),
+      this.prisma.poolDraw.findFirst({ where: { id: drawId, poolId } }),
+    ]);
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+    if (!draw) {
+      throw new NotFoundException('Concurso não encontrado neste bolão.');
+    }
+
+    const nextRef =
+      dto.drawReference !== undefined
+        ? dto.drawReference.trim().slice(0, 80)
+        : draw.drawReference;
+    const nextDrawAt =
+      dto.drawAt !== undefined
+        ? dto.drawAt
+          ? new Date(dto.drawAt)
+          : null
+        : draw.drawAt;
+    let nextDrawnNumbers = draw.drawnNumbers;
+    let nextResultRecordedAt = draw.resultRecordedAt;
+
+    const centralMatch = await this.drawResultsService.findMatchingForPool(
+      pool.lotteryType,
+      nextRef,
+    );
+    if (centralMatch && centralMatch.drawnNumbers) {
+      nextDrawnNumbers = centralMatch.drawnNumbers;
+      nextResultRecordedAt = draw.resultRecordedAt || centralMatch.updatedAt;
+    }
+
+    const nextWonPrize =
+      dto.wonPrizeAmount !== undefined
+        ? Number(Math.max(0, dto.wonPrizeAmount).toFixed(2))
+        : Number(draw.wonPrizeAmount || 0);
+    const nextDestination = dto.prizeDestination ?? draw.prizeDestination;
+
+    // Trava financeira: se reduzir o total liberado para a carteira (redução de valor ou troca WALLET -> REINVEST),
+    // impede caso participantes já tenham sacado (PAID) ou usado o crédito em outro bolão.
+    const previousDrawWalletContribution =
+      draw.prizeDestination === DrawPrizeDestination.WALLET
+        ? Number(draw.wonPrizeAmount || 0)
+        : 0;
+    const nextDrawWalletContribution =
+      nextDestination === DrawPrizeDestination.WALLET ? nextWonPrize : 0;
+
+    if (nextDrawWalletContribution < previousDrawWalletContribution) {
+      const [allDraws, activeCreditUsages, paidWithdrawals] = await Promise.all(
+        [
+          this.prisma.poolDraw.findMany({
+            where: { poolId },
+            select: {
+              id: true,
+              wonPrizeAmount: true,
+              prizeDestination: true,
+            },
+          }),
+          this.prisma.prizeCreditUsage.findMany({
+            where: {
+              sourcePoolId: poolId,
+              targetParticipation: {
+                paymentStatus: {
+                  in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+                },
+              },
+            },
+            select: { amount: true },
+          }),
+          this.prisma.prizeWithdrawalRequest.findMany({
+            where: {
+              sourcePoolId: poolId,
+              status: WithdrawalStatus.PAID,
+            },
+            select: { amount: true },
+          }),
+        ],
+      );
+
+      const otherDrawsWalletTotal = allDraws
+        .filter(
+          (d) =>
+            d.id !== draw.id &&
+            d.prizeDestination === DrawPrizeDestination.WALLET,
+        )
+        .reduce((sum, d) => sum + Number(d.wonPrizeAmount || 0), 0);
+      const nextPoolWalletTotal = Number(
+        (otherDrawsWalletTotal + nextDrawWalletContribution).toFixed(2),
+      );
+      const committedTotal = Number(
+        (
+          activeCreditUsages.reduce((s, u) => s + Number(u.amount || 0), 0) +
+          paidWithdrawals.reduce((s, w) => s + Number(w.amount || 0), 0)
+        ).toFixed(2),
+      );
+
+      if (committedTotal > nextPoolWalletTotal + 0.001) {
+        throw new BadRequestException(
+          `Não é possível reduzir ou reinvestir este prêmio porque R$ ${committedTotal.toFixed(2).replace('.', ',')} já foram utilizados em outros bolões ou pagos via saque PIX.`,
+        );
+      }
+    }
+
+    const hasResultRecorded =
+      Boolean(nextDrawnNumbers?.trim()) || nextWonPrize > 0;
+    const nextStatus = hasResultRecorded
+      ? PoolDrawStatus.FINISHED
+      : nextDrawAt && new Date() >= nextDrawAt
+        ? PoolDrawStatus.AWAITING_RESULT
+        : PoolDrawStatus.SCHEDULED;
+
+    const updated = await this.prisma.poolDraw.update({
+      where: { id: drawId },
+      data: {
+        drawReference: nextRef,
+        drawAt: nextDrawAt,
+        ...(dto.estimatedPrize !== undefined
+          ? { estimatedPrize: dto.estimatedPrize }
+          : {}),
+        status: nextStatus,
+        drawnNumbers: nextDrawnNumbers,
+        wonPrizeAmount: nextWonPrize,
+        prizeDestination: nextDestination,
+        ...(dto.resultNotes !== undefined
+          ? { resultNotes: dto.resultNotes?.trim() || null }
+          : {}),
+        resultRecordedAt:
+          nextStatus === PoolDrawStatus.FINISHED
+            ? nextResultRecordedAt || new Date()
+            : null,
+      },
+    });
+
+    await this.syncPoolPrizeFromDraws(poolId);
+    return updated;
+  }
+
+  async removeDraw(poolId: string, drawId: string, actor?: AppUser) {
+    await this.ensureCanManagePool(poolId, actor);
+    const draws = await this.prisma.poolDraw.findMany({
+      where: { poolId },
+      orderBy: { sequence: 'asc' },
+    });
+    const target = draws.find((d) => d.id === drawId);
+    if (!target) {
+      throw new NotFoundException('Concurso não encontrado neste bolão.');
+    }
+    if (draws.length <= 1) {
+      throw new BadRequestException(
+        'O bolão precisa manter pelo menos 1 concurso.',
+      );
+    }
+    if (
+      Number(target.wonPrizeAmount || 0) > 0 &&
+      target.prizeDestination === DrawPrizeDestination.WALLET
+    ) {
+      throw new BadRequestException(
+        'Zere ou altere o prêmio liberado deste concurso antes de excluí-lo.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.poolGame.deleteMany({ where: { poolId, drawId } });
+      await tx.poolTicket.deleteMany({ where: { poolId, drawId } });
+      await tx.poolDraw.delete({ where: { id: drawId } });
+    });
+
+    await this.syncPoolPrizeFromDraws(poolId);
+    return { deleted: true };
+  }
+
+  async copyDrawGames(
+    poolId: string,
+    targetDrawId: string,
+    dto: CopyDrawGamesDto,
+    actor?: AppUser,
+  ) {
+    await this.ensureCanManagePool(poolId, actor);
+    const [draws, sourceGames] = await Promise.all([
+      this.prisma.poolDraw.findMany({
+        where: { poolId },
+        orderBy: { sequence: 'asc' },
+      }),
+      this.prisma.poolGame.findMany({
+        where: { poolId, drawId: dto.sourceDrawId },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    const sourceDraw = draws.find((d) => d.id === dto.sourceDrawId);
+    const targetDraw = draws.find((d) => d.id === targetDrawId);
+    if (!sourceDraw || !targetDraw) {
+      throw new NotFoundException(
+        'Concurso de origem ou destino não encontrado neste bolão.',
+      );
+    }
+    if (sourceGames.length === 0) {
+      throw new BadRequestException(
+        'O concurso de origem não possui jogos cadastrados para copiar.',
+      );
+    }
+
+    const mode = dto.targetMode || 'SINGLE';
+    const targetDraws =
+      mode === 'ALL_REMAINING'
+        ? draws.filter(
+            (d) =>
+              d.id !== sourceDraw.id &&
+              d.sequence >= targetDraw.sequence &&
+              d.status !== PoolDrawStatus.FINISHED,
+          )
+        : targetDraw.id === sourceDraw.id
+          ? []
+          : [targetDraw];
+
+    if (targetDraws.length === 0) {
+      throw new BadRequestException(
+        'Não há concursos pendentes de destino para aplicar a Teimosinha.',
+      );
+    }
+
+    let copiedCount = 0;
+    for (const dest of targetDraws) {
+      const existingDestGames = await this.prisma.poolGame.findMany({
+        where: { poolId, drawId: dest.id },
+        select: { numbers: true },
+      });
+      const existingNumbersSet = new Set(
+        existingDestGames.map((g) => g.numbers.trim()),
+      );
+      const toCreate = sourceGames
+        .filter((g) => !existingNumbersSet.has(g.numbers.trim()))
+        .map((g) => ({
+          poolId,
+          drawId: dest.id,
+          label: g.label,
+          numbers: g.numbers,
+        }));
+
+      if (toCreate.length > 0) {
+        await this.prisma.poolGame.createMany({ data: toCreate });
+        copiedCount += toCreate.length;
+      }
+    }
+
+    return {
+      copiedCount,
+      affectedDrawsCount: targetDraws.length,
+      message:
+        copiedCount > 0
+          ? `${copiedCount} jogo(s) copiado(s) para ${targetDraws.length} concurso(s) no modo Teimosinha.`
+          : 'Os jogos selecionados já estavam cadastrados no(s) concurso(s) de destino.',
+    };
+  }
+
   async addGame(poolId: string, dto: CreatePoolGameDto, actor?: AppUser) {
     await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
@@ -1792,6 +2559,20 @@ export class PoolsService {
     });
     if (!existing) {
       throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    let resolvedDrawId: string | null = null;
+    if (dto.drawId) {
+      const draw = await this.prisma.poolDraw.findFirst({
+        where: { id: dto.drawId, poolId },
+        select: { id: true },
+      });
+      if (!draw) {
+        throw new BadRequestException(
+          'Concurso informado não pertence a este bolão.',
+        );
+      }
+      resolvedDrawId = draw.id;
     }
 
     const normalizedNumbers = await this.validateAndNormalizeGameNumbers(
@@ -1802,6 +2583,7 @@ export class PoolsService {
     return this.prisma.poolGame.create({
       data: {
         poolId,
+        drawId: resolvedDrawId,
         label: dto.label.trim(),
         numbers: normalizedNumbers,
       },
@@ -1826,6 +2608,24 @@ export class PoolsService {
       throw new NotFoundException('Jogo não encontrado neste bolão.');
     }
 
+    let nextDrawId = game.drawId;
+    if (dto.drawId !== undefined) {
+      if (dto.drawId) {
+        const draw = await this.prisma.poolDraw.findFirst({
+          where: { id: dto.drawId, poolId },
+          select: { id: true },
+        });
+        if (!draw) {
+          throw new BadRequestException(
+            'Concurso informado não pertence a este bolão.',
+          );
+        }
+        nextDrawId = draw.id;
+      } else {
+        nextDrawId = null;
+      }
+    }
+
     const normalizedNumbers = await this.validateAndNormalizeGameNumbers(
       pool.lotteryType,
       dto.numbers,
@@ -1834,6 +2634,7 @@ export class PoolsService {
     return this.prisma.poolGame.update({
       where: { id: gameId },
       data: {
+        drawId: nextDrawId,
         label: dto.label.trim(),
         numbers: normalizedNumbers,
       },
@@ -1857,6 +2658,7 @@ export class PoolsService {
     title: string,
     file: Express.Multer.File,
     actor?: AppUser,
+    drawId?: string,
   ) {
     await this.ensureCanManagePool(poolId, actor);
     const existing = await this.prisma.pool.findUnique({
@@ -1866,9 +2668,24 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
+    let resolvedDrawId: string | null = null;
+    if (drawId) {
+      const draw = await this.prisma.poolDraw.findFirst({
+        where: { id: drawId, poolId },
+        select: { id: true },
+      });
+      if (!draw) {
+        throw new BadRequestException(
+          'Concurso informado não pertence a este bolão.',
+        );
+      }
+      resolvedDrawId = draw.id;
+    }
+
     return this.prisma.poolTicket.create({
       data: {
         poolId,
+        drawId: resolvedDrawId,
         title: title?.trim() || file.originalname,
         fileUrl: `/uploads/tickets/${file.filename}`,
         mimeType: file.mimetype,
@@ -1932,7 +2749,7 @@ export class PoolsService {
     });
   }
 
-  async sendResultEmails(poolId: string, actor?: AppUser) {
+  async sendResultEmails(poolId: string, actor?: AppUser, drawId?: string) {
     await this.ensureCanManagePool(poolId, actor);
     await this.expireOverduePendingParticipations(poolId);
 
@@ -1948,6 +2765,7 @@ export class PoolsService {
             receiveEmails: true,
           },
         },
+        draws: { orderBy: { sequence: 'asc' } },
         games: { orderBy: { createdAt: 'asc' } },
         participations: {
           where: { paymentStatus: PaymentStatus.CONFIRMED },
@@ -1970,15 +2788,39 @@ export class PoolsService {
       throw new NotFoundException('Bolão não encontrado.');
     }
 
-    const drawnNumbersList = parseNormalizedNumbers(pool.drawnNumbers);
+    const targetDraw = drawId
+      ? pool.draws.find((d) => d.id === drawId) || null
+      : null;
+    if (drawId && !targetDraw) {
+      throw new NotFoundException('Concurso não encontrado neste bolão.');
+    }
+
+    let rawDrawnNumbers = targetDraw
+      ? targetDraw.drawnNumbers
+      : pool.drawnNumbers;
+    if (targetDraw && !rawDrawnNumbers?.trim()) {
+      const centralMatch = await this.drawResultsService.findMatchingForPool(
+        pool.lotteryType,
+        targetDraw.drawReference,
+      );
+      if (centralMatch?.drawnNumbers) {
+        rawDrawnNumbers = centralMatch.drawnNumbers;
+      }
+    }
+
+    const drawnNumbersList = parseNormalizedNumbers(rawDrawnNumbers);
     if (drawnNumbersList.length === 0) {
       throw new BadRequestException(
-        'Registre o resultado do sorteio antes de enviar o e-mail de resultado.',
+        'Registre o resultado do sorteio na Central de Resultados antes de enviar o e-mail de resultado.',
       );
     }
 
+    const scopedGames = targetDraw
+      ? pool.games.filter((g) => g.drawId === targetDraw.id)
+      : pool.games;
+
     const drawnSet = new Set(drawnNumbersList);
-    const gamesWithHits = pool.games
+    const gamesWithHits = scopedGames
       .map((g) => {
         const numbersList = parseNormalizedNumbers(g.numbers);
         const matchedNumbers = numbersList.filter((n) => drawnSet.has(n));
@@ -2004,16 +2846,40 @@ export class PoolsService {
       (totalQuotas * Number(pool.quotaPrice)).toFixed(2),
     );
 
-    const wonPrizeAmount =
-      pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
+    const rawWonPrize = targetDraw
+      ? Number(targetDraw.wonPrizeAmount || 0)
+      : pool.wonPrizeAmount !== null && pool.wonPrizeAmount !== undefined
         ? Number(pool.wonPrizeAmount)
-        : null;
-    const hasWonPrize = Boolean(
-      wonPrizeAmount !== null && wonPrizeAmount > 0 && totalQuotas > 0,
+        : 0;
+    const isReinvested = Boolean(
+      targetDraw &&
+        rawWonPrize > 0 &&
+        targetDraw.prizeDestination === DrawPrizeDestination.REINVEST,
     );
-    const prizePerQuota = hasWonPrize
+    const wonPrizeAmount = rawWonPrize > 0 ? rawWonPrize : null;
+    const hasDistributablePrize = Boolean(
+      wonPrizeAmount !== null &&
+        wonPrizeAmount > 0 &&
+        !isReinvested &&
+        totalQuotas > 0,
+    );
+    const prizePerQuota = hasDistributablePrize
       ? Number((wonPrizeAmount! / totalQuotas).toFixed(2))
       : null;
+
+    const composedResultNotes = targetDraw
+      ? [
+          `Série de Bolões — Concurso #${targetDraw.sequence} de ${pool.draws.length} (${targetDraw.drawReference}).`,
+          isReinvested && wonPrizeAmount
+            ? `Prêmio de R$ ${wonPrizeAmount.toFixed(2).replace('.', ',')} reinvestido automaticamente no caixa para os próximos concursos da série.`
+            : wonPrizeAmount
+              ? `Prêmio de R$ ${wonPrizeAmount.toFixed(2).replace('.', ',')} liberado para a carteira / rateio dos participantes.`
+              : null,
+          targetDraw.resultNotes?.trim() || null,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : pool.resultNotes;
 
     // Destinatários: participantes confirmados + organizador (criador) do bolão que optaram por receber e-mails
     const recipients = new Map<string, { nome: string; quotas: number }>();
@@ -2043,19 +2909,23 @@ export class PoolsService {
     const results = await Promise.allSettled(
       Array.from(recipients.entries()).map(([email, info]) => {
         const recipientPrizeShare =
-          hasWonPrize && info.quotas > 0
+          hasDistributablePrize && info.quotas > 0
             ? Number(((wonPrizeAmount! * info.quotas) / totalQuotas).toFixed(2))
             : null;
         return this.mailService.enviarResultadoBolao({
           para: email,
           nomeDestinatario: info.nome,
           poolId: pool.id,
-          poolName: pool.name,
+          poolName: targetDraw
+            ? `${pool.name} — Concurso #${targetDraw.sequence} (${targetDraw.drawReference})`
+            : pool.name,
           lotteryType: pool.lotteryType,
-          drawReference: pool.drawReference,
-          drawAt: pool.drawAt,
+          drawReference: targetDraw
+            ? targetDraw.drawReference
+            : pool.drawReference,
+          drawAt: targetDraw?.drawAt || pool.drawAt,
           drawnNumbersList,
-          resultNotes: pool.resultNotes,
+          resultNotes: composedResultNotes,
           bestHitsCount,
           totalParticipants: confirmedUserIds.size,
           totalQuotas,
@@ -2073,6 +2943,183 @@ export class PoolsService {
     const failed = results.filter((r) => r.status === 'rejected').length;
 
     return { sent, failed };
+  }
+
+  async revertPrize(
+    poolId: string,
+    actor: AppUser,
+    drawId?: string,
+    reason?: string,
+  ) {
+    await this.ensureCanManagePool(poolId, actor);
+    const pool = await this.prisma.pool.findUnique({
+      where: { id: poolId },
+      include: {
+        draws: { orderBy: { sequence: 'asc' } },
+      },
+    });
+    if (!pool) {
+      throw new NotFoundException('Bolão não encontrado.');
+    }
+
+    const targetDraw = drawId
+      ? pool.draws.find((d) => d.id === drawId) || null
+      : null;
+    if (drawId && !targetDraw) {
+      throw new NotFoundException('Concurso não encontrado neste bolão.');
+    }
+
+    const previousPrize = targetDraw
+      ? Number(targetDraw.wonPrizeAmount || 0)
+      : Number(pool.wonPrizeAmount || 0);
+
+    const nextWalletPrizeTotal = targetDraw
+      ? Number(
+          pool.draws
+            .filter(
+              (d) =>
+                d.id !== targetDraw.id &&
+                d.prizeDestination === DrawPrizeDestination.WALLET,
+            )
+            .reduce((sum, d) => sum + Number(d.wonPrizeAmount || 0), 0)
+            .toFixed(2),
+        )
+      : 0;
+
+    // Verifica se já houve créditos utilizados em outros bolões ou saques já pagos
+    const [activeCreditUsages, paidWithdrawals] = await Promise.all([
+      this.prisma.prizeCreditUsage.findMany({
+        where: {
+          sourcePoolId: poolId,
+          targetParticipation: {
+            paymentStatus: {
+              in: [PaymentStatus.PENDING, PaymentStatus.CONFIRMED],
+            },
+          },
+        },
+        select: { amount: true },
+      }),
+      this.prisma.prizeWithdrawalRequest.findMany({
+        where: {
+          sourcePoolId: poolId,
+          status: WithdrawalStatus.PAID,
+        },
+        select: { amount: true },
+      }),
+    ]);
+
+    const usedCreditsTotal = Number(
+      activeCreditUsages
+        .reduce((sum, u) => sum + Number(u.amount || 0), 0)
+        .toFixed(2),
+    );
+    const paidWithdrawalsTotal = Number(
+      paidWithdrawals
+        .reduce((sum, w) => sum + Number(w.amount || 0), 0)
+        .toFixed(2),
+    );
+    const committedTotal = Number(
+      (usedCreditsTotal + paidWithdrawalsTotal).toFixed(2),
+    );
+
+    if (committedTotal > nextWalletPrizeTotal + 0.001) {
+      throw new BadRequestException(
+        `Não é possível estornar este prêmio porque R$ ${committedTotal.toFixed(2).replace('.', ',')} já foram utilizados em outros bolões ou pagos via saque PIX.`,
+      );
+    }
+
+    // Cancela solicitações de saque ainda pendentes caso o novo saldo liberado seja menor
+    const cancelledPendingRes =
+      await this.prisma.prizeWithdrawalRequest.updateMany({
+        where: {
+          sourcePoolId: poolId,
+          status: WithdrawalStatus.PENDING,
+        },
+        data: {
+          status: WithdrawalStatus.CANCELLED,
+          processedById: actor.id,
+          processedAt: new Date(),
+          adminNotes:
+            reason?.trim() ||
+            'Estornado automaticamente pelo organizador (correção de premiação).',
+        },
+      });
+
+    let reopenedDraw = false;
+
+    if (targetDraw) {
+      const hasDrawnNumbers = Boolean(targetDraw.drawnNumbers?.trim());
+      const nextStatus = hasDrawnNumbers
+        ? PoolDrawStatus.FINISHED
+        : targetDraw.drawAt && new Date() >= targetDraw.drawAt
+          ? PoolDrawStatus.AWAITING_RESULT
+          : PoolDrawStatus.SCHEDULED;
+      reopenedDraw = !hasDrawnNumbers;
+
+      await this.prisma.poolDraw.update({
+        where: { id: targetDraw.id },
+        data: {
+          wonPrizeAmount: 0,
+          prizeDestination: DrawPrizeDestination.WALLET,
+          status: nextStatus,
+          resultRecordedAt: hasDrawnNumbers
+            ? targetDraw.resultRecordedAt || new Date()
+            : null,
+        },
+      });
+
+      await this.syncPoolPrizeFromDraws(poolId);
+    } else {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.pool.update({
+          where: { id: poolId },
+          data: {
+            wonPrizeAmount: null,
+          },
+        });
+        await tx.poolParticipation.updateMany({
+          where: { poolId },
+          data: {
+            prizePaidAt: null,
+            prizePaidById: null,
+          },
+        });
+      });
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        tableName: targetDraw ? 'pool_draws' : 'pools',
+        recordId: targetDraw ? targetDraw.id : poolId,
+        action: AuditAction.UPDATE,
+        actorId: actor.id,
+        actorName: actor.displayName?.trim() || actor.name,
+        actorEmail: actor.email,
+        previousData: {
+          wonPrizeAmount: previousPrize,
+          status: targetDraw ? targetDraw.status : pool.status,
+        },
+        newData: {
+          wonPrizeAmount: 0,
+          revertedByOrganizer: true,
+          reopenedDraw,
+          cancelledPendingWithdrawals: cancelledPendingRes.count,
+          reason: reason?.trim() || null,
+        },
+        changedFields: ['wonPrizeAmount', ...(reopenedDraw ? ['status', 'resultRecordedAt'] : [])],
+      },
+    });
+
+    return {
+      reverted: true,
+      reopenedDraw,
+      cancelledPendingWithdrawals: cancelledPendingRes.count,
+      message: targetDraw
+        ? reopenedDraw
+          ? `Prêmio do Concurso #${targetDraw.sequence} (${targetDraw.drawReference}) estornado e concurso reaberto como pendente.`
+          : `Prêmio do Concurso #${targetDraw.sequence} (${targetDraw.drawReference}) estornado e removido da carteira dos participantes.`
+        : 'Prêmio do bolão estornado e removido da carteira dos participantes.',
+    };
   }
 
   async updatePrizePayout(

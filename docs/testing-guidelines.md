@@ -128,3 +128,13 @@ Este documento estabelece as diretrizes para criação, organização e manuten�
 | 2026-12-04 | Compactação da capa (Hero + Bolões + Notícias acima da dobra) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-04 | Radar de Notícias discreto na área logada (`/boloes`) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
 | 2026-12-04 | Auto-provisionamento de conta Auth em `POST /api/users/:id/reset-password` | `npm.cmd --prefix backend run build` (`nest build`) | Aprovado |
+| 2026-12-04 | Bolões Multi-Concurso (Série / Teimosinha, Saldo Livre e Destino de Prêmios) | `npx.cmd prisma db push`, `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Redesign UX **Séries de Bolões (Pool)** (prêmio por concurso, `SeriesCockpitPanel` e cards diferenciados) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Menu dedicado de Séries na Organização (4 abas independentes com seleção sincronizada) | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | E-mails por concurso (`drawId`) + resumo de valores dos jogos em `PoolDetailPage` | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Aba **Divulgação** (`PoolBroadcastPanel`) com prévia completa antes do envio | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Estorno de premiação e reabertura de concurso (`POST /api/pools/:id/revert-prize`) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Consolidação final Multi-Concurso (Central de Resultados, trava financeira `updateDraw`, Home pública e cabeçalhos dinâmicos) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Identidade visual diferenciada dos cards de Série vs Bolão Isolado (`PublicPoolCard` + `PoolsPage`) | `npx.cmd nest build` (backend) e `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |
+| 2026-12-04 | Auditoria completa com suporte a `createMany` no `PrismaService` | `npx.cmd nest build` (backend) | Aprovado |
+| 2026-12-04 | Separação dos dashboards de Bolões Avulsos (`/`) e Séries (`/series`) + filtro na Organização | `npm.cmd --prefix frontend run build` (`tsc && vite build`) | Aprovado |

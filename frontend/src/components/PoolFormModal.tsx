@@ -30,6 +30,14 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
   const [drawAt, setDrawAt] = useState(
     pool?.drawAt ? toDatetimeLocalValue(pool.drawAt) : '',
   );
+  const [isMultiDraw, setIsMultiDraw] = useState(
+    Boolean((pool?.plannedDrawsCount ?? 1) > 1),
+  );
+  const [plannedDrawsCount, setPlannedDrawsCount] = useState(
+    pool?.plannedDrawsCount && pool.plannedDrawsCount > 1
+      ? String(pool.plannedDrawsCount)
+      : '5',
+  );
   const [joinDeadlineAt, setJoinDeadlineAt] = useState(
     pool?.joinDeadlineAt ? toDatetimeLocalValue(pool.joinDeadlineAt) : '',
   );
@@ -116,14 +124,19 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
     setSubmitting(true);
 
     try {
+      const parsedDrawsCount = isMultiDraw
+        ? Math.max(2, Math.min(50, Math.round(Number(plannedDrawsCount) || 2)))
+        : 1;
+
       const payload = {
         name,
         lotteryType,
         drawReference,
         drawAt: new Date(drawAt).toISOString(),
         joinDeadlineAt: new Date(joinDeadlineAt).toISOString(),
+        ...(!pool ? { plannedDrawsCount: parsedDrawsCount } : {}),
         allowMultipleQuotas,
-        prizeAmount: Number(prizeAmount),
+        prizeAmount: isMultiDraw ? 0 : Number(prizeAmount || 0),
         quotaPrice: Number(quotaPrice),
         hasServiceFee,
         serviceFee: hasServiceFee ? Number(serviceFee) : 0,
@@ -175,14 +188,88 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
+            {!pool && (
+              <div className="sm:col-span-2">
+                <label className={labelClass}>Tipo de Arrecadação *</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsMultiDraw(false)}
+                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      !isMultiDraw
+                        ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold">
+                      Bolão Avulso (1 concurso)
+                    </span>
+                    <span className="block text-[11px] opacity-80">
+                      Sorteio único com prêmio estimado definido
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsMultiDraw(true)}
+                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      isMultiDraw
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-200'
+                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold">
+                      Série de Bolões (Pool / Teimosinha)
+                    </span>
+                    <span className="block text-[11px] opacity-80">
+                      1 caixa único para jogar vários concursos
+                    </span>
+                  </button>
+                </div>
+
+                {isMultiDraw && (
+                  <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="w-36">
+                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-200">
+                          Nº de Concursos *
+                        </label>
+                        <input
+                          type="number"
+                          min={2}
+                          max={50}
+                          required
+                          value={plannedDrawsCount}
+                          onChange={(e) => setPlannedDrawsCount(e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                      <p className="flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        O grupo fecha antes do <strong>1º concurso</strong> com
+                        arrecadação única e <strong>saldo livre</strong>. Os
+                        prêmios estimados são definidos concurso a concurso na
+                        aba <strong>Concursos</strong> da Organização — sem
+                        precisar informar agora.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="sm:col-span-2">
-              <label className={labelClass}>Nome do Bolão *</label>
+              <label className={labelClass}>
+                {isMultiDraw ? 'Nome da Série / Pool *' : 'Nome do Bolão *'}
+              </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: Mega da Virada da Firma 2026"
+                placeholder={
+                  isMultiDraw
+                    ? 'Ex: Clube Mega-Sena — Temporada Dezembro (10 concursos)'
+                    : 'Ex: Mega da Virada da Firma 2026'
+                }
                 className={inputClass}
               />
             </div>
@@ -211,19 +298,27 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
             </div>
 
             <div>
-              <label className={labelClass}>Referente ao Sorteio *</label>
+              <label className={labelClass}>
+                {isMultiDraw
+                  ? '1º Concurso da Série *'
+                  : 'Referente ao Sorteio *'}
+              </label>
               <input
                 type="text"
                 required
                 value={drawReference}
                 onChange={(e) => setDrawReference(e.target.value)}
-                placeholder="Ex: Concurso 2810"
+                placeholder="Ex: 3100"
                 className={inputClass}
               />
             </div>
 
             <div>
-              <label className={labelClass}>Data e Hora do Sorteio *</label>
+              <label className={labelClass}>
+                {isMultiDraw
+                  ? 'Data prevista do 1º Sorteio *'
+                  : 'Data e Hora do Sorteio *'}
+              </label>
               <input
                 type="datetime-local"
                 required
@@ -235,7 +330,9 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
 
             <div>
               <label className={labelClass}>
-                Limite para Ingresso no Bolão *
+                {isMultiDraw
+                  ? 'Fechamento do Grupo (antes do 1º) *'
+                  : 'Limite para Ingresso no Bolão *'}
               </label>
               <input
                 type="datetime-local"
@@ -390,22 +487,28 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
               </div>
             )}
 
-            <div>
-              <label className={labelClass}>Valor do Prêmio (R$) *</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={prizeAmount}
-                onChange={(e) => setPrizeAmount(e.target.value)}
-                placeholder="Ex: 600000000"
-                className={inputClass}
-              />
-            </div>
+            {!isMultiDraw && (
+              <div>
+                <label className={labelClass}>Valor do Prêmio (R$) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={prizeAmount}
+                  onChange={(e) => setPrizeAmount(e.target.value)}
+                  placeholder="Ex: 600000000"
+                  className={inputClass}
+                />
+              </div>
+            )}
 
-            <div>
-              <label className={labelClass}>Valor da Cota (R$) *</label>
+            <div className={isMultiDraw ? 'sm:col-span-2' : ''}>
+              <label className={labelClass}>
+                {isMultiDraw
+                  ? 'Valor da Cota Única para Toda a Série (R$) *'
+                  : 'Valor da Cota (R$) *'}
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -413,9 +516,15 @@ export function PoolFormModal({ pool, onClose, onSaved }: PoolFormModalProps) {
                 required
                 value={quotaPrice}
                 onChange={(e) => setQuotaPrice(e.target.value)}
-                placeholder="Ex: 25.00"
+                placeholder="Ex: 50.00"
                 className={inputClass}
               />
+              {isMultiDraw && (
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  O participante paga uma única vez e participa de todos os{' '}
+                  {plannedDrawsCount || 'N'} concursos desta série.
+                </p>
+              )}
             </div>
 
             <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/70">

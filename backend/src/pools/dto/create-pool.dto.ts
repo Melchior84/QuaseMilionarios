@@ -4,10 +4,12 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -27,6 +29,13 @@ export class CreatePoolDto {
   @IsDateString({}, { message: 'Informe uma data e hora válida para o sorteio.' })
   drawAt: string;
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'A quantidade de concursos deve ser um número inteiro.' })
+  @Min(1, { message: 'O bolão deve ter pelo menos 1 concurso.' })
+  @Max(50, { message: 'O máximo permitido por série é 50 concursos.' })
+  plannedDrawsCount?: number;
+
   @IsDateString(
     {},
     { message: 'Informe a data e hora limite para ingressar no bolão.' },
@@ -38,10 +47,11 @@ export class CreatePoolDto {
   @IsBoolean()
   allowMultipleQuotas?: boolean;
 
+  @IsOptional()
   @Type(() => Number)
   @IsNumber({}, { message: 'Informe o valor estimado do prêmio.' })
   @Min(0)
-  prizeAmount: number;
+  prizeAmount?: number;
 
   @Type(() => Number)
   @IsNumber({}, { message: 'Informe o valor da cota por participante.' })
